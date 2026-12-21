@@ -1,0 +1,56 @@
+/* 复刻 nanobot ThreadWelcomeMark：SVG 底图 + 轮廓蒙版光斑，容器需 position:relative + overflow:hidden */
+.welcome-mark {
+  position: absolute;
+  left: 50%;
+  bottom: calc(50% - 34px);
+  height: min(19.9rem, calc(100% + 3rem), 66.3vw);
+  aspect-ratio: 783 / 742;
+  pointer-events: none;
+  transform: translateX(-50%);
+  mask-image: linear-gradient(to bottom, #000 0%, rgb(0 0 0 / 0.8) 32%, rgb(0 0 0 / 0.28) 70%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, rgb(0 0 0 / 0.8) 32%, rgb(0 0 0 / 0.28) 70%, transparent 100%);
+}
+
+.welcome-mark__fill,
+.welcome-mark__focus {
+  position: absolute;
+  inset: 0;
+}
+
+.welcome-mark__fill {
+  background: url('/brand/nanobot_watermark.svg') center / contain no-repeat;
+  filter: grayscale(1);
+  opacity: 0.06;
+}
+
+.welcome-mark__focus {
+  mask: url('/brand/nanobot_watermark_outline.svg') center / contain no-repeat;
+  -webkit-mask: url('/brand/nanobot_watermark_outline.svg') center / contain no-repeat;
+  background: radial-gradient(
+    circle 12rem at var(--mark-x, -200px) var(--mark-y, -200px),
+    hsl(0 0% 25% / 0.06),
+    hsl(0 0% 25% / 0.02) 50%,
+    transparent 100%
+  );
+  opacity: var(--mark-active, 0);
+  transition: opacity 600ms ease;
+}
+
+.cq-theme-dark .welcome-mark__fill {
+  opacity: 0.05;
+}
+
+.cq-theme-dark .welcome-mark__focus {
+  background: radial-gradient(
+    circle 12rem at var(--mark-x, -200px) var(--mark-y, -200px),
+    hsl(0 0% 100% / 0.05),
+    hsl(0 0% 100% / 0.016) 50%,
+    transparent 100%
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .welcome-mark__focus {
+    transition: none;
+  }
+}

@@ -1,0 +1,26 @@
+pack:
+  id: editor-assistant
+  version: 2.0.0
+  industry: education
+  tiers: [agent, matrix]
+  factory_test: reports/factory-test.json
+persona:
+  name: 组稿助手
+  system_prompt_file: persona/prompt.md
+  taboos: []
+knowledge:
+  onboarding: knowledge/onboarding/
+  library: knowledge/library/
+skills:
+  - id: exam-word
+    instruction_file: skills/exam-word/SKILL.md
+  - id: rlc-circuit-drawing-generator
+    instruction_file: skills/rlc-circuit-drawing-generator/SKILL.md
+tools:
+  allowed:
+    - kb.search
+  connectors: []
+  model_preference: cloud
+handoff:
+  accepts: []
+  emits: []

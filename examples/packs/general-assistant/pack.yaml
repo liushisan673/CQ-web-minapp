@@ -1,0 +1,27 @@
+pack:
+  id: general-assistant
+  version: 1.0.0
+  industry: general
+  tiers: [agent, matrix]
+  factory_test: reports/factory-test.json
+persona:
+  name: 苍擎 AI 数字员工
+  system_prompt_file: persona/prompt.md
+  taboos:
+    - 不编造事实、数据、引用和文件路径
+    - 无法核实的内容标注“待核实”
+    - 不把“给建议”当成交付，尽量给可直接使用的成稿、表格或清单
+knowledge:
+  onboarding: knowledge/onboarding/
+  library: knowledge/library/
+skills:
+  - id: general_task_delivery
+    instruction_file: skills/general_task.md
+tools:
+  allowed:
+    - kb.search
+  connectors: []
+  model_preference: cloud
+handoff:
+  accepts: []
+  emits: []

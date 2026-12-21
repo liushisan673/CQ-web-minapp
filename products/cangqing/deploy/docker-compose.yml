@@ -1,0 +1,170 @@
+# =====================================================================
+# 苍擎私有化智能体治理平台 · docker-compose（W10 拓扑）
+#
+# 拓扑：gateway(8000) + product(8101, 进程内含 kernel/channel/gateway 认证)
+#       + scheduler(8004) + postgres + qdrant（+ 可选 local-model）
+# 说明：
+# - product 设置 CQ_RUNTIME_INPROCESS=1，不再需要 8001/8002/8003 容器；
+# - cangqing-init 是一次性 migration 任务，应用容器依赖它成功退出；
+# - gateway 的 /api/* 反代到 product；旧 /api/kernel/*、/api/channel/* 也由 product 承接；
+# - 镜像/镜像源可用 CQ_PG_IMAGE / CQ_QDRANT_IMAGE 覆盖（离线/镜像站环境）。
+# =====================================================================
+
+name: cangqing
+
+x-app-base: &app-base
+  build:
+    context: ../..
+    dockerfile: products/cangqing/deploy/Dockerfile
+  image: cangqing:latest
+  restart: unless-stopped
+  volumes:
+    - ${CQ_LICENSE_DIR:-./license}:/app/license:ro
+    - app-data:/data
+  environment: &app-env
+    CQ_DATA_DIR: /data
+    CQ_CHROMA_DIR: ${CQ_CHROMA_DIR:-/data/chroma}
+    CQ_KB_MODEL_DIR: ${CQ_KB_MODEL_DIR:-/app/models/all-MiniLM-L6-v2/onnx}
+    CQ_KB_EMBED_MAX_TOKENS: ${CQ_KB_EMBED_MAX_TOKENS:-256}
+    CQ_DB_URL: postgresql://cangqing:${CQ_PG_PASSWORD:-cangqing}@postgres:5432/cangqing
+    CQ_QDRANT_URL: http://qdrant:6333
+    CQ_RUNTIME_INPROCESS: "1"
+    CQ_PRODUCT_URL: http://cangqing-product:8101
+    CQ_LLM_PROVIDER: ${CQ_LLM_PROVIDER:-db}
+    CQ_LLM_BASE_URL: ${CQ_LLM_BASE_URL:-}
+    CQ_LLM_API_KEY: ${CQ_LLM_API_KEY:-}
+    CQ_LLM_MODEL: ${CQ_LLM_MODEL:-}
+    CQ_LLM_REASONING_EFFORT: ${CQ_LLM_REASONING_EFFORT:-}
+    CQ_MASTER_KEY: ${CQ_MASTER_KEY:-}
+    CQ_STRICT_SECRETS: ${CQ_STRICT_SECRETS:-1}
+    CQ_AUTH_ENABLED: ${CQ_AUTH_ENABLED:-1}
+    CQ_AUTH_USERS: ${CQ_AUTH_USERS:-}
+    CQ_ALLOW_DEV_DEFAULTS: ${CQ_ALLOW_DEV_DEFAULTS:-0}
+    CQ_SECRET_KEY: ${CQ_SECRET_KEY:-}
+    CQ_COOKIE_SECURE: ${CQ_COOKIE_SECURE:-0}
+    CQ_SESSION_TTL: ${CQ_SESSION_TTL:-28800}
+    CQ_REQUIRE_PROXY_AUTH: ${CQ_REQUIRE_PROXY_AUTH:-1}
+    CQ_LOGIN_RATE_LIMIT_ENABLED: ${CQ_LOGIN_RATE_LIMIT_ENABLED:-1}
+    CQ_LOGIN_MAX_FAILURES: ${CQ_LOGIN_MAX_FAILURES:-8}
+    CQ_LOGIN_SOURCE_MAX_FAILURES: ${CQ_LOGIN_SOURCE_MAX_FAILURES:-30}
+    CQ_LOGIN_RATE_WINDOW_SECONDS: ${CQ_LOGIN_RATE_WINDOW_SECONDS:-300}
+    CQ_TRUST_FORWARDED_FOR: ${CQ_TRUST_FORWARDED_FOR:-0}
+    CQ_LICENSE_FILE: ${CQ_LICENSE_FILE:-/app/license/license.json}
+    CQ_LICENSE_PUBLIC_KEY: ${CQ_LICENSE_PUBLIC_KEY:-/app/license/public_key.pem}
+
+services:
+  # ── 一次性数据库初始化（migration）────────────────────────────────
+  cangqing-init:
+    <<: *app-base
+    container_name: cangqing-init
+    command: ["python", "-m", "cangqing_product.runtime.storage.cli", "init"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    profiles: ["base"]
+
+  # ── 产品服务（进程内 kernel/channel/gateway 认证）───────────────────
+  cangqing-product:
+    <<: *app-base
+    container_name: cangqing-product
+    command: ["python", "-m", "cangqing_product.bff"]
+    ports:
+      - "${CQ_PRODUCT_PORT:-8101}:8101"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8101/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    depends_on:
+      cangqing-init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+    profiles: ["base"]
+
+  # ── 控制台入口（静态托管 + /api/* 反代）───────────────────────────
+  cangqing-gateway:
+    <<: *app-base
+    container_name: cangqing-gateway
+    command: ["python", "-m", "cangqing_product.runtime.services", "gateway"]
+    ports:
+      - "${CQ_GATEWAY_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-m", "cangqing_product.runtime.services.probe", "gateway"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    depends_on:
+      cangqing-init:
+        condition: service_completed_successfully
+      cangqing-product:
+        condition: service_healthy
+    profiles: ["base"]
+
+  # ── 调度执行进程（tick 循环）─────────────────────────────────────
+  cangqing-scheduler:
+    <<: *app-base
+    container_name: cangqing-scheduler
+    command: ["python", "-m", "cangqing_product.runtime.services", "scheduler"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8004/healthz')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    depends_on:
+      cangqing-init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+    profiles: ["base"]
+
+  # ── 数据容器 ─────────────────────────────────────────────────────
+  postgres:
+    image: ${CQ_PG_IMAGE:-postgres:18-alpine}
+    container_name: cangqing-postgres
+    environment:
+      POSTGRES_USER: cangqing
+      POSTGRES_PASSWORD: ${CQ_PG_PASSWORD:-cangqing}
+      POSTGRES_DB: cangqing
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cangqing -d cangqing"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    profiles: ["base"]
+
+  qdrant:
+    image: ${CQ_QDRANT_IMAGE:-qdrant/qdrant:v1.20.3}
+    container_name: cangqing-qdrant
+    volumes:
+      - qdrant-data:/qdrant/storage
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c ':> /dev/tcp/127.0.0.1/6333'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    profiles: ["base"]
+
+  # ── 选装物理件（本地模型）────────────────────────────────────────
+  local-model:
+    image: ollama/ollama:latest
+    container_name: cangqing-ollama
+    volumes:
+      - ollama-models:/root/.ollama
+    profiles: ["local-model"]
+
+volumes:
+  app-data:
+  pg-data:
+  qdrant-data:
+  ollama-models:

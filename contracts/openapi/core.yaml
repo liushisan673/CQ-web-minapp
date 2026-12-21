@@ -1,0 +1,639 @@
+openapi: 3.1.0
+info:
+  title: Cangqing Core API
+  version: 0.1.0
+  description: |
+    AI Core 对产品/模块的唯一 HTTP 契约。
+    - 创建/恢复/取消用普通 HTTP POST
+    - 运行事件用 SSE（text/event-stream）
+    - 写接口支持 Idempotency-Key
+    - 租户来自 Bearer JWT，请求体 tenant_id 必须与 token 一致
+  contact:
+    name: Cangqing Platform
+servers:
+  - url: http://192.168.2.10:18100
+    description: 开发环境（局域网）
+  - url: http://localhost:18100
+    description: 本机开发
+tags:
+  - name: Runs
+    description: 运行创建、查询、恢复、取消
+  - name: Events
+    description: SSE 事件流
+  - name: Health
+    description: 健康检查
+security:
+  - bearerAuth: []
+paths:
+  /v1/health:
+    get:
+      tags: [Health]
+      security: []
+      summary: 健康检查
+      operationId: health
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '503':
+          description: 依赖不可用
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+  /v1/runs:
+    post:
+      tags: [Runs]
+      summary: 创建并启动一次运行
+      operationId: createRun
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CoreRequest'
+      responses:
+        '202':
+          description: 已接受
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunAccepted'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /v1/runs/{run_id}:
+    get:
+      tags: [Runs]
+      summary: 查询运行状态
+      operationId: getRun
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunStatus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/runs/{run_id}/events:
+    get:
+      tags: [Events]
+      summary: 订阅运行事件（SSE）
+      operationId: streamRunEvents
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+        - name: Last-Event-ID
+          in: header
+          required: false
+          description: 断线重连时携带最后收到的事件 ID
+          schema:
+            type: string
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: SSE 事件流；每个 event 的 data 为 CoreEvent JSON
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                example: no-cache
+            X-Accel-Buffering:
+              schema:
+                type: string
+                example: no
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: SSE 帧，字段为 event / id / data
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '410':
+          $ref: '#/components/responses/Gone'
+  /v1/runs/{run_id}/resume:
+    post:
+      tags: [Runs]
+      summary: 人工审核/中断恢复
+      operationId: resumeRun
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResumeRequest'
+      responses:
+        '202':
+          description: 已恢复
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunAccepted'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '410':
+          $ref: '#/components/responses/Gone'
+  /v1/runs/{run_id}/steer:
+    post:
+      tags: [Runs]
+      summary: 向运行中会话的下一模型步边界注入用户消息
+      operationId: steerRun
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SteerRequest'
+      responses:
+        '200':
+          description: 已入队，或运行刚好结束（idle）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SteerResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/runs/{run_id}/cancel:
+    post:
+      tags: [Runs]
+      summary: 取消运行（幂等）
+      operationId: cancelRun
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CancelRequest'
+      responses:
+        '200':
+          description: 已取消或已是终态
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunStatus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/runs/{run_id}/artifacts:
+    get:
+      tags: [Runs]
+      summary: 查询运行产出文件
+      operationId: listRunArtifacts
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    RunId:
+      name: run_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: 创建/恢复/取消的幂等键；同 key 同 body 返回首次结果
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 128
+    RequestId:
+      name: X-Request-Id
+      in: header
+      required: false
+      description: 客户端请求 ID；服务端回显
+      schema:
+        type: string
+  responses:
+    BadRequest:
+      description: 参数校验失败
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: 未认证
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: 无权限或租户不匹配
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: 运行不存在
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Conflict:
+      description: 状态冲突或幂等键冲突
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Gone:
+      description: 运行或事件历史已过期
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unprocessable:
+      description: Agent/工具/请求语义无效
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    TooManyRequests:
+      description: 租户配额或速率限制
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+  schemas:
+    Health:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded, unavailable]
+        version:
+          type: string
+        dependencies:
+          type: object
+          additionalProperties:
+            type: string
+    Actor:
+      type: object
+      additionalProperties: false
+      required: [type, id]
+      properties:
+        type:
+          type: string
+          enum: [user, employee, system, service]
+        id:
+          type: string
+        display_name:
+          type: string
+    PermissionContext:
+      type: object
+      additionalProperties: true
+      description: 产品签发的权限上下文；Core 不解析业务权限，只透传给 PolicyProvider
+    ModelPolicy:
+      type: object
+      additionalProperties: false
+      properties:
+        tier:
+          type: string
+          enum: [economy, standard, premium]
+        model:
+          type: [string, "null"]
+        max_turns:
+          type: integer
+          minimum: 1
+    AgentSpec:
+      type: object
+      additionalProperties: false
+      required: [id, version, prompt_ref, tools, capabilities]
+      properties:
+        id:
+          type: string
+          pattern: '^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$'
+        version:
+          type: string
+        prompt_ref:
+          type: string
+        model_policy:
+          $ref: '#/components/schemas/ModelPolicy'
+        tools:
+          type: array
+          items:
+            type: string
+        skills:
+          type: array
+          items:
+            type: string
+        knowledge:
+          type: array
+          items:
+            type: string
+        capabilities:
+          type: array
+          items:
+            type: string
+        handoff_schema:
+          type: string
+    ToolSelection:
+      type: object
+      additionalProperties: false
+      properties:
+        allow:
+          type: array
+          items:
+            type: string
+        deny:
+          type: array
+          items:
+            type: string
+    Budget:
+      type: object
+      additionalProperties: false
+      properties:
+        max_tokens:
+          type: integer
+          minimum: 1
+        max_tool_calls:
+          type: integer
+          minimum: 1
+        max_seconds:
+          type: integer
+          minimum: 1
+    CoreRequest:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, actor, permission_context, agent, input]
+      properties:
+        tenant_id:
+          type: string
+          format: uuid
+        actor:
+          $ref: '#/components/schemas/Actor'
+        permission_context:
+          $ref: '#/components/schemas/PermissionContext'
+        agent:
+          $ref: '#/components/schemas/AgentSpec'
+        conversation_id:
+          type: string
+        input:
+          type: object
+          additionalProperties: false
+          properties:
+            message:
+              type: string
+            task:
+              type: object
+              additionalProperties: true
+          anyOf:
+            - required: [message]
+            - required: [task]
+        tools:
+          $ref: '#/components/schemas/ToolSelection'
+        budget:
+          $ref: '#/components/schemas/Budget'
+        metadata:
+          type: object
+          additionalProperties: true
+    RunStatusEnum:
+      type: string
+      enum: [queued, running, waiting_approval, completed, failed, cancelled]
+    RunAccepted:
+      type: object
+      additionalProperties: false
+      required: [run_id, status, created_at]
+      properties:
+        run_id:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/RunStatusEnum'
+        created_at:
+          type: string
+          format: date-time
+        events_url:
+          type: string
+    RunStatus:
+      type: object
+      additionalProperties: false
+      required: [run_id, status, created_at]
+      properties:
+        run_id:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/RunStatusEnum'
+        conversation_id:
+          type: string
+        approval_id:
+          type: string
+          description: 仅 waiting_approval 时存在，供刷新后恢复确认。
+        created_at:
+          type: string
+          format: date-time
+        started_at:
+          type: string
+          format: date-time
+        ended_at:
+          type: string
+          format: date-time
+        usage:
+          type: object
+          additionalProperties: true
+        audit_ids:
+          type: array
+          items:
+            type: string
+        error:
+          $ref: '#/components/schemas/ErrorDetail'
+    CoreEventType:
+      type: string
+      enum:
+        - run_started
+        - model_delta
+        - model_message
+        - tool_call_started
+        - tool_result
+        - approval_required
+        - artifact_created
+        - run_finished
+        - error
+        - heartbeat
+    CoreEvent:
+      type: object
+      additionalProperties: false
+      required: [id, type, run_id, seq, ts, data]
+      properties:
+        id:
+          type: string
+        type:
+          $ref: '#/components/schemas/CoreEventType'
+        run_id:
+          type: string
+          format: uuid
+        seq:
+          type: integer
+          minimum: 0
+        ts:
+          type: string
+          format: date-time
+        data:
+          type: object
+          additionalProperties: true
+    ResumeRequest:
+      type: object
+      additionalProperties: false
+      required: [approval_id, decision]
+      properties:
+        approval_id:
+          type: string
+        decision:
+          type: string
+          enum: [approved, rejected]
+        input:
+          type: object
+          additionalProperties: true
+    SteerRequest:
+      type: object
+      additionalProperties: false
+      required: [message]
+      properties:
+        message:
+          type: string
+          minLength: 1
+          maxLength: 32768
+    SteerResult:
+      type: object
+      additionalProperties: false
+      required: [status, queued]
+      properties:
+        status:
+          type: string
+          enum: [queued, idle]
+        queued:
+          type: integer
+          minimum: 0
+    CancelRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+    Artifact:
+      type: object
+      additionalProperties: false
+      required: [file_id]
+      properties:
+        file_id:
+          type: string
+        path:
+          type: string
+        size:
+          type: integer
+          minimum: 0
+        sha256:
+          type: string
+        content_type:
+          type: string
+        download_url:
+          type: string
+    ArtifactList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Artifact'
+    ErrorDetail:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        details:
+          type: object
+          additionalProperties: true
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          $ref: '#/components/schemas/ErrorDetail'

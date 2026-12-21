@@ -1,0 +1,2095 @@
+openapi: 3.0.3
+info:
+  title: 企业微信独立能力服务
+  version: 0.1.0
+  description: |
+    独立于 AI 中台运行的企微能力服务。MCP 与 REST 共用同一业务内核。
+    所有 /v1 接口（除 /healthz 与回调）都需要 `Authorization: Bearer <JWT>`，
+    权限以服务端配置的 scope 为准，令牌不能放大权限。
+servers:
+  - url: http://localhost:8787
+    description: 本地开发
+tags:
+  - name: channel
+  - name: message
+  - name: smartsheet
+  - name: doc
+  - name: kf
+  - name: bot
+  - name: action
+  - name: admin
+  - name: ops
+
+security:
+  - bearerAuth: []
+  - apiKeyAuth: []
+
+paths:
+  /console:
+    get:
+      tags: [ops]
+      summary: 集成控制台页
+      description: |
+        单文件 HTML 控制台：连接服务后可查看会话与事件流、测试消息发送与各类能力、
+        查看治理数据（绑定、订阅、待确认、审计、死信）并调试 MCP 工具。
+        页面本身不含密钥，连接时由用户输入 Bearer 令牌或 API Key。
+      security: []
+      responses:
+        "200":
+          description: 控制台页
+          content:
+            text/html:
+              schema: { type: string }
+
+  /setup:
+    get:
+      tags: [setup]
+      summary: 管理控制台页（免登录入口）
+      description: |
+        单文件 HTML 管理控制台：粘贴启动日志中的一次性 setup 码兑换管理令牌，
+        或直接粘贴具备 admin.manage 的 Bearer 令牌后进入；令牌保存在浏览器本地，之后免登录。
+        页面包含系统概览、会话记录、消息发送、能力矩阵、治理中心、事件订阅、
+        审计日志、MCP 调试与系统配置（可视化填写企业 ID、自建应用、智能机器人、
+        微信客服、机器人 apikey 与调用方凭据）九个板块。
+        页面本身不含密钥，数据读写仍走 /v1/* 接口并按 scope 鉴权。
+      security: []
+      responses:
+        "200":
+          description: 管理控制台页
+          content:
+            text/html:
+              schema: { type: string }
+
+  /v1/setup/exchange:
+    post:
+      tags: [setup]
+      summary: 用一次性 setup 码兑换管理令牌
+      description: 服务首次启动且没有任何调用方时，会在日志打印一次性 setup 码（30 分钟内有效，使用一次即作废）。
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, description: 启动日志中的 setup_code }
+      responses:
+        "200":
+          description: 兑换成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token: { type: string, description: 具备 admin.manage 的 Bearer 令牌 }
+                  caller_id: { type: string, example: owner }
+                  expires_at: { type: string, format: date-time }
+        "401": { description: setup 码无效、已使用或已过期 }
+
+  /v1/setup/status:
+    get:
+      tags: [setup]
+      summary: 读取当前配置与通道可用性
+      description: 密钥字段只回显掩码；同时返回字段清单、回调地址与下一步操作，供向导/MCP 工具渲染。
+      security:
+        - bearerAuth: []
+      responses:
+        "200": { description: 配置状态 }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /v1/setup/save:
+    post:
+      tags: [setup]
+      summary: 保存配置并热生效
+      description: |
+        写入 service_setting（密钥加密存储）后立即重建运行时，无需重启进程。
+        字段名见 /v1/setup/status 的 groups[].fields[].key；空字符串表示删除该覆盖并回落到 env。
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fields]
+              properties:
+                fields:
+                  type: object
+                  additionalProperties: true
+                  example: { corp_id: ww..., agent_id: 1000003, app_secret: ... }
+      responses:
+        "200": { description: 保存后的配置状态 }
+        "400": { description: INVALID_REQUEST（字段或值非法） }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /v1/setup/test:
+    post:
+      tags: [setup]
+      summary: 保存前测试企业凭据
+      description: 用传入 fields（可选）或当前配置探测 gettoken / agent_get，返回逐步结果。
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                fields: { type: object, additionalProperties: true }
+      responses:
+        "200":
+          description: 测试结果
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  configured: { type: boolean }
+                  steps:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name: { type: string, example: gettoken }
+                        ok: { type: boolean }
+                        detail: { type: string }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /v1/setup/reset:
+    post:
+      tags: [setup]
+      summary: 清空配置覆盖
+      description: 删除本服务写入的全部配置（保留引导 owner），回落到 env 兜底值。
+      security:
+        - bearerAuth: []
+      responses:
+        "200": { description: 清空后的配置状态 }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /v1/setup/revoke-owner:
+    post:
+      tags: [setup]
+      summary: 吊销首次引导凭据
+      description: 要求已存在另一个具备 admin.manage 的调用方，避免把自己锁在门外。
+      security:
+        - bearerAuth: []
+      responses:
+        "200": { description: 吊销后的配置状态 }
+        "400": { description: 没有其他管理调用方 }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /healthz:
+    get:
+      tags: [ops]
+      summary: 健康检查
+      security: []
+      responses:
+        "200":
+          description: 服务存活
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ok }
+                  enabled: { type: boolean }
+                  version: { type: string }
+
+  /wecom/callback:
+    get:
+      tags: [channel]
+      summary: 企微回调 URL 验证
+      security: []
+      parameters:
+        - { name: msg_signature, in: query, required: true, schema: { type: string } }
+        - { name: timestamp, in: query, required: true, schema: { type: string } }
+        - { name: nonce, in: query, required: true, schema: { type: string } }
+        - { name: echostr, in: query, required: true, schema: { type: string } }
+      responses:
+        "200": { description: 明文 echostr（text/plain） }
+        "403": { description: 验签失败 }
+    post:
+      tags: [channel]
+      summary: 企微消息回调
+      description: 必须在 5 秒内返回纯文本 `success`，业务处理全部异步。
+      security: []
+      parameters:
+        - { name: msg_signature, in: query, required: true, schema: { type: string } }
+        - { name: timestamp, in: query, required: true, schema: { type: string } }
+        - { name: nonce, in: query, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/xml:
+            schema: { type: string }
+      responses:
+        "200": { description: 固定返回纯文本 success }
+
+  /wecom/kf/callback:
+    get:
+      tags: [kf]
+      summary: 微信客服回调 URL 验证
+      security: []
+      parameters:
+        - { name: msg_signature, in: query, required: true, schema: { type: string } }
+        - { name: timestamp, in: query, required: true, schema: { type: string } }
+        - { name: nonce, in: query, required: true, schema: { type: string } }
+        - { name: echostr, in: query, required: true, schema: { type: string } }
+      responses:
+        "200": { description: 明文 echostr（text/plain） }
+        "403": { description: 验签失败 }
+        "503": { description: 客服回调未配置 }
+    post:
+      tags: [kf]
+      summary: 微信客服事件回调
+      description: |
+        收到 `kf_msg_or_event` 后，服务端用事件里的 Token 调用 `kf/sync_msg` 拉取消息，
+        按 msgid 去重、按 open_kfid 持久化游标，并以 `wecom.kf.message.received` 事件分发。
+        必须返回纯文本 `success`。
+      security: []
+      parameters:
+        - { name: msg_signature, in: query, required: true, schema: { type: string } }
+        - { name: timestamp, in: query, required: true, schema: { type: string } }
+        - { name: nonce, in: query, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/xml:
+            schema: { type: string }
+      responses:
+        "200": { description: 固定返回纯文本 success }
+        "403": { description: 验签失败 }
+        "503": { description: KF_UNAVAILABLE / 未启用 }
+
+  /v1/reachability:
+    post:
+      tags: [message]
+      summary: 批量探测目标可达性（只读）
+      description: 返回每个用户是否已绑定、机器人通道是否已有会话，以及群名能否解析为 chatid；不会产生消息或出站事件。
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                channel:
+                  type: string
+                  enum: [app, wecom_bot]
+                  description: 默认 app；wecom_bot 会检查是否已有机器人会话
+                user_ids:
+                  type: array
+                  items: { type: string }
+                  description: 企微 userid 列表，与 group_names 合计最多 200 个
+                group_names:
+                  type: array
+                  items: { type: string }
+                  description: 群名列表；返回解析出的 chat_id 或失败原因
+      responses:
+        "200":
+          description: 每个目标的可达性结果
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  channel: { type: string }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        kind: { type: string, enum: [user, group] }
+                        id: { type: string }
+                        bound: { type: boolean }
+                        subject_id: { type: string, nullable: true }
+                        chat_id: { type: string, nullable: true }
+                        reachable: { type: boolean }
+                        reason:
+                          type: string
+                          description: 不可达原因，如 NO_BOT_SESSION / ALIAS_NOT_FOUND / AMBIGUOUS_ALIAS
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /v1/messages:
+    post:
+      tags: [message]
+      summary: 回复会话消息或主动发消息（L1）
+      description: conversation_key 与 to_user_id/to_chat_id/to_group_name 四选一；后三者在服务端拼接会话键。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                conversation_key: { type: string }
+                to_user_id: { type: string, description: 主动发单聊；与 to_chat_id/to_group_name 二选一 }
+                to_chat_id: { type: string, description: 主动发群聊；与 to_user_id/to_group_name 二选一 }
+                to_group_name:
+                  type: string
+                  description: 群名称；服务端按别名表自动解析 chatid，解析失败返回 ALIAS_NOT_FOUND 与登记指引
+                channel: { type: string, enum: [app, wecom_bot], description: 默认 app }
+                text: { type: string, description: 与 media_id 二选一 }
+                markdown: { type: boolean }
+                media_id: { type: string, description: 与 text 二选一；需同时提供 media_type }
+                media_type: { type: string, enum: [image, voice, video, file] }
+                idempotency_key: { type: string }
+                client_message_id:
+                  type: string
+                  description: 平台侧消息幂等键；用于出站事件去重（相同值只产生一条 wecom.message.sent）
+                origin:
+                  type: string
+                  description: 消息来源标记，如 external_platform / inbound_event / api；默认 api
+                causation_id:
+                  type: string
+                  description: 触发本次发送的入站事件 event_id，用于链路串联
+                preflight:
+                  type: boolean
+                  description: 发送前预检：目标未绑定（TARGET_UNBOUND）、机器人无会话（TARGET_UNREACHABLE）、跨主体无权限（CROSS_USER_FORBIDDEN）时不实际发送
+                hop:
+                  type: integer
+                  minimum: 1
+                  description: 消息传递跳数，默认 1；超过 10 判定为回环并返回 LOOP_DETECTED
+      responses:
+        "200":
+          description: 已发送
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  conversation_key: { type: string }
+                  chunks: { type: integer }
+                  sent: { type: boolean }
+                  media_id: { type: string }
+                  request_id: { type: string }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "502": { $ref: "#/components/responses/UpstreamError" }
+
+  /v1/reply:
+    post:
+      tags: [message]
+      summary: 统一回复（按 conversation_key 自动选择通道）
+      description: kf 会话走客服；user/chat 默认应用消息，channel=wecom_bot 时走智能机器人。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [conversation_key, text]
+              properties:
+                conversation_key: { type: string }
+                text: { type: string }
+                channel: { type: string, enum: [app, wecom_bot] }
+                idempotency_key: { type: string, description: 建议使用入站事件 event_id }
+      responses:
+        "200": { description: 已回复 }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "502": { $ref: "#/components/responses/UpstreamError" }
+
+  /v1/adapters/{adapter}/reply:
+    post:
+      tags: [message]
+      summary: 通用 Webhook 回写适配
+      description: |
+        接收下游平台通用 Webhook 的 reply_url 回写体 `{ accountId, peerId, text, contextToken }`，
+        映射为统一回复：peerId（为空时回退 accountId）作为 conversation_key，
+        contextToken 作为幂等键。路径中的 adapter 只用于区分来源，不参与业务逻辑。
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: adapter, in: path, required: true, schema: { type: string }, example: partner }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                accountId: { type: string, description: 外部账号标识（peerId 为空时的回退目标） }
+                peerId: { type: string, description: 会话键，优先作为 conversation_key }
+                text: { type: string }
+                contextToken: { type: string, description: 幂等键，取入站事件 ID }
+      responses:
+        "200": { description: 已回复 }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "502": { $ref: "#/components/responses/UpstreamError" }
+
+  /v1/directory/users:
+    get:
+      tags: [directory]
+      summary: 搜索通讯录成员（L0 只读）
+      description: 按姓名或 userid 模糊匹配；需要 directory.read scope 与应用通讯录读取权限。
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: query, in: query, required: false, schema: { type: string } }
+        - { name: limit, in: query, required: false, schema: { type: integer, default: 20, maximum: 50 } }
+        - { name: department_id, in: query, required: false, schema: { type: integer } }
+      responses:
+        "200": { description: 成员列表（userid/name/department_ids） }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "503": { description: DIRECTORY_UNAVAILABLE }
+
+  /v1/directory/users/{userid}:
+    get:
+      tags: [directory]
+      summary: 通讯录成员详情（手机号/邮箱脱敏）
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: userid, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: 成员详情 }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "503": { description: DIRECTORY_UNAVAILABLE }
+
+  /v1/directory/departments:
+    get:
+      tags: [directory]
+      summary: 部门列表（L0 只读）
+      security:
+        - bearerAuth: []
+      responses:
+        "200": { description: 部门列表 }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "503": { description: DIRECTORY_UNAVAILABLE }
+
+  /v1/directory/tags:
+    get:
+      tags: [directory]
+      summary: 标签列表（L0 只读）
+      security:
+        - bearerAuth: []
+      responses:
+        "200": { description: 标签列表 }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "503": { description: DIRECTORY_UNAVAILABLE }
+
+  /v1/capabilities:
+    get:
+      tags: [system]
+      summary: 能力清单（L0）
+      description: 返回服务开关、各通道可用性与调用方 scope 匹配情况；未启用通道给出原因，不回显密钥。
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: 能力清单
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  schema_version: { type: integer }
+                  service:
+                    type: object
+                    properties:
+                      name: { type: string }
+                      version: { type: string }
+                      enabled: { type: boolean }
+                      tenant_id: { type: string }
+                  caller:
+                    type: object
+                    properties:
+                      id: { type: string }
+                      scopes: { type: array, items: { type: string } }
+                  channels:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      properties:
+                        available: { type: boolean }
+                        allowed: { type: boolean }
+                        scope: { type: string }
+                        reason: { type: string }
+                  capabilities:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name: { type: string }
+                        scope: { type: string }
+                        allowed: { type: boolean }
+                        available: { type: boolean }
+                        reason: { type: string }
+                  confirmation:
+                    type: object
+                    properties:
+                      approvers_configured: { type: boolean }
+                      approver_count: { type: integer }
+                      ttl_seconds: { type: integer }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /v1/conversations:
+    get:
+      tags: [directory]
+      summary: 会话目录（L0 只读）
+      description: 列出已知单聊、群聊与微信客服会话，用于发现 chatid / open_kf_id 等发送所需标识。
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: kind
+          in: query
+          schema: { type: string, enum: [user, chat, kf] }
+        - name: channel
+          in: query
+          schema: { type: string, enum: [app, wecom_bot, wecom_kf] }
+        - name: keyword
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+      responses:
+        "200":
+          description: 会话列表
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        conversation_key: { type: string }
+                        kind: { type: string, enum: [user, chat, kf] }
+                        channel: { type: string, enum: [app, wecom_bot, wecom_kf], nullable: true }
+                        external_user_id: { type: string }
+                        external_chat_id: { type: string, nullable: true }
+                        open_kf_id: { type: string, nullable: true }
+                        display_name: { type: string, nullable: true, description: 群名/姓名/客服名（来自别名） }
+                        created_at: { type: string, format: date-time }
+                        last_active_at: { type: string, format: date-time }
+                  total: { type: integer }
+                  limit: { type: integer }
+                  offset: { type: integer }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /v1/conversation-aliases:
+    get:
+      tags: [directory]
+      summary: 列出群/人/客服别名（L0 只读）
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: alias_type
+          in: query
+          schema: { type: string, enum: [chat, user, kf] }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 100 }
+      responses:
+        "200": { description: 别名列表 }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [directory]
+      summary: 登记别名（管理）
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [alias_type, external_id, display_name]
+              properties:
+                alias_type: { type: string, enum: [chat, user, kf] }
+                external_id: { type: string }
+                display_name: { type: string }
+      responses:
+        "200": { description: 已登记 }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /v1/conversation-aliases/{id}:
+    delete:
+      tags: [directory]
+      summary: 删除别名（管理）
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: 已删除 }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /v1/messages/card:
+    post:
+      tags: [message]
+      summary: 发送模板卡片（L1）
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [conversation_key, template_card]
+              properties:
+                conversation_key: { type: string }
+                template_card:
+                  type: object
+                  description: 企微官方 template_card 结构，card_type 必填
+                idempotency_key: { type: string }
+      responses:
+        "200":
+          description: 已发送
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  conversation_key: { type: string }
+                  sent: { type: boolean }
+                  request_id: { type: string }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "502": { $ref: "#/components/responses/UpstreamError" }
+
+  /v1/media/upload:
+    post:
+      tags: [media]
+      summary: 上传媒体获取 media_id（L1）
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [media_type, file_name, content_base64]
+              properties:
+                media_type: { type: string, enum: [image, voice, video, file] }
+                file_name: { type: string }
+                content_base64: { type: string }
+      responses:
+        "200":
+          description: 上传成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  media_id: { type: string }
+                  media_type: { type: string }
+                  size: { type: integer }
+                  request_id: { type: string }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "502": { $ref: "#/components/responses/UpstreamError" }
+
+  /v1/media/{id}:
+    get:
+      tags: [media]
+      summary: 下载入站媒体（L0）
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: 媒体二进制
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: 媒体不存在或已过期
+
+  /v1/messages/push:
+    post:
+      tags: [message]
+      summary: 主动推送（L2，需人工确认）
+      description: 只创建待确认操作，不直接发送；确认入口见 /v1/actions/{id}/confirm。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text, idempotency_key]
+              properties:
+                users: { type: array, items: { type: string }, maxItems: 100 }
+                departments: { type: array, items: { type: string }, maxItems: 100 }
+                tags: { type: array, items: { type: string }, maxItems: 100 }
+                chat_ids: { type: array, items: { type: string }, maxItems: 20 }
+                text: { type: string }
+                markdown: { type: boolean }
+                idempotency_key: { type: string }
+      responses:
+        "409":
+          description: 需要人工确认
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConfirmationRequired" }
+        "200":
+          description: 同幂等键且已成功时回放结果
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConfirmResult" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /v1/smartsheet/describe:
+    post:
+      tags: [smartsheet]
+      summary: 查看智能表格结构（L0）
+      description: 只传 doc_id 返回数据子表列表；再传 sheet_title 返回该子表字段。
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                doc_id: { type: string }
+                docid: { type: string, description: doc_id 的别名 }
+                doc_url: { type: string, description: 智能表格链接；与 doc_id 二选一 }
+                sheet_title: { type: string, description: 省略时只返回子表列表 }
+              anyOf:
+                - required: [doc_id]
+                - required: [docid]
+                - required: [doc_url]
+      responses:
+        "200": { description: 子表列表或字段列表 }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "503": { description: SMARTSHEET_UNAVAILABLE }
+
+  /v1/smartsheet/query:
+    post:
+      tags: [smartsheet]
+      summary: 查询智能表格（L0）
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sheet_title]
+              properties:
+                doc_id: { type: string }
+                docid: { type: string, description: doc_id 的别名 }
+                doc_url: { type: string, description: 智能表格链接；与 doc_id 二选一 }
+                sheet_title: { type: string }
+                field_titles: { type: array, items: { type: string } }
+                filter: { type: object }
+                sort: { type: array, items: { type: object } }
+                limit: { type: integer, minimum: 1, maximum: 200, default: 50 }
+                cursor: { type: string }
+              anyOf:
+                - required: [doc_id]
+                - required: [docid]
+                - required: [doc_url]
+      responses:
+        "200": { description: 查询结果 }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "503": { description: SMARTSHEET_UNAVAILABLE }
+
+  /v1/smartsheet/upsert:
+    post:
+      tags: [smartsheet]
+      summary: 单条写入（L1）
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sheet_title, values, idempotency_key]
+              properties:
+                doc_id: { type: string }
+                docid: { type: string }
+                doc_url: { type: string, description: 智能表格链接；与 doc_id 二选一 }
+                sheet_title: { type: string }
+                record_id: { type: string }
+                values: { type: object }
+                idempotency_key: { type: string }
+              anyOf:
+                - required: [doc_id]
+                - required: [docid]
+                - required: [doc_url]
+      responses:
+        "200": { description: 写入结果（含 verified） }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { description: IDEMPOTENCY_CONFLICT }
+        "503": { description: SMARTSHEET_UNAVAILABLE }
+
+  /v1/smartsheet/batch-upsert:
+    post:
+      tags: [smartsheet]
+      summary: 批量写入（L2，需人工确认）
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sheet_title, items, idempotency_key]
+              properties:
+                doc_id: { type: string }
+                docid: { type: string }
+                doc_url: { type: string, description: 智能表格链接；与 doc_id 二选一 }
+                sheet_title: { type: string }
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: object
+                    properties:
+                      record_id: { type: string }
+                      values: { type: object }
+                idempotency_key: { type: string }
+              anyOf:
+                - required: [doc_id]
+                - required: [docid]
+                - required: [doc_url]
+      responses:
+        "409":
+          description: 需要人工确认
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConfirmationRequired" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /v1/smartsheet/op:
+    post:
+      tags: [smartsheet]
+      summary: 智能表格结构化操作（子表/字段/记录/视图/图表/导入/SQL/上传）
+      description: >
+        与官方「智能机器人 - 智能表格」工具一一对应。operation 决定 scope：
+        get/views_list/charts_list/import_query/records_query_submit/records_query_query 走 smartsheet.read，
+        其余走 smartsheet.write。除 import_submit/import_query/records_query_query 外都需要 doc_id 或 doc_url。
+        官方工具参数可直接平铺在 body，也可放进 args。
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [operation]
+              properties:
+                operation:
+                  type: string
+                  enum:
+                    - get
+                    - sheets_add
+                    - sheets_update
+                    - sheets_delete
+                    - fields_add
+                    - fields_update
+                    - fields_delete
+                    - records_add
+                    - records_update
+                    - records_delete
+                    - views_list
+                    - views_add
+                    - views_update
+                    - views_delete
+                    - charts_list
+                    - charts_add
+                    - charts_update
+                    - charts_delete
+                    - import_submit
+                    - import_query
+                    - records_query_submit
+                    - records_query_query
+                    - files_upload
+                    - images_upload
+                doc_id: { type: string }
+                docid: { type: string, description: doc_id 的别名 }
+                doc_url: { type: string, description: 智能表格链接；与 doc_id 二选一 }
+                args: { type: object, description: 官方工具参数；也可与 doc_id 一起平铺在 body }
+              additionalProperties: true
+      responses:
+        "200": { description: "{ operation, doc_id?, doc_url?, plane, result }" }
+        "400": { description: INVALID_REQUEST（操作不存在或缺少必填参数） }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "503": { description: SMARTSHEET_UNAVAILABLE }
+
+  /v1/actions/mine:
+    get:
+      tags: [action]
+      summary: 发起方查看自己创建的待确认操作
+      description: 只返回当前调用方创建的 action；确认/取消仍需 admin.manage。
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [PENDING, EXECUTING, SUCCEEDED, FAILED, EXPIRED, CANCELED, ALL]
+            default: PENDING
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+      responses:
+        "200": { description: 自己的待确认操作列表 }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /v1/actions/mine/{id}:
+    get:
+      tags: [action]
+      summary: 发起方查看自己的单个待确认操作
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: 操作状态 }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /v1/actions:
+    get:
+      tags: [action]
+      summary: 列出待确认操作（默认 PENDING）
+      description: 不返回 payload 与 result，避免泄漏业务数据。
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [PENDING, EXECUTING, SUCCEEDED, FAILED, EXPIRED, CANCELED, ALL]
+            default: PENDING
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+      responses:
+        "200":
+          description: 操作列表
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        action_id: { type: string }
+                        action: { type: string }
+                        resource: { type: string }
+                        status: { type: string }
+                        created_at: { type: string, format: date-time }
+                        expires_at: { type: string, format: date-time }
+                        confirmed_at: { type: string, nullable: true }
+                        confirmed_by: { type: string, nullable: true }
+                        error_code: { type: string, nullable: true }
+                  count: { type: integer }
+                  request_id: { type: string }
+        "400": { description: status 非法 }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /v1/actions/{id}:
+    get:
+      tags: [action]
+      summary: 查询待确认操作
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ActionId"
+      responses:
+        "200": { description: 操作状态 }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /v1/actions/{id}/confirm:
+    post:
+      tags: [action]
+      summary: 确认并执行待确认操作
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ActionId"
+      responses:
+        "200":
+          description: 执行结果
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConfirmResult" }
+        "400": { description: 已过期 / 已失败 / 不存在 }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { description: 正在执行中 }
+
+  /v1/actions/{id}/cancel:
+    post:
+      tags: [action]
+      summary: 取消待确认操作
+      description: 只有 PENDING 且未过期的操作可取消；重复取消回放 CANCELED，终态操作返回 400。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ActionId"
+      responses:
+        "200":
+          description: 已取消
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  action_id: { type: string }
+                  status: { type: string, example: CANCELED }
+                  request_id: { type: string }
+        "400": { description: 不存在 / 已过期 / 已成终态 }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { description: 正在执行中 }
+
+  /v1/flows/doc-create-share:
+    post:
+      tags: [flow]
+      summary: 新建文档 → 加协作者 → 发送链接（复合流程）
+      description: 文档创建成功是主结果；通知失败记录在 failures 中。需要 doc.write，通知还需要 message.send。
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [doc_type, name]
+              properties:
+                doc_type: { type: string, enum: [doc, sheet, smartsheet, smartpage] }
+                name: { type: string }
+                content: { type: string }
+                content_type: { type: string, enum: [text, markdown] }
+                sheet_title: { type: string }
+                fields: { type: array, items: { type: object } }
+                members:
+                  type: array
+                  maxItems: 100
+                  items:
+                    type: object
+                    required: [userid]
+                    properties:
+                      userid: { type: string }
+                      permission: { type: string }
+                      user_type: { type: string }
+                notify_users: { type: array, items: { type: string } }
+                notify_chat_ids: { type: array, items: { type: string } }
+                notify_text: { type: string }
+                channel: { type: string, enum: [app, wecom_bot] }
+      responses:
+        "200": { description: 创建/分享/通知结果 }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "503": { description: DOC_UNAVAILABLE }
+
+  /v1/resources:
+    get:
+      tags: [resource]
+      summary: 列出本服务创建过的应用资源（台账）
+      description: 只包含本服务创建成功的资源（自建应用与智能机器人两个平面：日历、日程、会议、会议室预定、文档、智能表格、邮件群组、公共邮箱、待办）；默认只返回当前调用方创建的资源，caller=all 需要 admin.manage。
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: plane
+          in: query
+          schema: { type: string, enum: [app, bot] }
+        - name: type
+          in: query
+          schema:
+            type: string
+            enum: [doc, sheet, smartpage, smartsheet, calendar, schedule, meeting, meetingroom, booking, mail_group, public_mail, todo]
+        - name: parent_id
+          in: query
+          schema: { type: string }
+        - name: keyword
+          in: query
+          schema: { type: string }
+        - name: caller
+          in: query
+          schema: { type: string, enum: [me, all], default: me }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+      responses:
+        "200":
+          description: 台账列表
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        plane: { type: string, enum: [app, bot] }
+                        resource_type: { type: string }
+                        external_id: { type: string }
+                        parent_id: { type: string, nullable: true }
+                        title: { type: string, nullable: true }
+                        url: { type: string, nullable: true }
+                        caller: { type: string }
+                        source_action: { type: string }
+                        created_at: { type: string }
+                        updated_at: { type: string }
+                  total: { type: integer }
+                  limit: { type: integer }
+                  offset: { type: integer }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /v1/resources/resolve:
+    post:
+      tags: [resource]
+      summary: 解析文档链接 / docid / 标题 / 群名 / 姓名 / 日历 / 日程 / 会议
+      description: 返回 resource_key、plane、type、external_id（兼容 doc_id）、parent_id、page_id、url；按调用方 scope 与资源 ACL 过滤。只给 keyword/title 时会同时查本地引用索引与当前调用方的创建台账（source=ledger）。日历/日程/会议没有官方按名查询接口，只能通过创建台账解析。
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                doc_id: { type: string }
+                docid: { type: string }
+                doc_url: { type: string }
+                keyword: { type: string }
+                title: { type: string }
+                alias_type: { type: string, enum: [chat, user, kf] }
+                alias_name: { type: string }
+                type: { type: string, enum: [doc, sheet, smartpage, smartsheet, calendar, schedule, meeting, chat, user, kf] }
+                plane: { type: string, enum: [app, robot, bot, kf, directory] }
+                limit: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        "200": { description: 解析结果（已按 scope 与 ACL 过滤） }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /v1/docs/create:
+    post:
+      tags: [doc]
+      summary: 新建文档 / 表格 / 智能表格 / 智能文档（L1）
+      description: 创建后返回 doc_id、url、page_id 与 resource_key；文档默认走 robot-plane。
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [doc_type, name]
+              properties:
+                doc_type: { type: string, enum: [doc, sheet, smartsheet, smartpage] }
+                name: { type: string }
+                content: { type: string }
+                content_type: { type: string, enum: [text, markdown] }
+                sheet_title: { type: string }
+                fields:
+                  type: array
+                  items: { type: object }
+      responses:
+        "200": { description: 创建结果 }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "503": { description: DOC_UNAVAILABLE }
+
+  /v1/docs/edit:
+    post:
+      tags: [doc]
+      summary: 编辑文档 / 智能文档 / 在线表格（L1）
+      description: target=doc 支持 append/overwrite；target=smartpage 按 page_id 支持 append/overwrite；target=sheet 支持 range_update/row_append。
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [target, operation]
+              properties:
+                doc_id: { type: string }
+                docid: { type: string }
+                doc_url: { type: string }
+                target: { type: string, enum: [doc, smartpage, sheet] }
+                operation: { type: string, enum: [append, overwrite, range_update, row_append] }
+                content: { type: string }
+                content_type: { type: string, enum: [text, markdown] }
+                page_id: { type: string }
+                sheet_id: { type: string }
+                grid_data: { type: object }
+                row: { type: object }
+                version: { type: integer }
+              anyOf:
+                - required: [doc_id]
+                - required: [docid]
+                - required: [doc_url]
+      responses:
+        "200": { description: 编辑结果 }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "503": { description: DOC_UNAVAILABLE }
+
+  /v1/docs/share:
+    post:
+      tags: [doc]
+      summary: 添加文档协作者（L1）
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [members]
+              properties:
+                doc_id: { type: string }
+                docid: { type: string }
+                doc_url: { type: string }
+                members:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: object
+                    required: [userid]
+                    properties:
+                      userid: { type: string }
+                      permission: { type: string }
+                      user_type: { type: string }
+              anyOf:
+                - required: [doc_id]
+                - required: [docid]
+                - required: [doc_url]
+      responses:
+        "200": { description: 添加结果 }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "503": { description: DOC_UNAVAILABLE }
+
+  /v1/docs/search:
+    post:
+      tags: [doc]
+      summary: 搜索文档（L0）
+      description: 先查服务本地索引，再尝试 robot-doc doc_search；结果按 ACL 过滤。带创建者、浏览者、时间窗或排序条件时只返回 robot 结果，不合并本地索引。
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [keywords]
+              properties:
+                keywords:
+                  type: array
+                  minItems: 1
+                  items: { type: string }
+                limit: { type: integer, minimum: 1, maximum: 50 }
+                cursor: { type: string }
+                doc_types:
+                  type: array
+                  items: { type: string, enum: [doc, sheet, smartsheet, smartpage] }
+                search_scope: { type: string, enum: [title, title_content, content] }
+                creators:
+                  type: array
+                  items: { type: string }
+                  description: 创建者 userid 列表
+                visitors:
+                  type: array
+                  items: { type: string }
+                  description: 浏览者 / 成员 userid 列表
+                created_after: { type: string, description: "创建时间下界，格式 YYYY-MM-DD HH:mm:ss" }
+                created_before: { type: string, description: "创建时间上界，格式 YYYY-MM-DD HH:mm:ss" }
+                opened_after: { type: string, description: "最近打开时间下界，格式 YYYY-MM-DD HH:mm:ss" }
+                opened_before: { type: string, description: "最近打开时间上界，格式 YYYY-MM-DD HH:mm:ss" }
+                sort_by: { type: string, enum: [best_match, create_time, modify_time] }
+      responses:
+        "200": { description: 搜索结果 }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /v1/docs/read:
+    post:
+      tags: [doc]
+      summary: 按文档链接或 doc_id 读取正文（L0，脱敏）
+      description: doc_id 与 doc_url 二选一；doc_url 支持 doc / sheet / smartpage 链接。
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                doc_id: { type: string }
+                docid: { type: string, description: doc_id 的别名 }
+                doc_url: { type: string, description: 企微在线文档链接 }
+              anyOf:
+                - required: [doc_id]
+                - required: [docid]
+                - required: [doc_url]
+      responses:
+        "200": { description: 文档内容（脱敏并截断） }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "503": { description: DOC_UNAVAILABLE }
+
+  /v1/docs/{id}:
+    get:
+      tags: [doc]
+      summary: 读取文档正文（L0，脱敏）
+      description: id 为 docid，或 URL 编码后的企微文档链接。
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: 文档内容
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  doc_id: { type: string }
+                  title: { type: string }
+                  content: { type: string }
+                  truncated: { type: boolean }
+                  resource_key: { type: string, description: "plane:type:id，可直接用于后续编辑" }
+                  plane: { type: string, enum: [robot] }
+                  page_id: { type: string, description: 智能文档主页 ID }
+                  pages:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        page_id: { type: string }
+                        title: { type: string }
+                        content: { type: string }
+                  url: { type: string }
+                  redactions:
+                    type: object
+                    properties:
+                      phone: { type: integer }
+                      email: { type: integer }
+                      terms: { type: integer, description: 命中 WECOM_DOC_REDACT_TERMS 敏感词的次数 }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "503": { description: DOC_UNAVAILABLE }
+
+  /v1/kf/accounts:
+    get:
+      tags: [kf]
+      summary: 获取微信客服账号列表（L0）
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 100 }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+      responses:
+        "200": { description: 客服账号列表 }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "503": { description: KF_UNAVAILABLE }
+
+  /v1/kf/state:
+    get:
+      tags: [kf]
+      summary: 查询微信客服会话状态（L0）
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: open_kf_id, in: query, required: true, schema: { type: string } }
+        - { name: external_user_id, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: 会话状态
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  open_kf_id: { type: string }
+                  external_user_id: { type: string }
+                  service_state: { type: integer, description: "0 未处理 / 1 智能助手 / 2 待接入 / 3 人工 / 4 已结束" }
+                  servicer_user_id: { type: string }
+                  request_id: { type: string }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "503": { description: KF_UNAVAILABLE }
+
+  /v1/kf/messages:
+    post:
+      tags: [kf]
+      summary: 发送微信客服消息（L1，文本或媒体）
+      description: text 与 media_id 二选一；文本超过 2048 字节自动分片，媒体不分片。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [open_kf_id, external_user_id]
+              properties:
+                open_kf_id: { type: string }
+                external_user_id: { type: string }
+                text: { type: string, description: 超过 2048 字节自动分片；与 media_id 二选一 }
+                media_id: { type: string, description: 企微媒体 ID（app-message 的 upload_media 动作或官方接口返回） }
+                media_type:
+                  type: string
+                  enum: [image, voice, video, file]
+                  description: 传 media_id 时必填
+                title: { type: string, description: video 标题（可选） }
+                description: { type: string, description: video 描述（可选） }
+                idempotency_key: { type: string }
+      responses:
+        "200":
+          description: 已发送
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sent: { type: boolean }
+                  chunks: { type: integer }
+                  request_id: { type: string }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "503": { description: KF_UNAVAILABLE }
+
+  /v1/kf/handoff:
+    post:
+      tags: [kf]
+      summary: 微信客服转人工（L1）
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [open_kf_id, external_user_id]
+              properties:
+                open_kf_id: { type: string }
+                external_user_id: { type: string }
+                servicer_user_id: { type: string, description: "省略时进入待接入池（service_state=2）" }
+      responses:
+        "200":
+          description: 接待状态
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  service_state: { type: integer }
+                  servicer_user_id: { type: string }
+                  request_id: { type: string }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "503": { description: KF_UNAVAILABLE }
+
+  /v1/bot/messages:
+    post:
+      tags: [bot]
+      summary: 通过智能机器人（aibot）发送文本、模板卡片或媒体（L1）
+      description: >-
+        text/card 走文本与卡片发送，content_base64 走媒体发送（服务端先上传到机器人通道再发送）；
+        text/card 与 content_base64 只能二选一。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [chat_id]
+              properties:
+                chat_type: { type: string, enum: [single, group], description: 默认 single }
+                chat_id: { type: string, description: 单聊为企微 userid，群聊为 chatid }
+                text: { type: string, description: 文本或 markdown 源码，超过 4096 字节自动分片；与 card 至少提供一个 }
+                card:
+                  type: object
+                  description: >-
+                    模板卡片对象，必填 card_type（如 button_selection/text_notice/news_notice 等），
+                    可选 task_id（省略时自动生成）。发送后持久化缓存，用户点击后经 WS 回调自动更新卡片状态。
+                markdown: { type: boolean, description: 是否以 markdown 发送，默认 true }
+                content_base64: { type: string, description: 媒体文件内容 Base64；与 text/card 二选一 }
+                media_type: { type: string, enum: [image, voice, video, file], description: 媒体类型，content_base64 存在时必填 }
+                file_name: { type: string, description: 文件名，content_base64 存在时必填 }
+                title: { type: string, description: 视频标题，仅 media_type=video 生效（≤128 字节） }
+                description: { type: string, description: 视频描述，仅 media_type=video 生效（≤512 字节） }
+                idempotency_key: { type: string }
+      responses:
+        "200":
+          description: 已发送
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sent: { type: boolean }
+                  chunks: { type: integer }
+                  req_id: { type: string }
+                  task_id: { type: string, description: 模板卡片任务 ID（发送 card 时返回） }
+                  media_type: { type: string, description: 媒体类型（发送媒体时返回） }
+                  request_id: { type: string }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "503": { description: BOT_UNAVAILABLE }
+
+  /v1/bindings:
+    get:
+      tags: [admin]
+      summary: 列出身份绑定；支持按 subject_id 或 external_user_id 反查
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: subject_id
+          in: query
+          description: 内部主体 ID；返回该主体的有效绑定
+          schema: { type: string }
+        - name: external_user_id
+          in: query
+          description: 企微 userid；返回该用户的绑定
+          schema: { type: string }
+      responses:
+        "200": { description: 绑定列表 }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [admin]
+      summary: 创建身份绑定
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [external_user_id, subject_id]
+              properties:
+                external_user_id: { type: string }
+                subject_id: { type: string }
+      responses:
+        "201": { description: 已创建 }
+
+  /v1/bindings/bulk:
+    post:
+      tags: [binding]
+      summary: 批量导入身份绑定（管理）
+      description: 单次最多 500 条；已存在的 external_user_id 不会覆盖，返回 created/unchanged。
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 500
+                  items:
+                    type: object
+                    required: [external_user_id, subject_id]
+                    properties:
+                      external_user_id: { type: string }
+                      subject_id: { type: string }
+      responses:
+        "200": { description: 导入结果 }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /v1/bindings/{id}:
+    delete:
+      tags: [admin]
+      summary: 删除身份绑定
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: 已删除 }
+        "400": { description: 绑定不存在 }
+
+  /v1/resource-acls:
+    get:
+      tags: [admin]
+      summary: 列出资源白名单
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: caller, in: query, required: false, schema: { type: string } }
+      responses:
+        "200": { description: ACL 列表 }
+    post:
+      tags: [admin]
+      summary: 新增资源白名单
+      description: 配置后该调用方只能访问列表内的 docid；未配置时沿用 scope 授权。
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [capability, resource]
+              properties:
+                caller: { type: string, description: 缺省为当前调用方 }
+                capability:
+                  type: string
+                  enum: [smartsheet.read, smartsheet.write, doc.read]
+                resource: { type: string }
+      responses:
+        "201": { description: 已创建 }
+        "400": { description: 参数非法 }
+
+  /v1/resource-acls/{id}:
+    delete:
+      tags: [admin]
+      summary: 删除资源白名单
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: 已删除 }
+        "400": { description: ACL 不存在 }
+
+  /v1/subscriptions:
+    get:
+      tags: [admin]
+      summary: 列出事件订阅
+      security:
+        - bearerAuth: []
+      responses:
+        "200": { description: 订阅列表 }
+    post:
+      tags: [admin]
+      summary: 创建事件订阅
+      description: 创建成功会自动补发处于 UNROUTED 的入站消息，响应中的 requeued 为补发条数。
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url]
+              properties:
+                url: { type: string, format: uri }
+                secret: { type: string, minLength: 16 }
+                event_types:
+                  type: array
+                  items:
+                    type: string
+                    enum:
+                      - wecom.message.received
+                      - wecom.kf.message.received
+                      - wecom.bot.message.received
+                      - wecom.bot.template_card.event
+                      - wecom.message.sent
+      responses:
+        "201":
+          description: 已创建并完成补发
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  subscription: { type: object }
+                  secret: { type: string }
+                  requeued: { type: integer }
+                  request_id: { type: string }
+
+  /v1/subscriptions/{id}:
+    delete:
+      tags: [admin]
+      summary: 删除事件订阅
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: 已删除 }
+        "400": { description: 订阅不存在 }
+
+  /v1/deliveries:
+    get:
+      tags: [ops]
+      summary: 查询投递（默认死信）
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: status, in: query, required: false, schema: { type: string, default: DEAD, enum: [DEAD, PENDING, PROCESSING, DONE, ALL] } }
+        - { name: limit, in: query, required: false, schema: { type: integer, default: 50, maximum: 200 } }
+      responses:
+        "200":
+          description: 投递列表（不返回 secret 与 body）
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Delivery" } }
+                  request_id: { type: string }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /v1/deliveries/{id}/replay:
+    post:
+      tags: [ops]
+      summary: 重放死信投递
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: 已重置为 PENDING }
+        "400": { description: 非 DEAD 状态或不存在 }
+
+  /v1/outbound-jobs:
+    get:
+      tags: [ops]
+      summary: 查询出站重试任务（默认死信）
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: status, in: query, required: false, schema: { type: string, default: DEAD, enum: [DEAD, PENDING, PROCESSING, DONE, ALL] } }
+        - { name: limit, in: query, required: false, schema: { type: integer, default: 50, maximum: 200 } }
+        - { name: to_user, in: query, required: false, schema: { type: string }, description: 按企微 userid 过滤 }
+        - { name: conversation_key, in: query, required: false, schema: { type: string } }
+        - { name: request_id, in: query, required: false, schema: { type: string }, description: 按调用请求追溯 }
+        - { name: from, in: query, required: false, schema: { type: string, format: date-time }, description: 起始时间（含） }
+        - { name: to, in: query, required: false, schema: { type: string, format: date-time }, description: 截止时间（含） }
+      responses:
+        "200":
+          description: 出站任务列表（不返回消息正文）
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/OutboundJob" } }
+                  request_id: { type: string }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /v1/outbound-jobs/{id}/replay:
+    post:
+      tags: [ops]
+      summary: 重放出站死信
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: 已重置为 PENDING }
+        "400": { description: 非 DEAD 状态或不存在 }
+
+  /v1/audit:
+    get:
+      tags: [ops]
+      summary: 查询审计
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: request_id, in: query, required: false, schema: { type: string } }
+        - { name: limit, in: query, required: false, schema: { type: integer, default: 50, maximum: 200 } }
+      responses:
+        "200": { description: 审计列表 }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /v1/events/recent:
+    get:
+      tags: [ops]
+      summary: 最近事件流（入站 + 出站）
+      description: 返回最近的入站与出站事件及完整事件体；需要 admin.manage scope。用 direction 区分方向，便于排查「消息到底发出去了没有」。
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: limit, in: query, required: false, schema: { type: integer, default: 50, maximum: 200 } }
+        - { name: since, in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: direction, in: query, required: false, schema: { type: string, enum: [inbound, outbound] }, description: 省略则返回全部 }
+        - { name: subject_id, in: query, required: false, schema: { type: string }, description: 按内部主体过滤（匹配 payload 中的 subject 字段） }
+        - { name: conversation_key, in: query, required: false, schema: { type: string } }
+      responses:
+        "200":
+          description: 事件列表
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        conversation_key: { type: string }
+                        external_user_id: { type: string }
+                        external_chat_id: { type: string, nullable: true }
+                        msg_type: { type: string }
+                        direction: { type: string, enum: [inbound, outbound] }
+                        status: { type: string }
+                        last_error: { type: string, nullable: true }
+                        created_at: { type: string, format: date-time }
+                        event: { type: object, nullable: true }
+                  request_id: { type: string }
+        "400": { description: direction / since 格式错误 }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /v1/status:
+    get:
+      tags: [ops]
+      summary: 队列统计、指标与告警
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: 服务状态
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  enabled: { type: boolean }
+                  callback_path: { type: string }
+                  stats: { type: object }
+                  metrics: { type: object }
+                  alerts:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        code: { type: string }
+                        severity: { type: string, enum: [warning, critical] }
+                        message: { type: string }
+                        value: { type: number }
+
+  /metrics:
+    get:
+      tags: [ops]
+      summary: Prometheus 文本指标
+      description: 需要 admin.manage scope；多副本时各进程独立统计。
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Prometheus exposition format
+          content:
+            text/plain:
+              schema: { type: string }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /mcp:
+    get:
+      tags: [ops]
+      summary: MCP SSE 通道
+      description: |
+        带 `Mcp-Session-Id` 时校验会话；当前实现返回 keepalive 与服务端消息帧后关闭，
+        尚未实现持久 SSE 推送。
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: Mcp-Session-Id, in: header, required: false, schema: { type: string } }
+      responses:
+        "200": { description: "SSE 流（text/event-stream）" }
+        "404": { description: session 不存在或已过期 }
+    post:
+      tags: [ops]
+      summary: MCP Streamable HTTP（JSON-RPC）
+      description: |
+        支持 initialize / tools/list / tools/call / ping。成功的 initialize 会在响应头
+        返回 `Mcp-Session-Id`；后续请求可携带该头，服务端校验会话归属与 TTL。
+        未携带会话头时按无状态模式处理（兼容旧客户端）。
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: Mcp-Session-Id, in: header, required: false, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        "200":
+          description: JSON-RPC 响应
+          headers:
+            Mcp-Session-Id:
+              schema: { type: string }
+        "202": { description: 通知消息，无响应体 }
+        "404": { description: session 不存在或已过期 }
+    delete:
+      tags: [ops]
+      summary: 终止 MCP 会话
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: Mcp-Session-Id, in: header, required: true, schema: { type: string } }
+      responses:
+        "204": { description: 已终止 }
+        "400": { description: 缺少 Mcp-Session-Id }
+        "404": { description: session 不存在或已过期 }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    apiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: 调用方也可使用服务端配置的 API Key；Bearer 与 API Key 同时出现会被拒绝。
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema: { type: string }
+    ActionId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string }
+  responses:
+    BadRequest:
+      description: 参数错误（INVALID_REQUEST / IDEMPOTENCY_CONFLICT）
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Forbidden:
+      description: 无权限或资源越界（FORBIDDEN_SCOPE / FORBIDDEN_RESOURCE）
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    UpstreamError:
+      description: 企微上游失败（WECOM_API_ERROR / RATE_LIMITED）
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Error:
+      type: object
+      properties:
+        code: { type: string }
+        message: { type: string }
+        request_id: { type: string }
+        details: { type: object }
+    ConfirmationRequired:
+      type: object
+      properties:
+        code: { type: string, example: CONFIRMATION_REQUIRED }
+        message: { type: string }
+        request_id: { type: string }
+        details:
+          type: object
+          properties:
+            action_id: { type: string }
+            status: { type: string, example: PENDING }
+            expires_at: { type: string, format: date-time }
+            confirm_endpoint: { type: string }
+            cancel_endpoint: { type: string }
+    ConfirmResult:
+      type: object
+      properties:
+        action_id: { type: string }
+        status: { type: string, example: SUCCEEDED }
+        applied: { type: integer }
+        results: { type: array, items: { type: object } }
+        delivered:
+          type: object
+          properties:
+            users: { type: integer }
+            departments: { type: integer }
+            tags: { type: integer }
+            chats: { type: integer }
+        request_id: { type: string }
+    Delivery:
+      type: object
+      properties:
+        id: { type: string }
+        subscription_id: { type: string }
+        event_id: { type: string }
+        event_type: { type: string }
+        url: { type: string }
+        status: { type: string }
+        attempts: { type: integer }
+        max_attempts: { type: integer }
+        next_retry_at: { type: string, nullable: true }
+        last_error: { type: string, nullable: true }
+        created_at: { type: string }
+        updated_at: { type: string }
+    OutboundJob:
+      type: object
+      properties:
+        id: { type: string }
+        request_id: { type: string }
+        caller: { type: string }
+        conversation_key: { type: string, nullable: true }
+        status: { type: string }
+        attempts: { type: integer }
+        max_attempts: { type: integer }
+        next_retry_at: { type: string, nullable: true }
+        last_error: { type: string, nullable: true }
+        created_at: { type: string }
+        updated_at: { type: string }

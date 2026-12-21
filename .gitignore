@@ -1,0 +1,30 @@
+# 本地环境与敏感文件
+.trae/
+.env
+.env.local
+.env.dev
+*.key
+*.local
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+
+# 前端
+node_modules/
+.vite/
+dist/
+
+# 运行期数据与产物
+.runtime/
+runtime/
+.screenshots/
+.tmp/
+/products/cangqing/service/runtime/
+/products/cangqing/service/data/
+/products/cangqing/deploy/license/
+/products/cangqing/console/dist/

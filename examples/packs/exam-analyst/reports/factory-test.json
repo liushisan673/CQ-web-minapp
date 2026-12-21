@@ -1,0 +1,21 @@
+{
+  "pack_id": "exam-analyst",
+  "source": "nanobot/agent-capabilities/exam-analysis-assistant",
+  "checks": [
+    {
+      "name": "prompt-soul-agents-user",
+      "status": "pass",
+      "bytes": 6655
+    },
+    {
+      "name": "skill-exam-analysis",
+      "status": "pass",
+      "bytes": 5881,
+      "sha256": "425f50ac36995460c8c93f3102d79fc872185fbc55e7958b5b16b72b4b1076ef"
+    },
+    {
+      "name": "knowledge-ocr-txt",
+      "status": "pass"
+    }
+  ]
+}

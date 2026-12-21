@@ -1,0 +1,36 @@
+{
+  "name": "@wecom/wecom-openclaw-plugin",
+  "version": "2026.11.27",
+  "type": "module",
+  "private": true,
+  "description": "企微能力服务（独立进程：企微回调入站 + REST/MCP 出站与能力调用）",
+  "scripts": {
+    "build:service": "tsc -p tsconfig.service.json",
+    "test": "vitest run",
+    "service": "node --env-file-if-exists=.env dist/src/service/main.js",
+    "service:mcp": "node --env-file-if-exists=.env dist/src/service/main.js --mcp-stdio",
+    "service:tools": "node dist/src/service/tools-stdio.js",
+    "service:token": "node --env-file-if-exists=.env dist/src/service/issue-token.js",
+    "loadtest:callback": "node --env-file-if-exists=.env scripts/loadtest-callback.mjs"
+  },
+  "keywords": [
+    "wecom"
+  ],
+  "author": "",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/WecomTeam/wecom-openclaw-plugin.git"
+  },
+  "dependencies": {
+    "@wecom/aibot-node-sdk": "^1.0.6",
+    "fast-xml-parser": "^5.5.9",
+    "file-type": "^21.3.0",
+    "undici": "^7.24.6"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.3.3",
+    "vitest": "^4.1.1"
+  }
+}

@@ -1,0 +1,57 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cangqing-product"
+version = "0.1.0"
+description = "Cangqing product service, console API and runtime (W8)"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi>=0.115",
+    "httpx>=0.28",
+    "uvicorn>=0.30",
+    # W8：legacy 运行时迁入后需要的依赖（与 cangqing/pyproject.toml 对齐）
+    "pydantic>=2.7",
+    "langgraph>=1.2",
+    "langgraph-checkpoint-sqlite>=3.1",
+    "langgraph-checkpoint-postgres>=2.0",
+    "psycopg>=3.2",
+    "pyyaml>=6.0",
+    "cryptography>=46.0",
+    "aiosqlite>=0.20",
+    "python-multipart>=0.0.9",
+    "openai>=2.8",
+    "lark-oapi>=1.9,<2.0",
+    "wecom-aibot-sdk-python>=0.1.7,<0.2",
+    "dingtalk-stream>=0.24,<1.0",
+    "pypdf>=5",
+    "python-docx>=1.1",
+    "openpyxl>=3.1",
+    "python-pptx>=1.0",
+    "sqlite-vec>=0.1.6",
+    # 知识库替换（docs/86）：Chroma 持久化向量库 + 本地 ONNX 嵌入（离线）
+    "chromadb>=1.0,<2",
+    "onnxruntime>=1.17",
+    "tokenizers>=0.20,<1.0",
+    "numpy>=1.26",
+]
+
+[project.scripts]
+cangqing-product-bff = "cangqing_product.bff:main"
+
+[project.optional-dependencies]
+test = [
+    "pytest>=8",
+    "pytest-asyncio>=0.24",
+    "numpy>=1.26",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["cangqing_product*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

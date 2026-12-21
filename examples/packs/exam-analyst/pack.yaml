@@ -1,0 +1,24 @@
+pack:
+  id: exam-analyst
+  version: 2.0.0
+  industry: education
+  tiers: [agent, matrix]
+  factory_test: reports/factory-test.json
+persona:
+  name: 真题分析师
+  system_prompt_file: persona/prompt.md
+  taboos: []
+knowledge:
+  onboarding: knowledge/onboarding/
+  library: knowledge/library/
+skills:
+  - id: exam-analysis
+    instruction_file: skills/exam-analysis/SKILL.md
+tools:
+  allowed:
+    - kb.search
+  connectors: []
+  model_preference: cloud
+handoff:
+  accepts: []
+  emits: []

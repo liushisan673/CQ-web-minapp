@@ -1,0 +1,5909 @@
+{
+  "report_schema": "p0a-baseline-v1",
+  "generated_at": "2026-12-18T12:11:20+0800",
+  "elapsed_seconds": 61.62,
+  "environment": {
+    "model_mode": "real",
+    "model_name": "deepseek-flash",
+    "db_backend": "sqlite(temp file)",
+    "python": "3.14.6",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "samples_per_scenario": 3,
+    "warmup_per_scenario": 1,
+    "concurrency": 3,
+    "cold_definition": "每个场景新建独立临时 DB/BFF/Core/runner 后的首条请求；同一 Python 进程内模块级缓存不重置",
+    "timing_definitions": {
+      "first_model_delta": "模型适配层发出请求 → 首个模型 delta（含 hidden reasoning）",
+      "user_visible_ttft": "BFF /api/runs 入口 → 客户端 SSE 收到首个非空可见 model_delta（ASGI 客户端接收时刻，不含浏览器渲染）",
+      "total_latency": "BFF /api/runs 入口 → 客户端 SSE 收到 run_finished 且服务端完成终态持久化"
+    },
+    "notes": [
+      "real 模式使用真实 OpenAI 兼容模型；工具类场景首轮为脚本化 tool_call，最终回复由真实模型生成",
+      "场景 4/5 企微需要真实凭据与工具参数夹具，P0-A 基线中标注 skipped，不编造指标",
+      "历史值（1284ms/3477ms/4256ms 等）为混合口径参考，未混入本报告统计"
+    ]
+  },
+  "scenarios": {
+    "1": {
+      "name": "普通问候（不需要工具）",
+      "skipped": false,
+      "cold": {
+        "samples": 1,
+        "completed": 1,
+        "failed": 0,
+        "cancelled": 0,
+        "client": {
+          "create_ms": {
+            "n": 1,
+            "p50": 392.078,
+            "p95": 392.078,
+            "min": 392.078,
+            "max": 392.078
+          },
+          "user_visible_ttft_ms": {
+            "n": 1,
+            "p50": 3645.062,
+            "p95": 3645.062,
+            "min": 3645.062,
+            "max": 3645.062
+          },
+          "total_latency_ms": {
+            "n": 1,
+            "p50": 3645.22,
+            "p95": 3645.22,
+            "min": 3645.22,
+            "max": 3645.22
+          },
+          "model_delta_count": {
+            "n": 1,
+            "p50": 36.0,
+            "p95": 36.0,
+            "min": 36.0,
+            "max": 36.0
+          }
+        },
+        "server_timing_ms": {
+          "auth_duration": {
+            "n": 1,
+            "p50": 128.156,
+            "p95": 128.156,
+            "min": 128.156,
+            "max": 128.156
+          },
+          "execution_duration": {
+            "n": 1,
+            "p50": 3429.807,
+            "p95": 3429.807,
+            "min": 3429.807,
+            "max": 3429.807
+          },
+          "first_model_delta": {
+            "n": 1,
+            "p50": 439.682,
+            "p95": 439.682,
+            "min": 439.682,
+            "max": 439.682
+          },
+          "generation_duration": {
+            "n": 1,
+            "p50": 242.941,
+            "p95": 242.941,
+            "min": 242.941,
+            "max": 242.941
+          },
+          "model_request_duration": {
+            "n": 1,
+            "p50": 895.0,
+            "p95": 895.0,
+            "min": 895.0,
+            "max": 895.0
+          },
+          "persistence_duration": {
+            "n": 1,
+            "p50": 0.782,
+            "p95": 0.782,
+            "min": 0.782,
+            "max": 0.782
+          },
+          "planning_duration": {
+            "n": 1,
+            "p50": 21.222,
+            "p95": 21.222,
+            "min": 21.222,
+            "max": 21.222
+          },
+          "prompt_build_duration": {
+            "n": 1,
+            "p50": 5.793,
+            "p95": 5.793,
+            "min": 5.793,
+            "max": 5.793
+          },
+          "request_to_executor_start": {
+            "n": 1,
+            "p50": 131.472,
+            "p95": 131.472,
+            "min": 131.472,
+            "max": 131.472
+          },
+          "runtime_prepare_duration": {
+            "n": 1,
+            "p50": 2503.202,
+            "p95": 2503.202,
+            "min": 2503.202,
+            "max": 2503.202
+          },
+          "session_load_duration": {
+            "n": 1,
+            "p50": 128.112,
+            "p95": 128.112,
+            "min": 128.112,
+            "max": 128.112
+          },
+          "tool_discovery_duration": {
+            "n": 1,
+            "p50": 237.534,
+            "p95": 237.534,
+            "min": 237.534,
+            "max": 237.534
+          },
+          "tool_injection_duration": {
+            "n": 1,
+            "p50": 0.277,
+            "p95": 0.277,
+            "min": 0.277,
+            "max": 0.277
+          },
+          "tool_schema_duration": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "total_latency": {
+            "n": 1,
+            "p50": 3561.255,
+            "p95": 3561.255,
+            "min": 3561.255,
+            "max": 3561.255
+          },
+          "user_visible_ttft": {
+            "n": 1,
+            "p50": 3308.379,
+            "p95": 3308.379,
+            "min": 3308.379,
+            "max": 3308.379
+          }
+        },
+        "server_counters": {
+          "tool_calls": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "tool_call_failures": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "tool_schema_refresh_count": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "prompt_tokens": {
+            "n": 1,
+            "p50": 1591.0,
+            "p95": 1591.0,
+            "min": 1591.0,
+            "max": 1591.0
+          },
+          "output_tokens": {
+            "n": 1,
+            "p50": 37.0,
+            "p95": 37.0,
+            "min": 37.0,
+            "max": 37.0
+          }
+        },
+        "tools": {
+          "discovered": {
+            "n": 1,
+            "p50": 9.0,
+            "p95": 9.0,
+            "min": 9.0,
+            "max": 9.0
+          },
+          "injected": {
+            "n": 1,
+            "p50": 9.0,
+            "p95": 9.0,
+            "min": 9.0,
+            "max": 9.0
+          },
+          "schema_chars": {
+            "n": 1,
+            "p50": 2221.0,
+            "p95": 2221.0,
+            "min": 2221.0,
+            "max": 2221.0
+          },
+          "schema_tokens_est": {
+            "n": 1,
+            "p50": 558.0,
+            "p95": 558.0,
+            "min": 558.0,
+            "max": 558.0
+          },
+          "not_injected_total": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          }
+        },
+        "model": {
+          "calls": {
+            "n": 1,
+            "p50": 1.0,
+            "p95": 1.0,
+            "min": 1.0,
+            "max": 1.0
+          },
+          "prompt_tokens": {
+            "n": 1,
+            "p50": 1591.0,
+            "p95": 1591.0,
+            "min": 1591.0,
+            "max": 1591.0
+          },
+          "output_tokens": {
+            "n": 1,
+            "p50": 37.0,
+            "p95": 37.0,
+            "min": 37.0,
+            "max": 37.0
+          },
+          "first_delta_ms": {
+            "n": 1,
+            "p50": 439.682,
+            "p95": 439.682,
+            "min": 439.682,
+            "max": 439.682
+          }
+        },
+        "db": {
+          "queries": {
+            "n": 1,
+            "p50": 33.0,
+            "p95": 33.0,
+            "min": 33.0,
+            "max": 33.0
+          },
+          "executes": {
+            "n": 1,
+            "p50": 12.0,
+            "p95": 12.0,
+            "min": 12.0,
+            "max": 12.0
+          },
+          "transactions": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "duration_ms": {
+            "n": 1,
+            "p50": 21.69,
+            "p95": 21.69,
+            "min": 21.69,
+            "max": 21.69
+          }
+        },
+        "missing_perf": 0,
+        "connectors": {
+          "starts": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "start_duration_ms": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          }
+        },
+        "planning": {
+          "triggered_samples": 0,
+          "success": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "timeout": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "degraded": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "skipped": {
+            "n": 1,
+            "p50": 1.0,
+            "p95": 1.0,
+            "min": 1.0,
+            "max": 1.0
+          },
+          "declined": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          }
+        }
+      },
+      "warm": {
+        "samples": 3,
+        "completed": 3,
+        "failed": 0,
+        "cancelled": 0,
+        "client": {
+          "create_ms": {
+            "n": 3,
+            "p50": 41.628,
+            "p95": 50.756,
+            "min": 41.134,
+            "max": 50.756
+          },
+          "user_visible_ttft_ms": {
+            "n": 3,
+            "p50": 769.071,
+            "p95": 805.723,
+            "min": 509.958,
+            "max": 805.723
+          },
+          "total_latency_ms": {
+            "n": 3,
+            "p50": 769.175,
+            "p95": 805.79,
+            "min": 510.035,
+            "max": 805.79
+          },
+          "model_delta_count": {
+            "n": 3,
+            "p50": 17.0,
+            "p95": 21.0,
+            "min": 15.0,
+            "max": 21.0
+          }
+        },
+        "server_timing_ms": {
+          "auth_duration": {
+            "n": 3,
+            "p50": 34.905,
+            "p95": 38.724,
+            "min": 34.633,
+            "max": 38.724
+          },
+          "execution_duration": {
+            "n": 3,
+            "p50": 729.964,
+            "p95": 767.244,
+            "min": 467.221,
+            "max": 767.244
+          },
+          "first_model_delta": {
+            "n": 3,
+            "p50": 477.978,
+            "p95": 540.278,
+            "min": 272.614,
+            "max": 540.278
+          },
+          "generation_duration": {
+            "n": 3,
+            "p50": 74.331,
+            "p95": 79.613,
+            "min": 62.51,
+            "max": 79.613
+          },
+          "model_request_duration": {
+            "n": 3,
+            "p50": 679.0,
+            "p95": 713.0,
+            "min": 369.0,
+            "max": 713.0
+          },
+          "persistence_duration": {
+            "n": 3,
+            "p50": 0.838,
+            "p95": 0.942,
+            "min": 0.647,
+            "max": 0.942
+          },
+          "planning_duration": {
+            "n": 3,
+            "p50": 2.275,
+            "p95": 2.277,
+            "min": 1.933,
+            "max": 2.277
+          },
+          "prompt_build_duration": {
+            "n": 3,
+            "p50": 0.55,
+            "p95": 0.632,
+            "min": 0.473,
+            "max": 0.632
+          },
+          "request_to_executor_start": {
+            "n": 3,
+            "p50": 35.852,
+            "p95": 39.885,
+            "min": 35.533,
+            "max": 39.885
+          },
+          "runtime_prepare_duration": {
+            "n": 3,
+            "p50": 42.163,
+            "p95": 53.051,
+            "min": 40.617,
+            "max": 53.051
+          },
+          "session_load_duration": {
+            "n": 3,
+            "p50": 34.85,
+            "p95": 38.673,
+            "min": 34.585,
+            "max": 38.673
+          },
+          "tool_discovery_duration": {
+            "n": 3,
+            "p50": 2.481,
+            "p95": 2.59,
+            "min": 2.388,
+            "max": 2.59
+          },
+          "tool_injection_duration": {
+            "n": 3,
+            "p50": 0.17,
+            "p95": 0.18,
+            "min": 0.16,
+            "max": 0.18
+          },
+          "tool_schema_duration": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "total_latency": {
+            "n": 3,
+            "p50": 765.811,
+            "p95": 802.773,
+            "min": 507.105,
+            "max": 802.773
+          },
+          "user_visible_ttft": {
+            "n": 3,
+            "p50": 683.44,
+            "p95": 731.756,
+            "min": 383.247,
+            "max": 731.756
+          }
+        },
+        "server_counters": {
+          "tool_calls": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "tool_call_failures": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "tool_schema_refresh_count": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "prompt_tokens": {
+            "n": 3,
+            "p50": 1706.0,
+            "p95": 1737.0,
+            "min": 1677.0,
+            "max": 1737.0
+          },
+          "output_tokens": {
+            "n": 3,
+            "p50": 33.0,
+            "p95": 46.0,
+            "min": 18.0,
+            "max": 46.0
+          }
+        },
+        "tools": {
+          "discovered": {
+            "n": 3,
+            "p50": 9.0,
+            "p95": 9.0,
+            "min": 9.0,
+            "max": 9.0
+          },
+          "injected": {
+            "n": 3,
+            "p50": 9.0,
+            "p95": 9.0,
+            "min": 9.0,
+            "max": 9.0
+          },
+          "schema_chars": {
+            "n": 3,
+            "p50": 2221.0,
+            "p95": 2221.0,
+            "min": 2221.0,
+            "max": 2221.0
+          },
+          "schema_tokens_est": {
+            "n": 3,
+            "p50": 558.0,
+            "p95": 558.0,
+            "min": 558.0,
+            "max": 558.0
+          },
+          "not_injected_total": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          }
+        },
+        "model": {
+          "calls": {
+            "n": 3,
+            "p50": 1.0,
+            "p95": 1.0,
+            "min": 1.0,
+            "max": 1.0
+          },
+          "prompt_tokens": {
+            "n": 3,
+            "p50": 1706.0,
+            "p95": 1737.0,
+            "min": 1677.0,
+            "max": 1737.0
+          },
+          "output_tokens": {
+            "n": 3,
+            "p50": 33.0,
+            "p95": 46.0,
+            "min": 18.0,
+            "max": 46.0
+          },
+          "first_delta_ms": {
+            "n": 3,
+            "p50": 477.978,
+            "p95": 540.278,
+            "min": 272.614,
+            "max": 540.278
+          }
+        },
+        "db": {
+          "queries": {
+            "n": 3,
+            "p50": 33.0,
+            "p95": 33.0,
+            "min": 33.0,
+            "max": 33.0
+          },
+          "executes": {
+            "n": 3,
+            "p50": 13.0,
+            "p95": 13.0,
+            "min": 12.0,
+            "max": 13.0
+          },
+          "transactions": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "duration_ms": {
+            "n": 3,
+            "p50": 8.107,
+            "p95": 47.71,
+            "min": 7.414,
+            "max": 47.71
+          }
+        },
+        "missing_perf": 0,
+        "connectors": {
+          "starts": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "start_duration_ms": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          }
+        },
+        "planning": {
+          "triggered_samples": 0,
+          "success": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "timeout": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "degraded": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "skipped": {
+            "n": 3,
+            "p50": 1.0,
+            "p95": 1.0,
+            "min": 1.0,
+            "max": 1.0
+          },
+          "declined": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          }
+        }
+      },
+      "raw": {
+        "scenario": "1",
+        "name": "普通问候（不需要工具）",
+        "skipped": false,
+        "cold": [
+          {
+            "run_id": "73ba7295-de9a-436b-bbfb-be45245ef43e",
+            "temperature": "cold",
+            "ok": true,
+            "status": "completed",
+            "error": "",
+            "client": {
+              "create_ms": 392.078,
+              "user_visible_ttft_ms": 3645.062,
+              "total_latency_ms": 3645.22,
+              "model_delta_count": 36
+            },
+            "server": {
+              "schema_version": 1,
+              "outcome": "completed",
+              "run_id": "73ba7295-de9a-436b-bbfb-be45245ef43e",
+              "session_id": "64b6ebb3-d3d6-4f65-9a7c-9be400687bc0",
+              "employee_id": "contract-reviewer",
+              "tenant_id": "00000000-0000-4000-8000-000000000001",
+              "timings_ms": {
+                "auth_duration": 128.156,
+                "session_load_duration": 128.112,
+                "planning_duration": 21.222,
+                "tool_discovery_duration": 237.534,
+                "tool_injection_duration": 0.277,
+                "prompt_build_duration": 5.793,
+                "user_visible_ttft": 3308.379,
+                "model_request_duration": 895.0,
+                "persistence_duration": 0.782,
+                "runtime_prepare_duration": 2503.202,
+                "generation_duration": 242.941,
+                "tool_schema_duration": 0.0,
+                "execution_duration": 3429.807,
+                "first_model_delta": 439.682,
+                "total_latency": 3561.255,
+                "request_to_executor_start": 131.472
+              },
+              "counters": {
+                "tool_calls": 0,
+                "tool_call_failures": 0,
+                "tool_schema_refresh_count": 0,
+                "prompt_tokens": 1591,
+                "output_tokens": 37
+              },
+              "tools": {
+                "discovered": 9,
+                "injected": 9,
+                "schema_chars": 2221,
+                "schema_tokens_est": 558,
+                "not_injected": [],
+                "not_injected_total": 0
+              },
+              "planning": {
+                "triggered": false,
+                "model_calls": 0,
+                "success": 0,
+                "timeout": 0,
+                "degraded": 0,
+                "skipped": 1,
+                "declined": 0
+              },
+              "model": {
+                "calls": 1,
+                "prompt_tokens": 1591,
+                "output_tokens": 37,
+                "first_delta_ms": 439.682,
+                "first_delta_kind": "content",
+                "first_delta_samples_ms": [
+                  439.682
+                ]
+              },
+              "db": {
+                "queries": 33,
+                "executes": 12,
+                "transactions": 0,
+                "duration_ms": 21.69
+              },
+              "connectors": {
+                "starts": 0,
+                "start_duration_ms": 0.0,
+                "start_failures": 0,
+                "resident_count": 0
+              },
+              "anchors": {
+                "request_received_source": "bff",
+                "user_visible_ttft_fallback": false,
+                "first_visible_delta_kind": "model_delta",
+                "trace_id": "b5c1ef95b3a64ef4b069d48ae9cc6b56",
+                "request_received_ms": 1797567022222.306,
+                "visible_delta_count": 36
+              }
+            }
+          }
+        ],
+        "warm": [
+          {
+            "run_id": "e7706ddb-9044-4227-aac1-cf56599aa18b",
+            "temperature": "warm",
+            "ok": true,
+            "status": "completed",
+            "error": "",
+            "client": {
+              "create_ms": 41.134,
+              "user_visible_ttft_ms": 805.723,
+              "total_latency_ms": 805.79,
+              "model_delta_count": 15
+            },
+            "server": {
+              "schema_version": 1,
+              "outcome": "completed",
+              "run_id": "e7706ddb-9044-4227-aac1-cf56599aa18b",
+              "session_id": "64b6ebb3-d3d6-4f65-9a7c-9be400687bc0",
+              "employee_id": "contract-reviewer",
+              "tenant_id": "00000000-0000-4000-8000-000000000001",
+              "timings_ms": {
+                "auth_duration": 34.633,
+                "session_load_duration": 34.585,
+                "planning_duration": 2.275,
+                "tool_discovery_duration": 2.481,
+                "tool_injection_duration": 0.17,
+                "prompt_build_duration": 0.55,
+                "user_visible_ttft": 731.756,
+                "model_request_duration": 713.0,
+                "persistence_duration": 0.942,
+                "runtime_prepare_duration": 42.163,
+                "generation_duration": 62.51,
+                "tool_schema_duration": 0.0,
+                "execution_duration": 767.244,
+                "first_model_delta": 540.278,
+                "total_latency": 802.773,
+                "request_to_executor_start": 35.533
+              },
+              "counters": {
+                "tool_calls": 0,
+                "tool_call_failures": 0,
+                "tool_schema_refresh_count": 0,
+                "prompt_tokens": 1677,
+                "output_tokens": 33
+              },
+              "tools": {
+                "discovered": 9,
+                "injected": 9,
+                "schema_chars": 2221,
+                "schema_tokens_est": 558,
+                "not_injected": [],
+                "not_injected_total": 0
+              },
+              "planning": {
+                "triggered": false,
+                "model_calls": 0,
+                "success": 0,
+                "timeout": 0,
+                "degraded": 0,
+                "skipped": 1,
+                "declined": 0
+              },
+              "model": {
+                "calls": 1,
+                "prompt_tokens": 1677,
+                "output_tokens": 33,
+                "first_delta_ms": 540.278,
+                "first_delta_kind": "reasoning",
+                "first_delta_samples_ms": [
+                  540.278
+                ]
+              },
+              "db": {
+                "queries": 33,
+                "executes": 13,
+                "transactions": 0,
+                "duration_ms": 8.107
+              },
+              "connectors": {
+                "starts": 0,
+                "start_duration_ms": 0.0,
+                "start_failures": 0,
+                "resident_count": 0
+              },
+              "anchors": {
+                "request_received_source": "bff",
+                "user_visible_ttft_fallback": false,
+                "first_visible_delta_kind": "model_delta",
+                "trace_id": "8fa374cf8c4b4779a35e39ec5da8a77f",
+                "request_received_ms": 1797567026533.691,
+                "visible_delta_count": 15
+              }
+            }
+          },
+          {
+            "run_id": "ba3b199d-5321-495c-bc96-a7e8c8526212",
+            "temperature": "warm",
+            "ok": true,
+            "status": "completed",
+            "error": "",
+            "client": {
+              "create_ms": 50.756,
+              "user_visible_ttft_ms": 509.958,
+              "total_latency_ms": 510.035,
+              "model_delta_count": 17
+            },
+            "server": {
+              "schema_version": 1,
+              "outcome": "completed",
+              "run_id": "ba3b199d-5321-495c-bc96-a7e8c8526212",
+              "session_id": "64b6ebb3-d3d6-4f65-9a7c-9be400687bc0",
+              "employee_id": "contract-reviewer",
+              "tenant_id": "00000000-0000-4000-8000-000000000001",
+              "timings_ms": {
+                "auth_duration": 38.724,
+                "session_load_duration": 38.673,
+                "planning_duration": 1.933,
+                "tool_discovery_duration": 2.59,
+                "tool_injection_duration": 0.18,
+                "prompt_build_duration": 0.473,
+                "user_visible_ttft": 383.247,
+                "model_request_duration": 369.0,
+                "persistence_duration": 0.838,
+                "runtime_prepare_duration": 53.051,
+                "generation_duration": 79.613,
+                "tool_schema_duration": 0.0,
+                "execution_duration": 467.221,
+                "first_model_delta": 272.614,
+                "total_latency": 507.105,
+                "request_to_executor_start": 39.885
+              },
+              "counters": {
+                "tool_calls": 0,
+                "tool_call_failures": 0,
+                "tool_schema_refresh_count": 0,
+                "prompt_tokens": 1706,
+                "output_tokens": 18
+              },
+              "tools": {
+                "discovered": 9,
+                "injected": 9,
+                "schema_chars": 2221,
+                "schema_tokens_est": 558,
+                "not_injected": [],
+                "not_injected_total": 0
+              },
+              "planning": {
+                "triggered": false,
+                "model_calls": 0,
+                "success": 0,
+                "timeout": 0,
+                "degraded": 0,
+                "skipped": 1,
+                "declined": 0
+              },
+              "model": {
+                "calls": 1,
+                "prompt_tokens": 1706,
+                "output_tokens": 18,
+                "first_delta_ms": 272.614,
+                "first_delta_kind": "content",
+                "first_delta_samples_ms": [
+                  272.614
+                ]
+              },
+              "db": {
+                "queries": 33,
+                "executes": 12,
+                "transactions": 0,
+                "duration_ms": 47.71
+              },
+              "connectors": {
+                "starts": 0,
+                "start_duration_ms": 0.0,
+                "start_failures": 0,
+                "resident_count": 0
+              },
+              "anchors": {
+                "request_received_source": "bff",
+                "user_visible_ttft_fallback": false,
+                "first_visible_delta_kind": "model_delta",
+                "trace_id": "8e9a1967dcaa4459a5dd76a37848184e",
+                "request_received_ms": 1797567027339.731,
+                "visible_delta_count": 17
+              }
+            }
+          },
+          {
+            "run_id": "c310bbe0-5216-4dc6-8224-916a5cf1ce65",
+            "temperature": "warm",
+            "ok": true,
+            "status": "completed",
+            "error": "",
+            "client": {
+              "create_ms": 41.628,
+              "user_visible_ttft_ms": 769.071,
+              "total_latency_ms": 769.175,
+              "model_delta_count": 21
+            },
+            "server": {
+              "schema_version": 1,
+              "outcome": "completed",
+              "run_id": "c310bbe0-5216-4dc6-8224-916a5cf1ce65",
+              "session_id": "64b6ebb3-d3d6-4f65-9a7c-9be400687bc0",
+              "employee_id": "contract-reviewer",
+              "tenant_id": "00000000-0000-4000-8000-000000000001",
+              "timings_ms": {
+                "auth_duration": 34.905,
+                "session_load_duration": 34.85,
+                "planning_duration": 2.277,
+                "tool_discovery_duration": 2.388,
+                "tool_injection_duration": 0.16,
+                "prompt_build_duration": 0.632,
+                "user_visible_ttft": 683.44,
+                "model_request_duration": 679.0,
+                "persistence_duration": 0.647,
+                "runtime_prepare_duration": 40.617,
+                "generation_duration": 74.331,
+                "tool_schema_duration": 0.0,
+                "execution_duration": 729.964,
+                "first_model_delta": 477.978,
+                "total_latency": 765.811,
+                "request_to_executor_start": 35.852
+              },
+              "counters": {
+                "tool_calls": 0,
+                "tool_call_failures": 0,
+                "tool_schema_refresh_count": 0,
+                "prompt_tokens": 1737,
+                "output_tokens": 46
+              },
+              "tools": {
+                "discovered": 9,
+                "injected": 9,
+                "schema_chars": 2221,
+                "schema_tokens_est": 558,
+                "not_injected": [],
+                "not_injected_total": 0
+              },
+              "planning": {
+                "triggered": false,
+                "model_calls": 0,
+                "success": 0,
+                "timeout": 0,
+                "degraded": 0,
+                "skipped": 1,
+                "declined": 0
+              },
+              "model": {
+                "calls": 1,
+                "prompt_tokens": 1737,
+                "output_tokens": 46,
+                "first_delta_ms": 477.978,
+                "first_delta_kind": "reasoning",
+                "first_delta_samples_ms": [
+                  477.978
+                ]
+              },
+              "db": {
+                "queries": 33,
+                "executes": 13,
+                "transactions": 0,
+                "duration_ms": 7.414
+              },
+              "connectors": {
+                "starts": 0,
+                "start_duration_ms": 0.0,
+                "start_failures": 0,
+                "resident_count": 0
+              },
+              "anchors": {
+                "request_received_source": "bff",
+                "user_visible_ttft_fallback": false,
+                "first_visible_delta_kind": "model_delta",
+                "trace_id": "7de451dd67f34738b78f86108ac02d04",
+                "request_received_ms": 1797567027849.881,
+                "visible_delta_count": 21
+              }
+            }
+          }
+        ]
+      }
+    },
+    "2": {
+      "name": "普通知识问答（不调用外部工具）",
+      "skipped": false,
+      "cold": {
+        "samples": 1,
+        "completed": 1,
+        "failed": 0,
+        "cancelled": 0,
+        "client": {
+          "create_ms": {
+            "n": 1,
+            "p50": 252.269,
+            "p95": 252.269,
+            "min": 252.269,
+            "max": 252.269
+          },
+          "user_visible_ttft_ms": {
+            "n": 1,
+            "p50": 1482.792,
+            "p95": 1482.792,
+            "min": 1482.792,
+            "max": 1482.792
+          },
+          "total_latency_ms": {
+            "n": 1,
+            "p50": 1483.199,
+            "p95": 1483.199,
+            "min": 1483.199,
+            "max": 1483.199
+          },
+          "model_delta_count": {
+            "n": 1,
+            "p50": 107.0,
+            "p95": 107.0,
+            "min": 107.0,
+            "max": 107.0
+          }
+        },
+        "server_timing_ms": {
+          "auth_duration": {
+            "n": 1,
+            "p50": 49.615,
+            "p95": 49.615,
+            "min": 49.615,
+            "max": 49.615
+          },
+          "execution_duration": {
+            "n": 1,
+            "p50": 1248.643,
+            "p95": 1248.643,
+            "min": 1248.643,
+            "max": 1248.643
+          },
+          "first_model_delta": {
+            "n": 1,
+            "p50": 161.956,
+            "p95": 161.956,
+            "min": 161.956,
+            "max": 161.956
+          },
+          "generation_duration": {
+            "n": 1,
+            "p50": 565.411,
+            "p95": 565.411,
+            "min": 565.411,
+            "max": 565.411
+          },
+          "model_request_duration": {
+            "n": 1,
+            "p50": 1171.0,
+            "p95": 1171.0,
+            "min": 1171.0,
+            "max": 1171.0
+          },
+          "persistence_duration": {
+            "n": 1,
+            "p50": 0.723,
+            "p95": 0.723,
+            "min": 0.723,
+            "max": 0.723
+          },
+          "planning_duration": {
+            "n": 1,
+            "p50": 2.502,
+            "p95": 2.502,
+            "min": 2.502,
+            "max": 2.502
+          },
+          "prompt_build_duration": {
+            "n": 1,
+            "p50": 0.693,
+            "p95": 0.693,
+            "min": 0.693,
+            "max": 0.693
+          },
+          "request_to_executor_start": {
+            "n": 1,
+            "p50": 51.383,
+            "p95": 51.383,
+            "min": 51.383,
+            "max": 51.383
+          },
+          "runtime_prepare_duration": {
+            "n": 1,
+            "p50": 67.835,
+            "p95": 67.835,
+            "min": 67.835,
+            "max": 67.835
+          },
+          "session_load_duration": {
+            "n": 1,
+            "p50": 49.575,
+            "p95": 49.575,
+            "min": 49.575,
+            "max": 49.575
+          },
+          "tool_discovery_duration": {
+            "n": 1,
+            "p50": 2.669,
+            "p95": 2.669,
+            "min": 2.669,
+            "max": 2.669
+          },
+          "tool_injection_duration": {
+            "n": 1,
+            "p50": 0.223,
+            "p95": 0.223,
+            "min": 0.223,
+            "max": 0.223
+          },
+          "tool_schema_duration": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "total_latency": {
+            "n": 1,
+            "p50": 1300.018,
+            "p95": 1300.018,
+            "min": 1300.018,
+            "max": 1300.018
+          },
+          "user_visible_ttft": {
+            "n": 1,
+            "p50": 726.549,
+            "p95": 726.549,
+            "min": 726.549,
+            "max": 726.549
+          }
+        },
+        "server_counters": {
+          "tool_calls": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "tool_call_failures": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "tool_schema_refresh_count": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "prompt_tokens": {
+            "n": 1,
+            "p50": 1601.0,
+            "p95": 1601.0,
+            "min": 1601.0,
+            "max": 1601.0
+          },
+          "output_tokens": {
+            "n": 1,
+            "p50": 192.0,
+            "p95": 192.0,
+            "min": 192.0,
+            "max": 192.0
+          }
+        },
+        "tools": {
+          "discovered": {
+            "n": 1,
+            "p50": 9.0,
+            "p95": 9.0,
+            "min": 9.0,
+            "max": 9.0
+          },
+          "injected": {
+            "n": 1,
+            "p50": 9.0,
+            "p95": 9.0,
+            "min": 9.0,
+            "max": 9.0
+          },
+          "schema_chars": {
+            "n": 1,
+            "p50": 2221.0,
+            "p95": 2221.0,
+            "min": 2221.0,
+            "max": 2221.0
+          },
+          "schema_tokens_est": {
+            "n": 1,
+            "p50": 558.0,
+            "p95": 558.0,
+            "min": 558.0,
+            "max": 558.0
+          },
+          "not_injected_total": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          }
+        },
+        "model": {
+          "calls": {
+            "n": 1,
+            "p50": 1.0,
+            "p95": 1.0,
+            "min": 1.0,
+            "max": 1.0
+          },
+          "prompt_tokens": {
+            "n": 1,
+            "p50": 1601.0,
+            "p95": 1601.0,
+            "min": 1601.0,
+            "max": 1601.0
+          },
+          "output_tokens": {
+            "n": 1,
+            "p50": 192.0,
+            "p95": 192.0,
+            "min": 192.0,
+            "max": 192.0
+          },
+          "first_delta_ms": {
+            "n": 1,
+            "p50": 161.956,
+            "p95": 161.956,
+            "min": 161.956,
+            "max": 161.956
+          }
+        },
+        "db": {
+          "queries": {
+            "n": 1,
+            "p50": 33.0,
+            "p95": 33.0,
+            "min": 33.0,
+            "max": 33.0
+          },
+          "executes": {
+            "n": 1,
+            "p50": 13.0,
+            "p95": 13.0,
+            "min": 13.0,
+            "max": 13.0
+          },
+          "transactions": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "duration_ms": {
+            "n": 1,
+            "p50": 25.148,
+            "p95": 25.148,
+            "min": 25.148,
+            "max": 25.148
+          }
+        },
+        "missing_perf": 0,
+        "connectors": {
+          "starts": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "start_duration_ms": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          }
+        },
+        "planning": {
+          "triggered_samples": 0,
+          "success": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "timeout": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "degraded": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "skipped": {
+            "n": 1,
+            "p50": 1.0,
+            "p95": 1.0,
+            "min": 1.0,
+            "max": 1.0
+          },
+          "declined": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          }
+        }
+      },
+      "warm": {
+        "samples": 3,
+        "completed": 3,
+        "failed": 0,
+        "cancelled": 0,
+        "client": {
+          "create_ms": {
+            "n": 3,
+            "p50": 43.015,
+            "p95": 43.419,
+            "min": 41.952,
+            "max": 43.419
+          },
+          "user_visible_ttft_ms": {
+            "n": 3,
+            "p50": 996.063,
+            "p95": 1033.704,
+            "min": 917.178,
+            "max": 1033.704
+          },
+          "total_latency_ms": {
+            "n": 3,
+            "p50": 996.523,
+            "p95": 1034.121,
+            "min": 917.602,
+            "max": 1034.121
+          },
+          "model_delta_count": {
+            "n": 3,
+            "p50": 113.0,
+            "p95": 113.0,
+            "min": 109.0,
+            "max": 113.0
+          }
+        },
+        "server_timing_ms": {
+          "auth_duration": {
+            "n": 3,
+            "p50": 36.324,
+            "p95": 36.575,
+            "min": 35.245,
+            "max": 36.575
+          },
+          "execution_duration": {
+            "n": 3,
+            "p50": 950.751,
+            "p95": 992.391,
+            "min": 876.211,
+            "max": 992.391
+          },
+          "first_model_delta": {
+            "n": 3,
+            "p50": 327.838,
+            "p95": 442.909,
+            "min": 292.038,
+            "max": 442.909
+          },
+          "generation_duration": {
+            "n": 3,
+            "p50": 369.968,
+            "p95": 452.361,
+            "min": 308.048,
+            "max": 452.361
+          },
+          "model_request_duration": {
+            "n": 3,
+            "p50": 893.0,
+            "p95": 904.0,
+            "min": 815.0,
+            "max": 904.0
+          },
+          "persistence_duration": {
+            "n": 3,
+            "p50": 0.781,
+            "p95": 1.226,
+            "min": 0.719,
+            "max": 1.226
+          },
+          "planning_duration": {
+            "n": 3,
+            "p50": 2.074,
+            "p95": 2.206,
+            "min": 1.855,
+            "max": 2.206
+          },
+          "prompt_build_duration": {
+            "n": 3,
+            "p50": 0.806,
+            "p95": 0.817,
+            "min": 0.572,
+            "max": 0.817
+          },
+          "request_to_executor_start": {
+            "n": 3,
+            "p50": 37.239,
+            "p95": 37.71,
+            "min": 36.152,
+            "max": 37.71
+          },
+          "runtime_prepare_duration": {
+            "n": 3,
+            "p50": 47.847,
+            "p95": 50.162,
+            "min": 41.884,
+            "max": 50.162
+          },
+          "session_load_duration": {
+            "n": 3,
+            "p50": 36.27,
+            "p95": 36.515,
+            "min": 35.187,
+            "max": 36.515
+          },
+          "tool_discovery_duration": {
+            "n": 3,
+            "p50": 2.575,
+            "p95": 2.86,
+            "min": 2.397,
+            "max": 2.86
+          },
+          "tool_injection_duration": {
+            "n": 3,
+            "p50": 0.189,
+            "p95": 4.896,
+            "min": 0.176,
+            "max": 4.896
+          },
+          "tool_schema_duration": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "total_latency": {
+            "n": 3,
+            "p50": 986.897,
+            "p95": 1030.094,
+            "min": 913.445,
+            "max": 1030.094
+          },
+          "user_visible_ttft": {
+            "n": 3,
+            "p50": 535.239,
+            "p95": 669.735,
+            "min": 533.985,
+            "max": 669.735
+          }
+        },
+        "server_counters": {
+          "tool_calls": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "tool_call_failures": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "tool_schema_refresh_count": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "prompt_tokens": {
+            "n": 3,
+            "p50": 1888.0,
+            "p95": 2024.0,
+            "min": 1756.0,
+            "max": 2024.0
+          },
+          "output_tokens": {
+            "n": 3,
+            "p50": 131.0,
+            "p95": 133.0,
+            "min": 130.0,
+            "max": 133.0
+          }
+        },
+        "tools": {
+          "discovered": {
+            "n": 3,
+            "p50": 9.0,
+            "p95": 9.0,
+            "min": 9.0,
+            "max": 9.0
+          },
+          "injected": {
+            "n": 3,
+            "p50": 9.0,
+            "p95": 9.0,
+            "min": 9.0,
+            "max": 9.0
+          },
+          "schema_chars": {
+            "n": 3,
+            "p50": 2221.0,
+            "p95": 2221.0,
+            "min": 2221.0,
+            "max": 2221.0
+          },
+          "schema_tokens_est": {
+            "n": 3,
+            "p50": 558.0,
+            "p95": 558.0,
+            "min": 558.0,
+            "max": 558.0
+          },
+          "not_injected_total": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          }
+        },
+        "model": {
+          "calls": {
+            "n": 3,
+            "p50": 1.0,
+            "p95": 1.0,
+            "min": 1.0,
+            "max": 1.0
+          },
+          "prompt_tokens": {
+            "n": 3,
+            "p50": 1888.0,
+            "p95": 2024.0,
+            "min": 1756.0,
+            "max": 2024.0
+          },
+          "output_tokens": {
+            "n": 3,
+            "p50": 131.0,
+            "p95": 133.0,
+            "min": 130.0,
+            "max": 133.0
+          },
+          "first_delta_ms": {
+            "n": 3,
+            "p50": 327.838,
+            "p95": 442.909,
+            "min": 292.038,
+            "max": 442.909
+          }
+        },
+        "db": {
+          "queries": {
+            "n": 3,
+            "p50": 33.0,
+            "p95": 33.0,
+            "min": 33.0,
+            "max": 33.0
+          },
+          "executes": {
+            "n": 3,
+            "p50": 13.0,
+            "p95": 13.0,
+            "min": 13.0,
+            "max": 13.0
+          },
+          "transactions": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "duration_ms": {
+            "n": 3,
+            "p50": 8.056,
+            "p95": 42.665,
+            "min": 7.922,
+            "max": 42.665
+          }
+        },
+        "missing_perf": 0,
+        "connectors": {
+          "starts": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "start_duration_ms": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          }
+        },
+        "planning": {
+          "triggered_samples": 0,
+          "success": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "timeout": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "degraded": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "skipped": {
+            "n": 3,
+            "p50": 1.0,
+            "p95": 1.0,
+            "min": 1.0,
+            "max": 1.0
+          },
+          "declined": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          }
+        }
+      },
+      "raw": {
+        "scenario": "2",
+        "name": "普通知识问答（不调用外部工具）",
+        "skipped": false,
+        "cold": [
+          {
+            "run_id": "41c5f392-a230-4454-a173-a30d5c527331",
+            "temperature": "cold",
+            "ok": true,
+            "status": "completed",
+            "error": "",
+            "client": {
+              "create_ms": 252.269,
+              "user_visible_ttft_ms": 1482.792,
+              "total_latency_ms": 1483.199,
+              "model_delta_count": 107
+            },
+            "server": {
+              "schema_version": 1,
+              "outcome": "completed",
+              "run_id": "41c5f392-a230-4454-a173-a30d5c527331",
+              "session_id": "cff3911b-bca3-4183-b5c2-42e3c17bbd2f",
+              "employee_id": "contract-reviewer",
+              "tenant_id": "00000000-0000-4000-8000-000000000001",
+              "timings_ms": {
+                "auth_duration": 49.615,
+                "session_load_duration": 49.575,
+                "planning_duration": 2.502,
+                "tool_discovery_duration": 2.669,
+                "tool_injection_duration": 0.223,
+                "prompt_build_duration": 0.693,
+                "user_visible_ttft": 726.549,
+                "model_request_duration": 1171.0,
+                "persistence_duration": 0.723,
+                "runtime_prepare_duration": 67.835,
+                "generation_duration": 565.411,
+                "tool_schema_duration": 0.0,
+                "execution_duration": 1248.643,
+                "first_model_delta": 161.956,
+                "total_latency": 1300.018,
+                "request_to_executor_start": 51.383
+              },
+              "counters": {
+                "tool_calls": 0,
+                "tool_call_failures": 0,
+                "tool_schema_refresh_count": 0,
+                "prompt_tokens": 1601,
+                "output_tokens": 192
+              },
+              "tools": {
+                "discovered": 9,
+                "injected": 9,
+                "schema_chars": 2221,
+                "schema_tokens_est": 558,
+                "not_injected": [],
+                "not_injected_total": 0
+              },
+              "planning": {
+                "triggered": false,
+                "model_calls": 0,
+                "success": 0,
+                "timeout": 0,
+                "degraded": 0,
+                "skipped": 1,
+                "declined": 0
+              },
+              "model": {
+                "calls": 1,
+                "prompt_tokens": 1601,
+                "output_tokens": 192,
+                "first_delta_ms": 161.956,
+                "first_delta_kind": "reasoning",
+                "first_delta_samples_ms": [
+                  161.956
+                ]
+              },
+              "db": {
+                "queries": 33,
+                "executes": 13,
+                "transactions": 0,
+                "duration_ms": 25.148
+              },
+              "connectors": {
+                "starts": 0,
+                "start_duration_ms": 0.0,
+                "start_failures": 0,
+                "resident_count": 0
+              },
+              "anchors": {
+                "request_received_source": "bff",
+                "user_visible_ttft_fallback": false,
+                "first_visible_delta_kind": "model_delta",
+                "trace_id": "200dfa0014bd472d8102d2261d3ecfe4",
+                "request_received_ms": 1797567029641.699,
+                "visible_delta_count": 107
+              }
+            }
+          }
+        ],
+        "warm": [
+          {
+            "run_id": "f22eab2a-2871-49b9-98f5-fe946bae4a36",
+            "temperature": "warm",
+            "ok": true,
+            "status": "completed",
+            "error": "",
+            "client": {
+              "create_ms": 41.952,
+              "user_visible_ttft_ms": 996.063,
+              "total_latency_ms": 996.523,
+              "model_delta_count": 109
+            },
+            "server": {
+              "schema_version": 1,
+              "outcome": "completed",
+              "run_id": "f22eab2a-2871-49b9-98f5-fe946bae4a36",
+              "session_id": "cff3911b-bca3-4183-b5c2-42e3c17bbd2f",
+              "employee_id": "contract-reviewer",
+              "tenant_id": "00000000-0000-4000-8000-000000000001",
+              "timings_ms": {
+                "auth_duration": 35.245,
+                "session_load_duration": 35.187,
+                "planning_duration": 2.206,
+                "tool_discovery_duration": 2.575,
+                "tool_injection_duration": 0.189,
+                "prompt_build_duration": 0.572,
+                "user_visible_ttft": 669.735,
+                "model_request_duration": 893.0,
+                "persistence_duration": 0.719,
+                "runtime_prepare_duration": 47.847,
+                "generation_duration": 308.048,
+                "tool_schema_duration": 0.0,
+                "execution_duration": 950.751,
+                "first_model_delta": 442.909,
+                "total_latency": 986.897,
+                "request_to_executor_start": 36.152
+              },
+              "counters": {
+                "tool_calls": 0,
+                "tool_call_failures": 0,
+                "tool_schema_refresh_count": 0,
+                "prompt_tokens": 1756,
+                "output_tokens": 130
+              },
+              "tools": {
+                "discovered": 9,
+                "injected": 9,
+                "schema_chars": 2221,
+                "schema_tokens_est": 558,
+                "not_injected": [],
+                "not_injected_total": 0
+              },
+              "planning": {
+                "triggered": false,
+                "model_calls": 0,
+                "success": 0,
+                "timeout": 0,
+                "degraded": 0,
+                "skipped": 1,
+                "declined": 0
+              },
+              "model": {
+                "calls": 1,
+                "prompt_tokens": 1756,
+                "output_tokens": 130,
+                "first_delta_ms": 442.909,
+                "first_delta_kind": "reasoning",
+                "first_delta_samples_ms": [
+                  442.909
+                ]
+              },
+              "db": {
+                "queries": 33,
+                "executes": 13,
+                "transactions": 0,
+                "duration_ms": 7.922
+              },
+              "connectors": {
+                "starts": 0,
+                "start_duration_ms": 0.0,
+                "start_failures": 0,
+                "resident_count": 0
+              },
+              "anchors": {
+                "request_received_source": "bff",
+                "user_visible_ttft_fallback": false,
+                "first_visible_delta_kind": "model_delta",
+                "trace_id": "314828fc1ecd4c228063ff1f15757e37",
+                "request_received_ms": 1797567031660.169,
+                "visible_delta_count": 109
+              }
+            }
+          },
+          {
+            "run_id": "2fa2e4f0-9c63-431c-9514-fbee4dedae82",
+            "temperature": "warm",
+            "ok": true,
+            "status": "completed",
+            "error": "",
+            "client": {
+              "create_ms": 43.015,
+              "user_visible_ttft_ms": 917.178,
+              "total_latency_ms": 917.602,
+              "model_delta_count": 113
+            },
+            "server": {
+              "schema_version": 1,
+              "outcome": "completed",
+              "run_id": "2fa2e4f0-9c63-431c-9514-fbee4dedae82",
+              "session_id": "cff3911b-bca3-4183-b5c2-42e3c17bbd2f",
+              "employee_id": "contract-reviewer",
+              "tenant_id": "00000000-0000-4000-8000-000000000001",
+              "timings_ms": {
+                "auth_duration": 36.324,
+                "session_load_duration": 36.27,
+                "planning_duration": 1.855,
+                "tool_discovery_duration": 2.86,
+                "tool_injection_duration": 4.896,
+                "prompt_build_duration": 0.806,
+                "user_visible_ttft": 535.239,
+                "model_request_duration": 815.0,
+                "persistence_duration": 0.781,
+                "runtime_prepare_duration": 50.162,
+                "generation_duration": 369.968,
+                "tool_schema_duration": 0.0,
+                "execution_duration": 876.211,
+                "first_model_delta": 292.038,
+                "total_latency": 913.445,
+                "request_to_executor_start": 37.239
+              },
+              "counters": {
+                "tool_calls": 0,
+                "tool_call_failures": 0,
+                "tool_schema_refresh_count": 0,
+                "prompt_tokens": 1888,
+                "output_tokens": 131
+              },
+              "tools": {
+                "discovered": 9,
+                "injected": 9,
+                "schema_chars": 2221,
+                "schema_tokens_est": 558,
+                "not_injected": [],
+                "not_injected_total": 0
+              },
+              "planning": {
+                "triggered": false,
+                "model_calls": 0,
+                "success": 0,
+                "timeout": 0,
+                "degraded": 0,
+                "skipped": 1,
+                "declined": 0
+              },
+              "model": {
+                "calls": 1,
+                "prompt_tokens": 1888,
+                "output_tokens": 131,
+                "first_delta_ms": 292.038,
+                "first_delta_kind": "reasoning",
+                "first_delta_samples_ms": [
+                  292.038
+                ]
+              },
+              "db": {
+                "queries": 33,
+                "executes": 13,
+                "transactions": 0,
+                "duration_ms": 8.056
+              },
+              "connectors": {
+                "starts": 0,
+                "start_duration_ms": 0.0,
+                "start_failures": 0,
+                "resident_count": 0
+              },
+              "anchors": {
+                "request_received_source": "bff",
+                "user_visible_ttft_fallback": false,
+                "first_visible_delta_kind": "model_delta",
+                "trace_id": "42a99f34809b4aeeb4677f8675197c8c",
+                "request_received_ms": 1797567032657.124,
+                "visible_delta_count": 113
+              }
+            }
+          },
+          {
+            "run_id": "74405a8e-77ff-4724-8987-586d74b4d862",
+            "temperature": "warm",
+            "ok": true,
+            "status": "completed",
+            "error": "",
+            "client": {
+              "create_ms": 43.419,
+              "user_visible_ttft_ms": 1033.704,
+              "total_latency_ms": 1034.121,
+              "model_delta_count": 113
+            },
+            "server": {
+              "schema_version": 1,
+              "outcome": "completed",
+              "run_id": "74405a8e-77ff-4724-8987-586d74b4d862",
+              "session_id": "cff3911b-bca3-4183-b5c2-42e3c17bbd2f",
+              "employee_id": "contract-reviewer",
+              "tenant_id": "00000000-0000-4000-8000-000000000001",
+              "timings_ms": {
+                "auth_duration": 36.575,
+                "session_load_duration": 36.515,
+                "planning_duration": 2.074,
+                "tool_discovery_duration": 2.397,
+                "tool_injection_duration": 0.176,
+                "prompt_build_duration": 0.817,
+                "user_visible_ttft": 533.985,
+                "model_request_duration": 904.0,
+                "persistence_duration": 1.226,
+                "runtime_prepare_duration": 41.884,
+                "generation_duration": 452.361,
+                "tool_schema_duration": 0.0,
+                "execution_duration": 992.391,
+                "first_model_delta": 327.838,
+                "total_latency": 1030.094,
+                "request_to_executor_start": 37.71
+              },
+              "counters": {
+                "tool_calls": 0,
+                "tool_call_failures": 0,
+                "tool_schema_refresh_count": 0,
+                "prompt_tokens": 2024,
+                "output_tokens": 133
+              },
+              "tools": {
+                "discovered": 9,
+                "injected": 9,
+                "schema_chars": 2221,
+                "schema_tokens_est": 558,
+                "not_injected": [],
+                "not_injected_total": 0
+              },
+              "planning": {
+                "triggered": false,
+                "model_calls": 0,
+                "success": 0,
+                "timeout": 0,
+                "degraded": 0,
+                "skipped": 1,
+                "declined": 0
+              },
+              "model": {
+                "calls": 1,
+                "prompt_tokens": 2024,
+                "output_tokens": 133,
+                "first_delta_ms": 327.838,
+                "first_delta_kind": "reasoning",
+                "first_delta_samples_ms": [
+                  327.838
+                ]
+              },
+              "db": {
+                "queries": 33,
+                "executes": 13,
+                "transactions": 0,
+                "duration_ms": 42.665
+              },
+              "connectors": {
+                "starts": 0,
+                "start_duration_ms": 0.0,
+                "start_failures": 0,
+                "resident_count": 0
+              },
+              "anchors": {
+                "request_received_source": "bff",
+                "user_visible_ttft_fallback": false,
+                "first_visible_delta_kind": "model_delta",
+                "trace_id": "ad0a01d847a74764963adeec9dd66496",
+                "request_received_ms": 1797567033574.771,
+                "visible_delta_count": 113
+              }
+            }
+          }
+        ]
+      }
+    },
+    "7": {
+      "name": "复杂任务需要任务规划（≥2 成员/多阶段）",
+      "skipped": false,
+      "cold": {
+        "samples": 1,
+        "completed": 1,
+        "failed": 0,
+        "cancelled": 0,
+        "client": {
+          "create_ms": {
+            "n": 1,
+            "p50": 138.675,
+            "p95": 138.675,
+            "min": 138.675,
+            "max": 138.675
+          },
+          "user_visible_ttft_ms": {
+            "n": 1,
+            "p50": 8745.725,
+            "p95": 8745.725,
+            "min": 8745.725,
+            "max": 8745.725
+          },
+          "total_latency_ms": {
+            "n": 1,
+            "p50": 8748.295,
+            "p95": 8748.295,
+            "min": 8748.295,
+            "max": 8748.295
+          },
+          "model_delta_count": {
+            "n": 1,
+            "p50": 565.0,
+            "p95": 565.0,
+            "min": 565.0,
+            "max": 565.0
+          }
+        },
+        "server_timing_ms": {
+          "auth_duration": {
+            "n": 1,
+            "p50": 45.467,
+            "p95": 45.467,
+            "min": 45.467,
+            "max": 45.467
+          },
+          "execution_duration": {
+            "n": 1,
+            "p50": 8615.073,
+            "p95": 8615.073,
+            "min": 8615.073,
+            "max": 8615.073
+          },
+          "first_model_delta": {
+            "n": 1,
+            "p50": 408.432,
+            "p95": 408.432,
+            "min": 408.432,
+            "max": 408.432
+          },
+          "generation_duration": {
+            "n": 1,
+            "p50": 5383.537,
+            "p95": 5383.537,
+            "min": 5383.537,
+            "max": 5383.537
+          },
+          "model_request_duration": {
+            "n": 1,
+            "p50": 5858.0,
+            "p95": 5858.0,
+            "min": 5858.0,
+            "max": 5858.0
+          },
+          "persistence_duration": {
+            "n": 1,
+            "p50": 1.03,
+            "p95": 1.03,
+            "min": 1.03,
+            "max": 1.03
+          },
+          "planning_duration": {
+            "n": 1,
+            "p50": 2419.281,
+            "p95": 2419.281,
+            "min": 2419.281,
+            "max": 2419.281
+          },
+          "prompt_build_duration": {
+            "n": 1,
+            "p50": 0.915,
+            "p95": 0.915,
+            "min": 0.915,
+            "max": 0.915
+          },
+          "request_to_executor_start": {
+            "n": 1,
+            "p50": 47.142,
+            "p95": 47.142,
+            "min": 47.142,
+            "max": 47.142
+          },
+          "runtime_prepare_duration": {
+            "n": 1,
+            "p50": 2482.704,
+            "p95": 2482.704,
+            "min": 2482.704,
+            "max": 2482.704
+          },
+          "session_load_duration": {
+            "n": 1,
+            "p50": 45.43,
+            "p95": 45.43,
+            "min": 45.43,
+            "max": 45.43
+          },
+          "tool_discovery_duration": {
+            "n": 1,
+            "p50": 2.695,
+            "p95": 2.695,
+            "min": 2.695,
+            "max": 2.695
+          },
+          "tool_injection_duration": {
+            "n": 1,
+            "p50": 0.52,
+            "p95": 0.52,
+            "min": 0.52,
+            "max": 0.52
+          },
+          "tool_schema_duration": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "total_latency": {
+            "n": 1,
+            "p50": 8662.151,
+            "p95": 8662.151,
+            "min": 8662.151,
+            "max": 8662.151
+          },
+          "user_visible_ttft": {
+            "n": 1,
+            "p50": 3261.621,
+            "p95": 3261.621,
+            "min": 3261.621,
+            "max": 3261.621
+          }
+        },
+        "server_counters": {
+          "tool_calls": {
+            "n": 1,
+            "p50": 5.0,
+            "p95": 5.0,
+            "min": 5.0,
+            "max": 5.0
+          },
+          "tool_call_failures": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "tool_schema_refresh_count": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "prompt_tokens": {
+            "n": 1,
+            "p50": 11195.0,
+            "p95": 11195.0,
+            "min": 11195.0,
+            "max": 11195.0
+          },
+          "output_tokens": {
+            "n": 1,
+            "p50": 1838.0,
+            "p95": 1838.0,
+            "min": 1838.0,
+            "max": 1838.0
+          }
+        },
+        "tools": {
+          "discovered": {
+            "n": 1,
+            "p50": 9.0,
+            "p95": 9.0,
+            "min": 9.0,
+            "max": 9.0
+          },
+          "injected": {
+            "n": 1,
+            "p50": 10.0,
+            "p95": 10.0,
+            "min": 10.0,
+            "max": 10.0
+          },
+          "schema_chars": {
+            "n": 1,
+            "p50": 2708.0,
+            "p95": 2708.0,
+            "min": 2708.0,
+            "max": 2708.0
+          },
+          "schema_tokens_est": {
+            "n": 1,
+            "p50": 680.0,
+            "p95": 680.0,
+            "min": 680.0,
+            "max": 680.0
+          },
+          "not_injected_total": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          }
+        },
+        "model": {
+          "calls": {
+            "n": 1,
+            "p50": 4.0,
+            "p95": 4.0,
+            "min": 4.0,
+            "max": 4.0
+          },
+          "prompt_tokens": {
+            "n": 1,
+            "p50": 11195.0,
+            "p95": 11195.0,
+            "min": 11195.0,
+            "max": 11195.0
+          },
+          "output_tokens": {
+            "n": 1,
+            "p50": 1838.0,
+            "p95": 1838.0,
+            "min": 1838.0,
+            "max": 1838.0
+          },
+          "first_delta_ms": {
+            "n": 1,
+            "p50": 408.432,
+            "p95": 408.432,
+            "min": 408.432,
+            "max": 408.432
+          }
+        },
+        "db": {
+          "queries": {
+            "n": 1,
+            "p50": 81.0,
+            "p95": 81.0,
+            "min": 81.0,
+            "max": 81.0
+          },
+          "executes": {
+            "n": 1,
+            "p50": 38.0,
+            "p95": 38.0,
+            "min": 38.0,
+            "max": 38.0
+          },
+          "transactions": {
+            "n": 1,
+            "p50": 1.0,
+            "p95": 1.0,
+            "min": 1.0,
+            "max": 1.0
+          },
+          "duration_ms": {
+            "n": 1,
+            "p50": 124.288,
+            "p95": 124.288,
+            "min": 124.288,
+            "max": 124.288
+          }
+        },
+        "missing_perf": 0,
+        "connectors": {
+          "starts": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "start_duration_ms": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          }
+        },
+        "planning": {
+          "triggered_samples": 1,
+          "success": {
+            "n": 1,
+            "p50": 1.0,
+            "p95": 1.0,
+            "min": 1.0,
+            "max": 1.0
+          },
+          "timeout": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "degraded": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "skipped": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "declined": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          }
+        }
+      },
+      "warm": {
+        "samples": 3,
+        "completed": 3,
+        "failed": 0,
+        "cancelled": 0,
+        "client": {
+          "create_ms": {
+            "n": 3,
+            "p50": 41.546,
+            "p95": 44.415,
+            "min": 41.489,
+            "max": 44.415
+          },
+          "user_visible_ttft_ms": {
+            "n": 3,
+            "p50": 6679.119,
+            "p95": 9536.564,
+            "min": 5729.038,
+            "max": 9536.564
+          },
+          "total_latency_ms": {
+            "n": 3,
+            "p50": 6681.473,
+            "p95": 9538.715,
+            "min": 5730.866,
+            "max": 9538.715
+          },
+          "model_delta_count": {
+            "n": 3,
+            "p50": 539.0,
+            "p95": 556.0,
+            "min": 518.0,
+            "max": 556.0
+          }
+        },
+        "server_timing_ms": {
+          "auth_duration": {
+            "n": 3,
+            "p50": 35.223,
+            "p95": 37.786,
+            "min": 35.11,
+            "max": 37.786
+          },
+          "execution_duration": {
+            "n": 3,
+            "p50": 6634.709,
+            "p95": 9489.496,
+            "min": 5684.79,
+            "max": 9489.496
+          },
+          "first_model_delta": {
+            "n": 3,
+            "p50": 365.328,
+            "p95": 526.219,
+            "min": 316.571,
+            "max": 526.219
+          },
+          "generation_duration": {
+            "n": 3,
+            "p50": 2033.85,
+            "p95": 2556.258,
+            "min": 1977.165,
+            "max": 2556.258
+          },
+          "model_request_duration": {
+            "n": 3,
+            "p50": 4647.0,
+            "p95": 7054.0,
+            "min": 3722.0,
+            "max": 7054.0
+          },
+          "persistence_duration": {
+            "n": 3,
+            "p50": 0.774,
+            "p95": 0.852,
+            "min": 0.724,
+            "max": 0.852
+          },
+          "planning_duration": {
+            "n": 3,
+            "p50": 1845.849,
+            "p95": 2232.18,
+            "min": 1766.98,
+            "max": 2232.18
+          },
+          "prompt_build_duration": {
+            "n": 3,
+            "p50": 0.637,
+            "p95": 0.723,
+            "min": 0.599,
+            "max": 0.723
+          },
+          "request_to_executor_start": {
+            "n": 3,
+            "p50": 36.211,
+            "p95": 38.832,
+            "min": 36.168,
+            "max": 38.832
+          },
+          "runtime_prepare_duration": {
+            "n": 3,
+            "p50": 1882.581,
+            "p95": 2271.316,
+            "min": 1804.155,
+            "max": 2271.316
+          },
+          "session_load_duration": {
+            "n": 3,
+            "p50": 35.164,
+            "p95": 37.706,
+            "min": 35.038,
+            "max": 37.706
+          },
+          "tool_discovery_duration": {
+            "n": 3,
+            "p50": 3.034,
+            "p95": 3.048,
+            "min": 3.011,
+            "max": 3.048
+          },
+          "tool_injection_duration": {
+            "n": 3,
+            "p50": 0.383,
+            "p95": 0.396,
+            "min": 0.376,
+            "max": 0.396
+          },
+          "tool_schema_duration": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "total_latency": {
+            "n": 3,
+            "p50": 6670.871,
+            "p95": 9528.258,
+            "min": 5720.917,
+            "max": 9528.258
+          },
+          "user_visible_ttft": {
+            "n": 3,
+            "p50": 4068.988,
+            "p95": 7449.236,
+            "min": 3733.752,
+            "max": 7449.236
+          }
+        },
+        "server_counters": {
+          "tool_calls": {
+            "n": 3,
+            "p50": 2.0,
+            "p95": 2.0,
+            "min": 1.0,
+            "max": 2.0
+          },
+          "tool_call_failures": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "tool_schema_refresh_count": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "prompt_tokens": {
+            "n": 3,
+            "p50": 9675.0,
+            "p95": 18383.0,
+            "min": 8060.0,
+            "max": 18383.0
+          },
+          "output_tokens": {
+            "n": 3,
+            "p50": 1293.0,
+            "p95": 2229.0,
+            "min": 1148.0,
+            "max": 2229.0
+          }
+        },
+        "tools": {
+          "discovered": {
+            "n": 3,
+            "p50": 9.0,
+            "p95": 9.0,
+            "min": 9.0,
+            "max": 9.0
+          },
+          "injected": {
+            "n": 3,
+            "p50": 10.0,
+            "p95": 10.0,
+            "min": 10.0,
+            "max": 10.0
+          },
+          "schema_chars": {
+            "n": 3,
+            "p50": 2708.0,
+            "p95": 2708.0,
+            "min": 2708.0,
+            "max": 2708.0
+          },
+          "schema_tokens_est": {
+            "n": 3,
+            "p50": 680.0,
+            "p95": 680.0,
+            "min": 680.0,
+            "max": 680.0
+          },
+          "not_injected_total": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          }
+        },
+        "model": {
+          "calls": {
+            "n": 3,
+            "p50": 2.0,
+            "p95": 3.0,
+            "min": 2.0,
+            "max": 3.0
+          },
+          "prompt_tokens": {
+            "n": 3,
+            "p50": 9675.0,
+            "p95": 18383.0,
+            "min": 8060.0,
+            "max": 18383.0
+          },
+          "output_tokens": {
+            "n": 3,
+            "p50": 1293.0,
+            "p95": 2229.0,
+            "min": 1148.0,
+            "max": 2229.0
+          },
+          "first_delta_ms": {
+            "n": 3,
+            "p50": 365.328,
+            "p95": 526.219,
+            "min": 316.571,
+            "max": 526.219
+          }
+        },
+        "db": {
+          "queries": {
+            "n": 3,
+            "p50": 62.0,
+            "p95": 83.0,
+            "min": 54.0,
+            "max": 83.0
+          },
+          "executes": {
+            "n": 3,
+            "p50": 26.0,
+            "p95": 31.0,
+            "min": 24.0,
+            "max": 31.0
+          },
+          "transactions": {
+            "n": 3,
+            "p50": 1.0,
+            "p95": 2.0,
+            "min": 1.0,
+            "max": 2.0
+          },
+          "duration_ms": {
+            "n": 3,
+            "p50": 148.648,
+            "p95": 166.561,
+            "min": 70.955,
+            "max": 166.561
+          }
+        },
+        "missing_perf": 0,
+        "connectors": {
+          "starts": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "start_duration_ms": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          }
+        },
+        "planning": {
+          "triggered_samples": 3,
+          "success": {
+            "n": 3,
+            "p50": 1.0,
+            "p95": 1.0,
+            "min": 1.0,
+            "max": 1.0
+          },
+          "timeout": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "degraded": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "skipped": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "declined": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          }
+        }
+      },
+      "raw": {
+        "scenario": "7",
+        "name": "复杂任务需要任务规划（≥2 成员/多阶段）",
+        "skipped": false,
+        "cold": [
+          {
+            "run_id": "1aa84d29-58e5-42de-8953-318cb11e0f7b",
+            "temperature": "cold",
+            "ok": true,
+            "status": "completed",
+            "error": "",
+            "client": {
+              "create_ms": 138.675,
+              "user_visible_ttft_ms": 8745.725,
+              "total_latency_ms": 8748.295,
+              "model_delta_count": 565
+            },
+            "server": {
+              "schema_version": 1,
+              "outcome": "completed",
+              "run_id": "1aa84d29-58e5-42de-8953-318cb11e0f7b",
+              "session_id": "ac73ebb3-4417-4b8d-adb4-35a69ff2ab0a",
+              "employee_id": "contract-reviewer",
+              "tenant_id": "00000000-0000-4000-8000-000000000001",
+              "timings_ms": {
+                "auth_duration": 45.467,
+                "session_load_duration": 45.43,
+                "planning_duration": 2419.281,
+                "tool_discovery_duration": 2.695,
+                "tool_injection_duration": 0.52,
+                "prompt_build_duration": 0.915,
+                "user_visible_ttft": 3261.621,
+                "model_request_duration": 5858.0,
+                "persistence_duration": 1.03,
+                "runtime_prepare_duration": 2482.704,
+                "generation_duration": 5383.537,
+                "tool_schema_duration": 0.0,
+                "execution_duration": 8615.073,
+                "first_model_delta": 408.432,
+                "total_latency": 8662.151,
+                "request_to_executor_start": 47.142
+              },
+              "counters": {
+                "tool_calls": 5,
+                "tool_call_failures": 0,
+                "tool_schema_refresh_count": 0,
+                "prompt_tokens": 11195,
+                "output_tokens": 1838
+              },
+              "tools": {
+                "discovered": 9,
+                "injected": 10,
+                "schema_chars": 2708,
+                "schema_tokens_est": 680,
+                "not_injected": [],
+                "not_injected_total": 0
+              },
+              "planning": {
+                "triggered": true,
+                "model_calls": 1,
+                "success": 1,
+                "timeout": 0,
+                "degraded": 0,
+                "skipped": 0,
+                "declined": 0
+              },
+              "model": {
+                "calls": 4,
+                "prompt_tokens": 11195,
+                "output_tokens": 1838,
+                "first_delta_ms": 408.432,
+                "first_delta_kind": "reasoning",
+                "first_delta_samples_ms": [
+                  408.432,
+                  273.463,
+                  227.284,
+                  343.875
+                ]
+              },
+              "db": {
+                "queries": 81,
+                "executes": 38,
+                "transactions": 1,
+                "duration_ms": 124.288
+              },
+              "connectors": {
+                "starts": 0,
+                "start_duration_ms": 0.0,
+                "start_failures": 0,
+                "resident_count": 0
+              },
+              "anchors": {
+                "request_received_source": "bff",
+                "user_visible_ttft_fallback": false,
+                "first_visible_delta_kind": "model_delta",
+                "trace_id": "0784a0f38ff34298bda8995e9ec51aa6",
+                "request_received_ms": 1797567035516.751,
+                "visible_delta_count": 565
+              }
+            }
+          }
+        ],
+        "warm": [
+          {
+            "run_id": "42b9dc6a-ac6e-4642-8293-ace3b344639b",
+            "temperature": "warm",
+            "ok": true,
+            "status": "completed",
+            "error": "",
+            "client": {
+              "create_ms": 41.546,
+              "user_visible_ttft_ms": 5729.038,
+              "total_latency_ms": 5730.866,
+              "model_delta_count": 539
+            },
+            "server": {
+              "schema_version": 1,
+              "outcome": "completed",
+              "run_id": "42b9dc6a-ac6e-4642-8293-ace3b344639b",
+              "session_id": "ac73ebb3-4417-4b8d-adb4-35a69ff2ab0a",
+              "employee_id": "contract-reviewer",
+              "tenant_id": "00000000-0000-4000-8000-000000000001",
+              "timings_ms": {
+                "auth_duration": 35.223,
+                "session_load_duration": 35.164,
+                "planning_duration": 1845.849,
+                "tool_discovery_duration": 3.034,
+                "tool_injection_duration": 0.376,
+                "prompt_build_duration": 0.637,
+                "model_request_duration": 3722.0,
+                "user_visible_ttft": 3733.752,
+                "persistence_duration": 0.724,
+                "runtime_prepare_duration": 1882.581,
+                "generation_duration": 1977.165,
+                "tool_schema_duration": 0.0,
+                "execution_duration": 5684.79,
+                "first_model_delta": 526.219,
+                "total_latency": 5720.917,
+                "request_to_executor_start": 36.168
+              },
+              "counters": {
+                "tool_calls": 1,
+                "tool_call_failures": 0,
+                "tool_schema_refresh_count": 0,
+                "prompt_tokens": 8060,
+                "output_tokens": 1148
+              },
+              "tools": {
+                "discovered": 9,
+                "injected": 10,
+                "schema_chars": 2708,
+                "schema_tokens_est": 680,
+                "not_injected": [],
+                "not_injected_total": 0
+              },
+              "planning": {
+                "triggered": true,
+                "model_calls": 1,
+                "success": 1,
+                "timeout": 0,
+                "degraded": 0,
+                "skipped": 0,
+                "declined": 0
+              },
+              "model": {
+                "calls": 2,
+                "prompt_tokens": 8060,
+                "output_tokens": 1148,
+                "first_delta_ms": 526.219,
+                "first_delta_kind": "reasoning",
+                "first_delta_samples_ms": [
+                  526.219,
+                  198.311
+                ]
+              },
+              "db": {
+                "queries": 54,
+                "executes": 24,
+                "transactions": 1,
+                "duration_ms": 70.955
+              },
+              "connectors": {
+                "starts": 0,
+                "start_duration_ms": 0.0,
+                "start_failures": 0,
+                "resident_count": 0
+              },
+              "anchors": {
+                "request_received_source": "bff",
+                "user_visible_ttft_fallback": false,
+                "first_visible_delta_kind": "model_delta",
+                "trace_id": "6a8b6dae85334f14ab5ce242a3ca177b",
+                "request_received_ms": 1797567045771.831,
+                "visible_delta_count": 539
+              }
+            }
+          },
+          {
+            "run_id": "b8fa3f1f-3cdb-421d-bb62-5b8cca18c909",
+            "temperature": "warm",
+            "ok": true,
+            "status": "completed",
+            "error": "",
+            "client": {
+              "create_ms": 41.489,
+              "user_visible_ttft_ms": 6679.119,
+              "total_latency_ms": 6681.473,
+              "model_delta_count": 556
+            },
+            "server": {
+              "schema_version": 1,
+              "outcome": "completed",
+              "run_id": "b8fa3f1f-3cdb-421d-bb62-5b8cca18c909",
+              "session_id": "ac73ebb3-4417-4b8d-adb4-35a69ff2ab0a",
+              "employee_id": "contract-reviewer",
+              "tenant_id": "00000000-0000-4000-8000-000000000001",
+              "timings_ms": {
+                "auth_duration": 35.11,
+                "session_load_duration": 35.038,
+                "planning_duration": 1766.98,
+                "tool_discovery_duration": 3.011,
+                "tool_injection_duration": 0.396,
+                "prompt_build_duration": 0.599,
+                "model_request_duration": 4647.0,
+                "user_visible_ttft": 4068.988,
+                "persistence_duration": 0.774,
+                "runtime_prepare_duration": 1804.155,
+                "generation_duration": 2556.258,
+                "tool_schema_duration": 0.0,
+                "execution_duration": 6634.709,
+                "first_model_delta": 316.571,
+                "total_latency": 6670.871,
+                "request_to_executor_start": 36.211
+              },
+              "counters": {
+                "tool_calls": 2,
+                "tool_call_failures": 0,
+                "tool_schema_refresh_count": 0,
+                "prompt_tokens": 9675,
+                "output_tokens": 1293
+              },
+              "tools": {
+                "discovered": 9,
+                "injected": 10,
+                "schema_chars": 2708,
+                "schema_tokens_est": 680,
+                "not_injected": [],
+                "not_injected_total": 0
+              },
+              "planning": {
+                "triggered": true,
+                "model_calls": 1,
+                "success": 1,
+                "timeout": 0,
+                "degraded": 0,
+                "skipped": 0,
+                "declined": 0
+              },
+              "model": {
+                "calls": 2,
+                "prompt_tokens": 9675,
+                "output_tokens": 1293,
+                "first_delta_ms": 316.571,
+                "first_delta_kind": "reasoning",
+                "first_delta_samples_ms": [
+                  316.571,
+                  352.622
+                ]
+              },
+              "db": {
+                "queries": 62,
+                "executes": 26,
+                "transactions": 1,
+                "duration_ms": 166.561
+              },
+              "connectors": {
+                "starts": 0,
+                "start_duration_ms": 0.0,
+                "start_failures": 0,
+                "resident_count": 0
+              },
+              "anchors": {
+                "request_received_source": "bff",
+                "user_visible_ttft_fallback": false,
+                "first_visible_delta_kind": "model_delta",
+                "trace_id": "4cb7f891e02c46f19ed56541d51af233",
+                "request_received_ms": 1797567051502.653,
+                "visible_delta_count": 556
+              }
+            }
+          },
+          {
+            "run_id": "1470515b-d448-411a-bb4d-b6d5f5912b21",
+            "temperature": "warm",
+            "ok": true,
+            "status": "completed",
+            "error": "",
+            "client": {
+              "create_ms": 44.415,
+              "user_visible_ttft_ms": 9536.564,
+              "total_latency_ms": 9538.715,
+              "model_delta_count": 518
+            },
+            "server": {
+              "schema_version": 1,
+              "outcome": "completed",
+              "run_id": "1470515b-d448-411a-bb4d-b6d5f5912b21",
+              "session_id": "ac73ebb3-4417-4b8d-adb4-35a69ff2ab0a",
+              "employee_id": "contract-reviewer",
+              "tenant_id": "00000000-0000-4000-8000-000000000001",
+              "timings_ms": {
+                "auth_duration": 37.786,
+                "session_load_duration": 37.706,
+                "planning_duration": 2232.18,
+                "tool_discovery_duration": 3.048,
+                "tool_injection_duration": 0.383,
+                "prompt_build_duration": 0.723,
+                "model_request_duration": 7054.0,
+                "user_visible_ttft": 7449.236,
+                "persistence_duration": 0.852,
+                "runtime_prepare_duration": 2271.316,
+                "generation_duration": 2033.85,
+                "tool_schema_duration": 0.0,
+                "execution_duration": 9489.496,
+                "first_model_delta": 365.328,
+                "total_latency": 9528.258,
+                "request_to_executor_start": 38.832
+              },
+              "counters": {
+                "tool_calls": 2,
+                "tool_call_failures": 0,
+                "tool_schema_refresh_count": 0,
+                "prompt_tokens": 18383,
+                "output_tokens": 2229
+              },
+              "tools": {
+                "discovered": 9,
+                "injected": 10,
+                "schema_chars": 2708,
+                "schema_tokens_est": 680,
+                "not_injected": [],
+                "not_injected_total": 0
+              },
+              "planning": {
+                "triggered": true,
+                "model_calls": 1,
+                "success": 1,
+                "timeout": 0,
+                "degraded": 0,
+                "skipped": 0,
+                "declined": 0
+              },
+              "model": {
+                "calls": 3,
+                "prompt_tokens": 18383,
+                "output_tokens": 2229,
+                "first_delta_ms": 365.328,
+                "first_delta_kind": "reasoning",
+                "first_delta_samples_ms": [
+                  365.328,
+                  351.368,
+                  431.377
+                ]
+              },
+              "db": {
+                "queries": 83,
+                "executes": 31,
+                "transactions": 2,
+                "duration_ms": 148.648
+              },
+              "connectors": {
+                "starts": 0,
+                "start_duration_ms": 0.0,
+                "start_failures": 0,
+                "resident_count": 0
+              },
+              "anchors": {
+                "request_received_source": "bff",
+                "user_visible_ttft_fallback": false,
+                "first_visible_delta_kind": "model_delta",
+                "trace_id": "4d52b999dbe54fd2952a78ce0f8d5828",
+                "request_received_ms": 1797567058184.644,
+                "visible_delta_count": 518
+              }
+            }
+          }
+        ]
+      }
+    },
+    "8": {
+      "name": "长会话问答（>40 条消息历史）",
+      "skipped": false,
+      "cold": {
+        "samples": 1,
+        "completed": 1,
+        "failed": 0,
+        "cancelled": 0,
+        "client": {
+          "create_ms": {
+            "n": 1,
+            "p50": 137.213,
+            "p95": 137.213,
+            "min": 137.213,
+            "max": 137.213
+          },
+          "user_visible_ttft_ms": {
+            "n": 1,
+            "p50": 2348.229,
+            "p95": 2348.229,
+            "min": 2348.229,
+            "max": 2348.229
+          },
+          "total_latency_ms": {
+            "n": 1,
+            "p50": 2348.512,
+            "p95": 2348.512,
+            "min": 2348.512,
+            "max": 2348.512
+          },
+          "model_delta_count": {
+            "n": 1,
+            "p50": 71.0,
+            "p95": 71.0,
+            "min": 71.0,
+            "max": 71.0
+          }
+        },
+        "server_timing_ms": {
+          "auth_duration": {
+            "n": 1,
+            "p50": 41.576,
+            "p95": 41.576,
+            "min": 41.576,
+            "max": 41.576
+          },
+          "execution_duration": {
+            "n": 1,
+            "p50": 2230.227,
+            "p95": 2230.227,
+            "min": 2230.227,
+            "max": 2230.227
+          },
+          "first_model_delta": {
+            "n": 1,
+            "p50": 202.28,
+            "p95": 202.28,
+            "min": 202.28,
+            "max": 202.28
+          },
+          "generation_duration": {
+            "n": 1,
+            "p50": 288.014,
+            "p95": 288.014,
+            "min": 288.014,
+            "max": 288.014
+          },
+          "model_request_duration": {
+            "n": 1,
+            "p50": 822.0,
+            "p95": 822.0,
+            "min": 822.0,
+            "max": 822.0
+          },
+          "persistence_duration": {
+            "n": 1,
+            "p50": 0.757,
+            "p95": 0.757,
+            "min": 0.757,
+            "max": 0.757
+          },
+          "planning_duration": {
+            "n": 1,
+            "p50": 2.241,
+            "p95": 2.241,
+            "min": 2.241,
+            "max": 2.241
+          },
+          "prompt_build_duration": {
+            "n": 1,
+            "p50": 36.027,
+            "p95": 36.027,
+            "min": 36.027,
+            "max": 36.027
+          },
+          "request_to_executor_start": {
+            "n": 1,
+            "p50": 43.348,
+            "p95": 43.348,
+            "min": 43.348,
+            "max": 43.348
+          },
+          "runtime_prepare_duration": {
+            "n": 1,
+            "p50": 56.676,
+            "p95": 56.676,
+            "min": 56.676,
+            "max": 56.676
+          },
+          "session_load_duration": {
+            "n": 1,
+            "p50": 41.538,
+            "p95": 41.538,
+            "min": 41.538,
+            "max": 41.538
+          },
+          "tool_discovery_duration": {
+            "n": 1,
+            "p50": 2.731,
+            "p95": 2.731,
+            "min": 2.731,
+            "max": 2.731
+          },
+          "tool_injection_duration": {
+            "n": 1,
+            "p50": 0.225,
+            "p95": 0.225,
+            "min": 0.225,
+            "max": 0.225
+          },
+          "tool_schema_duration": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "total_latency": {
+            "n": 1,
+            "p50": 2273.559,
+            "p95": 2273.559,
+            "min": 2273.559,
+            "max": 2273.559
+          },
+          "user_visible_ttft": {
+            "n": 1,
+            "p50": 1973.624,
+            "p95": 1973.624,
+            "min": 1973.624,
+            "max": 1973.624
+          }
+        },
+        "server_counters": {
+          "tool_calls": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "tool_call_failures": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "tool_schema_refresh_count": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "prompt_tokens": {
+            "n": 1,
+            "p50": 1976.0,
+            "p95": 1976.0,
+            "min": 1976.0,
+            "max": 1976.0
+          },
+          "output_tokens": {
+            "n": 1,
+            "p50": 124.0,
+            "p95": 124.0,
+            "min": 124.0,
+            "max": 124.0
+          }
+        },
+        "tools": {
+          "discovered": {
+            "n": 1,
+            "p50": 9.0,
+            "p95": 9.0,
+            "min": 9.0,
+            "max": 9.0
+          },
+          "injected": {
+            "n": 1,
+            "p50": 9.0,
+            "p95": 9.0,
+            "min": 9.0,
+            "max": 9.0
+          },
+          "schema_chars": {
+            "n": 1,
+            "p50": 2221.0,
+            "p95": 2221.0,
+            "min": 2221.0,
+            "max": 2221.0
+          },
+          "schema_tokens_est": {
+            "n": 1,
+            "p50": 558.0,
+            "p95": 558.0,
+            "min": 558.0,
+            "max": 558.0
+          },
+          "not_injected_total": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          }
+        },
+        "model": {
+          "calls": {
+            "n": 1,
+            "p50": 1.0,
+            "p95": 1.0,
+            "min": 1.0,
+            "max": 1.0
+          },
+          "prompt_tokens": {
+            "n": 1,
+            "p50": 1976.0,
+            "p95": 1976.0,
+            "min": 1976.0,
+            "max": 1976.0
+          },
+          "output_tokens": {
+            "n": 1,
+            "p50": 124.0,
+            "p95": 124.0,
+            "min": 124.0,
+            "max": 124.0
+          },
+          "first_delta_ms": {
+            "n": 1,
+            "p50": 202.28,
+            "p95": 202.28,
+            "min": 202.28,
+            "max": 202.28
+          }
+        },
+        "db": {
+          "queries": {
+            "n": 1,
+            "p50": 33.0,
+            "p95": 33.0,
+            "min": 33.0,
+            "max": 33.0
+          },
+          "executes": {
+            "n": 1,
+            "p50": 13.0,
+            "p95": 13.0,
+            "min": 13.0,
+            "max": 13.0
+          },
+          "transactions": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "duration_ms": {
+            "n": 1,
+            "p50": 62.564,
+            "p95": 62.564,
+            "min": 62.564,
+            "max": 62.564
+          }
+        },
+        "missing_perf": 0,
+        "connectors": {
+          "starts": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "start_duration_ms": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          }
+        },
+        "planning": {
+          "triggered_samples": 0,
+          "success": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "timeout": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "degraded": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "skipped": {
+            "n": 1,
+            "p50": 1.0,
+            "p95": 1.0,
+            "min": 1.0,
+            "max": 1.0
+          },
+          "declined": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          }
+        }
+      },
+      "warm": {
+        "samples": 3,
+        "completed": 3,
+        "failed": 0,
+        "cancelled": 0,
+        "client": {
+          "create_ms": {
+            "n": 3,
+            "p50": 41.657,
+            "p95": 43.4,
+            "min": 40.608,
+            "max": 43.4
+          },
+          "user_visible_ttft_ms": {
+            "n": 3,
+            "p50": 1201.135,
+            "p95": 1482.672,
+            "min": 634.492,
+            "max": 1482.672
+          },
+          "total_latency_ms": {
+            "n": 3,
+            "p50": 1201.256,
+            "p95": 1482.797,
+            "min": 634.605,
+            "max": 1482.797
+          },
+          "model_delta_count": {
+            "n": 3,
+            "p50": 27.0,
+            "p95": 32.0,
+            "min": 27.0,
+            "max": 32.0
+          }
+        },
+        "server_timing_ms": {
+          "auth_duration": {
+            "n": 3,
+            "p50": 35.332,
+            "p95": 36.871,
+            "min": 34.13,
+            "max": 36.871
+          },
+          "execution_duration": {
+            "n": 3,
+            "p50": 1160.87,
+            "p95": 1443.621,
+            "min": 591.559,
+            "max": 1443.621
+          },
+          "first_model_delta": {
+            "n": 3,
+            "p50": 315.433,
+            "p95": 774.469,
+            "min": 265.135,
+            "max": 774.469
+          },
+          "generation_duration": {
+            "n": 3,
+            "p50": 109.811,
+            "p95": 118.987,
+            "min": 94.054,
+            "max": 118.987
+          },
+          "model_request_duration": {
+            "n": 3,
+            "p50": 1089.0,
+            "p95": 1329.0,
+            "min": 541.0,
+            "max": 1329.0
+          },
+          "persistence_duration": {
+            "n": 3,
+            "p50": 0.717,
+            "p95": 0.752,
+            "min": 0.651,
+            "max": 0.752
+          },
+          "planning_duration": {
+            "n": 3,
+            "p50": 2.189,
+            "p95": 2.85,
+            "min": 2.064,
+            "max": 2.85
+          },
+          "prompt_build_duration": {
+            "n": 3,
+            "p50": 0.596,
+            "p95": 0.687,
+            "min": 0.571,
+            "max": 0.687
+          },
+          "request_to_executor_start": {
+            "n": 3,
+            "p50": 36.269,
+            "p95": 37.791,
+            "min": 34.97,
+            "max": 37.791
+          },
+          "runtime_prepare_duration": {
+            "n": 3,
+            "p50": 40.992,
+            "p95": 45.908,
+            "min": 38.356,
+            "max": 45.908
+          },
+          "session_load_duration": {
+            "n": 3,
+            "p50": 35.276,
+            "p95": 36.817,
+            "min": 34.085,
+            "max": 36.817
+          },
+          "tool_discovery_duration": {
+            "n": 3,
+            "p50": 2.384,
+            "p95": 2.443,
+            "min": 2.328,
+            "max": 2.443
+          },
+          "tool_injection_duration": {
+            "n": 3,
+            "p50": 0.178,
+            "p95": 0.18,
+            "min": 0.169,
+            "max": 0.18
+          },
+          "tool_schema_duration": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "total_latency": {
+            "n": 3,
+            "p50": 1198.652,
+            "p95": 1479.88,
+            "min": 626.526,
+            "max": 1479.88
+          },
+          "user_visible_ttft": {
+            "n": 3,
+            "p50": 1045.864,
+            "p95": 1375.537,
+            "min": 508.84,
+            "max": 1375.537
+          }
+        },
+        "server_counters": {
+          "tool_calls": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 1.0,
+            "min": 0.0,
+            "max": 1.0
+          },
+          "tool_call_failures": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "tool_schema_refresh_count": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "prompt_tokens": {
+            "n": 3,
+            "p50": 2156.0,
+            "p95": 4518.0,
+            "min": 2108.0,
+            "max": 4518.0
+          },
+          "output_tokens": {
+            "n": 3,
+            "p50": 62.0,
+            "p95": 127.0,
+            "min": 41.0,
+            "max": 127.0
+          }
+        },
+        "tools": {
+          "discovered": {
+            "n": 3,
+            "p50": 9.0,
+            "p95": 9.0,
+            "min": 9.0,
+            "max": 9.0
+          },
+          "injected": {
+            "n": 3,
+            "p50": 9.0,
+            "p95": 9.0,
+            "min": 9.0,
+            "max": 9.0
+          },
+          "schema_chars": {
+            "n": 3,
+            "p50": 2221.0,
+            "p95": 2221.0,
+            "min": 2221.0,
+            "max": 2221.0
+          },
+          "schema_tokens_est": {
+            "n": 3,
+            "p50": 558.0,
+            "p95": 558.0,
+            "min": 558.0,
+            "max": 558.0
+          },
+          "not_injected_total": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          }
+        },
+        "model": {
+          "calls": {
+            "n": 3,
+            "p50": 1.0,
+            "p95": 2.0,
+            "min": 1.0,
+            "max": 2.0
+          },
+          "prompt_tokens": {
+            "n": 3,
+            "p50": 2156.0,
+            "p95": 4518.0,
+            "min": 2108.0,
+            "max": 4518.0
+          },
+          "output_tokens": {
+            "n": 3,
+            "p50": 62.0,
+            "p95": 127.0,
+            "min": 41.0,
+            "max": 127.0
+          },
+          "first_delta_ms": {
+            "n": 3,
+            "p50": 315.433,
+            "p95": 774.469,
+            "min": 265.135,
+            "max": 774.469
+          }
+        },
+        "db": {
+          "queries": {
+            "n": 3,
+            "p50": 33.0,
+            "p95": 48.0,
+            "min": 33.0,
+            "max": 48.0
+          },
+          "executes": {
+            "n": 3,
+            "p50": 13.0,
+            "p95": 21.0,
+            "min": 13.0,
+            "max": 21.0
+          },
+          "transactions": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 1.0,
+            "min": 0.0,
+            "max": 1.0
+          },
+          "duration_ms": {
+            "n": 3,
+            "p50": 23.308,
+            "p95": 62.761,
+            "min": 7.357,
+            "max": 62.761
+          }
+        },
+        "missing_perf": 0,
+        "connectors": {
+          "starts": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "start_duration_ms": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          }
+        },
+        "planning": {
+          "triggered_samples": 0,
+          "success": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "timeout": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "degraded": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "skipped": {
+            "n": 3,
+            "p50": 1.0,
+            "p95": 1.0,
+            "min": 1.0,
+            "max": 1.0
+          },
+          "declined": {
+            "n": 3,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          }
+        }
+      },
+      "raw": {
+        "scenario": "8",
+        "name": "长会话问答（>40 条消息历史）",
+        "skipped": false,
+        "cold": [
+          {
+            "run_id": "79f13010-ee54-417b-944e-8442c8e024c3",
+            "temperature": "cold",
+            "ok": true,
+            "status": "completed",
+            "error": "",
+            "client": {
+              "create_ms": 137.213,
+              "user_visible_ttft_ms": 2348.229,
+              "total_latency_ms": 2348.512,
+              "model_delta_count": 71
+            },
+            "server": {
+              "schema_version": 1,
+              "outcome": "completed",
+              "run_id": "79f13010-ee54-417b-944e-8442c8e024c3",
+              "session_id": "3386788d-7a69-446f-a76a-559d8a131949",
+              "employee_id": "contract-reviewer",
+              "tenant_id": "00000000-0000-4000-8000-000000000001",
+              "timings_ms": {
+                "auth_duration": 41.576,
+                "session_load_duration": 41.538,
+                "planning_duration": 2.241,
+                "tool_discovery_duration": 2.731,
+                "tool_injection_duration": 0.225,
+                "prompt_build_duration": 36.027,
+                "user_visible_ttft": 1973.624,
+                "model_request_duration": 822.0,
+                "persistence_duration": 0.757,
+                "runtime_prepare_duration": 56.676,
+                "generation_duration": 288.014,
+                "tool_schema_duration": 0.0,
+                "execution_duration": 2230.227,
+                "first_model_delta": 202.28,
+                "total_latency": 2273.559,
+                "request_to_executor_start": 43.348
+              },
+              "counters": {
+                "tool_calls": 0,
+                "tool_call_failures": 0,
+                "tool_schema_refresh_count": 0,
+                "prompt_tokens": 1976,
+                "output_tokens": 124
+              },
+              "tools": {
+                "discovered": 9,
+                "injected": 9,
+                "schema_chars": 2221,
+                "schema_tokens_est": 558,
+                "not_injected": [],
+                "not_injected_total": 0
+              },
+              "planning": {
+                "triggered": false,
+                "model_calls": 0,
+                "success": 0,
+                "timeout": 0,
+                "degraded": 0,
+                "skipped": 1,
+                "declined": 0
+              },
+              "model": {
+                "calls": 1,
+                "prompt_tokens": 1976,
+                "output_tokens": 124,
+                "first_delta_ms": 202.28,
+                "first_delta_kind": "reasoning",
+                "first_delta_samples_ms": [
+                  202.28
+                ]
+              },
+              "db": {
+                "queries": 33,
+                "executes": 13,
+                "transactions": 0,
+                "duration_ms": 62.564
+              },
+              "connectors": {
+                "starts": 0,
+                "start_duration_ms": 0.0,
+                "start_failures": 0,
+                "resident_count": 0
+              },
+              "anchors": {
+                "request_received_source": "bff",
+                "user_visible_ttft_fallback": false,
+                "first_visible_delta_kind": "model_delta",
+                "trace_id": "f3df51198d694b048c60998382742eeb",
+                "request_received_ms": 1797567068681.194,
+                "visible_delta_count": 71
+              }
+            }
+          }
+        ],
+        "warm": [
+          {
+            "run_id": "3b238444-04da-4ffa-b3c2-5742068eb1ca",
+            "temperature": "warm",
+            "ok": true,
+            "status": "completed",
+            "error": "",
+            "client": {
+              "create_ms": 40.608,
+              "user_visible_ttft_ms": 634.492,
+              "total_latency_ms": 634.605,
+              "model_delta_count": 27
+            },
+            "server": {
+              "schema_version": 1,
+              "outcome": "completed",
+              "run_id": "3b238444-04da-4ffa-b3c2-5742068eb1ca",
+              "session_id": "3386788d-7a69-446f-a76a-559d8a131949",
+              "employee_id": "contract-reviewer",
+              "tenant_id": "00000000-0000-4000-8000-000000000001",
+              "timings_ms": {
+                "auth_duration": 34.13,
+                "session_load_duration": 34.085,
+                "planning_duration": 2.85,
+                "tool_discovery_duration": 2.443,
+                "tool_injection_duration": 0.178,
+                "prompt_build_duration": 0.571,
+                "user_visible_ttft": 508.84,
+                "model_request_duration": 541.0,
+                "persistence_duration": 0.717,
+                "runtime_prepare_duration": 40.992,
+                "generation_duration": 109.811,
+                "tool_schema_duration": 0.0,
+                "execution_duration": 591.559,
+                "first_model_delta": 265.135,
+                "total_latency": 626.526,
+                "request_to_executor_start": 34.97
+              },
+              "counters": {
+                "tool_calls": 0,
+                "tool_call_failures": 0,
+                "tool_schema_refresh_count": 0,
+                "prompt_tokens": 2108,
+                "output_tokens": 41
+              },
+              "tools": {
+                "discovered": 9,
+                "injected": 9,
+                "schema_chars": 2221,
+                "schema_tokens_est": 558,
+                "not_injected": [],
+                "not_injected_total": 0
+              },
+              "planning": {
+                "triggered": false,
+                "model_calls": 0,
+                "success": 0,
+                "timeout": 0,
+                "degraded": 0,
+                "skipped": 1,
+                "declined": 0
+              },
+              "model": {
+                "calls": 1,
+                "prompt_tokens": 2108,
+                "output_tokens": 41,
+                "first_delta_ms": 265.135,
+                "first_delta_kind": "reasoning",
+                "first_delta_samples_ms": [
+                  265.135
+                ]
+              },
+              "db": {
+                "queries": 33,
+                "executes": 13,
+                "transactions": 0,
+                "duration_ms": 7.357
+              },
+              "connectors": {
+                "starts": 0,
+                "start_duration_ms": 0.0,
+                "start_failures": 0,
+                "resident_count": 0
+              },
+              "anchors": {
+                "request_received_source": "bff",
+                "user_visible_ttft_fallback": false,
+                "first_visible_delta_kind": "model_delta",
+                "trace_id": "2e811695a1ca4f7091ba5c43d6e9e0f4",
+                "request_received_ms": 1797567071667.905,
+                "visible_delta_count": 27
+              }
+            }
+          },
+          {
+            "run_id": "12290264-f29a-46b6-be01-ac0d48fa1df1",
+            "temperature": "warm",
+            "ok": true,
+            "status": "completed",
+            "error": "",
+            "client": {
+              "create_ms": 43.4,
+              "user_visible_ttft_ms": 1201.135,
+              "total_latency_ms": 1201.256,
+              "model_delta_count": 27
+            },
+            "server": {
+              "schema_version": 1,
+              "outcome": "completed",
+              "run_id": "12290264-f29a-46b6-be01-ac0d48fa1df1",
+              "session_id": "3386788d-7a69-446f-a76a-559d8a131949",
+              "employee_id": "contract-reviewer",
+              "tenant_id": "00000000-0000-4000-8000-000000000001",
+              "timings_ms": {
+                "auth_duration": 36.871,
+                "session_load_duration": 36.817,
+                "planning_duration": 2.189,
+                "tool_discovery_duration": 2.384,
+                "tool_injection_duration": 0.18,
+                "prompt_build_duration": 0.596,
+                "user_visible_ttft": 1045.864,
+                "model_request_duration": 1089.0,
+                "persistence_duration": 0.752,
+                "runtime_prepare_duration": 45.908,
+                "generation_duration": 118.987,
+                "tool_schema_duration": 0.0,
+                "execution_duration": 1160.87,
+                "first_model_delta": 774.469,
+                "total_latency": 1198.652,
+                "request_to_executor_start": 37.791
+              },
+              "counters": {
+                "tool_calls": 0,
+                "tool_call_failures": 0,
+                "tool_schema_refresh_count": 0,
+                "prompt_tokens": 2156,
+                "output_tokens": 62
+              },
+              "tools": {
+                "discovered": 9,
+                "injected": 9,
+                "schema_chars": 2221,
+                "schema_tokens_est": 558,
+                "not_injected": [],
+                "not_injected_total": 0
+              },
+              "planning": {
+                "triggered": false,
+                "model_calls": 0,
+                "success": 0,
+                "timeout": 0,
+                "degraded": 0,
+                "skipped": 1,
+                "declined": 0
+              },
+              "model": {
+                "calls": 1,
+                "prompt_tokens": 2156,
+                "output_tokens": 62,
+                "first_delta_ms": 774.469,
+                "first_delta_kind": "reasoning",
+                "first_delta_samples_ms": [
+                  774.469
+                ]
+              },
+              "db": {
+                "queries": 33,
+                "executes": 13,
+                "transactions": 0,
+                "duration_ms": 23.308
+              },
+              "connectors": {
+                "starts": 0,
+                "start_duration_ms": 0.0,
+                "start_failures": 0,
+                "resident_count": 0
+              },
+              "anchors": {
+                "request_received_source": "bff",
+                "user_visible_ttft_fallback": false,
+                "first_visible_delta_kind": "model_delta",
+                "trace_id": "9d3858473a684d7a9e12779f7125c2dc",
+                "request_received_ms": 1797567072302.661,
+                "visible_delta_count": 27
+              }
+            }
+          },
+          {
+            "run_id": "efbdc219-e048-43cc-a313-a780a035bc1a",
+            "temperature": "warm",
+            "ok": true,
+            "status": "completed",
+            "error": "",
+            "client": {
+              "create_ms": 41.657,
+              "user_visible_ttft_ms": 1482.672,
+              "total_latency_ms": 1482.797,
+              "model_delta_count": 32
+            },
+            "server": {
+              "schema_version": 1,
+              "outcome": "completed",
+              "run_id": "efbdc219-e048-43cc-a313-a780a035bc1a",
+              "session_id": "3386788d-7a69-446f-a76a-559d8a131949",
+              "employee_id": "contract-reviewer",
+              "tenant_id": "00000000-0000-4000-8000-000000000001",
+              "timings_ms": {
+                "auth_duration": 35.332,
+                "session_load_duration": 35.276,
+                "planning_duration": 2.064,
+                "tool_discovery_duration": 2.328,
+                "tool_injection_duration": 0.169,
+                "prompt_build_duration": 0.687,
+                "model_request_duration": 1329.0,
+                "user_visible_ttft": 1375.537,
+                "persistence_duration": 0.651,
+                "runtime_prepare_duration": 38.356,
+                "generation_duration": 94.054,
+                "tool_schema_duration": 0.0,
+                "execution_duration": 1443.621,
+                "first_model_delta": 315.433,
+                "total_latency": 1479.88,
+                "request_to_executor_start": 36.269
+              },
+              "counters": {
+                "tool_calls": 1,
+                "tool_call_failures": 0,
+                "tool_schema_refresh_count": 0,
+                "prompt_tokens": 4518,
+                "output_tokens": 127
+              },
+              "tools": {
+                "discovered": 9,
+                "injected": 9,
+                "schema_chars": 2221,
+                "schema_tokens_est": 558,
+                "not_injected": [],
+                "not_injected_total": 0
+              },
+              "planning": {
+                "triggered": false,
+                "model_calls": 0,
+                "success": 0,
+                "timeout": 0,
+                "degraded": 0,
+                "skipped": 1,
+                "declined": 0
+              },
+              "model": {
+                "calls": 2,
+                "prompt_tokens": 4518,
+                "output_tokens": 127,
+                "first_delta_ms": 315.433,
+                "first_delta_kind": "reasoning",
+                "first_delta_samples_ms": [
+                  315.433,
+                  550.277
+                ]
+              },
+              "db": {
+                "queries": 48,
+                "executes": 21,
+                "transactions": 1,
+                "duration_ms": 62.761
+              },
+              "connectors": {
+                "starts": 0,
+                "start_duration_ms": 0.0,
+                "start_failures": 0,
+                "resident_count": 0
+              },
+              "anchors": {
+                "request_received_source": "bff",
+                "user_visible_ttft_fallback": false,
+                "first_visible_delta_kind": "model_delta",
+                "trace_id": "b7a09643f6364ba39f8e5d27f7104e7e",
+                "request_received_ms": 1797567073504.298,
+                "visible_delta_count": 32
+              }
+            }
+          }
+        ]
+      }
+    },
+    "10": {
+      "name": "多用户/多会话并发执行（共享常驻连接器）",
+      "skipped": false,
+      "cold": {
+        "samples": 1,
+        "completed": 1,
+        "failed": 0,
+        "cancelled": 0,
+        "client": {
+          "create_ms": {
+            "n": 1,
+            "p50": 148.52,
+            "p95": 148.52,
+            "min": 148.52,
+            "max": 148.52
+          },
+          "user_visible_ttft_ms": {
+            "n": 1,
+            "p50": 898.036,
+            "p95": 898.036,
+            "min": 898.036,
+            "max": 898.036
+          },
+          "total_latency_ms": {
+            "n": 1,
+            "p50": 898.167,
+            "p95": 898.167,
+            "min": 898.167,
+            "max": 898.167
+          },
+          "model_delta_count": {
+            "n": 1,
+            "p50": 31.0,
+            "p95": 31.0,
+            "min": 31.0,
+            "max": 31.0
+          }
+        },
+        "server_timing_ms": {
+          "auth_duration": {
+            "n": 1,
+            "p50": 55.042,
+            "p95": 55.042,
+            "min": 55.042,
+            "max": 55.042
+          },
+          "execution_duration": {
+            "n": 1,
+            "p50": 763.968,
+            "p95": 763.968,
+            "min": 763.968,
+            "max": 763.968
+          },
+          "first_model_delta": {
+            "n": 1,
+            "p50": 319.915,
+            "p95": 319.915,
+            "min": 319.915,
+            "max": 319.915
+          },
+          "generation_duration": {
+            "n": 1,
+            "p50": 138.669,
+            "p95": 138.669,
+            "min": 138.669,
+            "max": 138.669
+          },
+          "model_request_duration": {
+            "n": 1,
+            "p50": 650.0,
+            "p95": 650.0,
+            "min": 650.0,
+            "max": 650.0
+          },
+          "persistence_duration": {
+            "n": 1,
+            "p50": 0.739,
+            "p95": 0.739,
+            "min": 0.739,
+            "max": 0.739
+          },
+          "planning_duration": {
+            "n": 1,
+            "p50": 2.058,
+            "p95": 2.058,
+            "min": 2.058,
+            "max": 2.058
+          },
+          "prompt_build_duration": {
+            "n": 1,
+            "p50": 0.593,
+            "p95": 0.593,
+            "min": 0.593,
+            "max": 0.593
+          },
+          "request_to_executor_start": {
+            "n": 1,
+            "p50": 56.867,
+            "p95": 56.867,
+            "min": 56.867,
+            "max": 56.867
+          },
+          "runtime_prepare_duration": {
+            "n": 1,
+            "p50": 66.788,
+            "p95": 66.788,
+            "min": 66.788,
+            "max": 66.788
+          },
+          "session_load_duration": {
+            "n": 1,
+            "p50": 55.001,
+            "p95": 55.001,
+            "min": 55.001,
+            "max": 55.001
+          },
+          "tool_discovery_duration": {
+            "n": 1,
+            "p50": 3.033,
+            "p95": 3.033,
+            "min": 3.033,
+            "max": 3.033
+          },
+          "tool_injection_duration": {
+            "n": 1,
+            "p50": 2.997,
+            "p95": 2.997,
+            "min": 2.997,
+            "max": 2.997
+          },
+          "tool_schema_duration": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "total_latency": {
+            "n": 1,
+            "p50": 820.831,
+            "p95": 820.831,
+            "min": 820.831,
+            "max": 820.831
+          },
+          "user_visible_ttft": {
+            "n": 1,
+            "p50": 636.76,
+            "p95": 636.76,
+            "min": 636.76,
+            "max": 636.76
+          }
+        },
+        "server_counters": {
+          "tool_calls": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "tool_call_failures": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "tool_schema_refresh_count": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "prompt_tokens": {
+            "n": 1,
+            "p50": 1590.0,
+            "p95": 1590.0,
+            "min": 1590.0,
+            "max": 1590.0
+          },
+          "output_tokens": {
+            "n": 1,
+            "p50": 75.0,
+            "p95": 75.0,
+            "min": 75.0,
+            "max": 75.0
+          }
+        },
+        "tools": {
+          "discovered": {
+            "n": 1,
+            "p50": 9.0,
+            "p95": 9.0,
+            "min": 9.0,
+            "max": 9.0
+          },
+          "injected": {
+            "n": 1,
+            "p50": 9.0,
+            "p95": 9.0,
+            "min": 9.0,
+            "max": 9.0
+          },
+          "schema_chars": {
+            "n": 1,
+            "p50": 2221.0,
+            "p95": 2221.0,
+            "min": 2221.0,
+            "max": 2221.0
+          },
+          "schema_tokens_est": {
+            "n": 1,
+            "p50": 558.0,
+            "p95": 558.0,
+            "min": 558.0,
+            "max": 558.0
+          },
+          "not_injected_total": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          }
+        },
+        "model": {
+          "calls": {
+            "n": 1,
+            "p50": 1.0,
+            "p95": 1.0,
+            "min": 1.0,
+            "max": 1.0
+          },
+          "prompt_tokens": {
+            "n": 1,
+            "p50": 1590.0,
+            "p95": 1590.0,
+            "min": 1590.0,
+            "max": 1590.0
+          },
+          "output_tokens": {
+            "n": 1,
+            "p50": 75.0,
+            "p95": 75.0,
+            "min": 75.0,
+            "max": 75.0
+          },
+          "first_delta_ms": {
+            "n": 1,
+            "p50": 319.915,
+            "p95": 319.915,
+            "min": 319.915,
+            "max": 319.915
+          }
+        },
+        "db": {
+          "queries": {
+            "n": 1,
+            "p50": 33.0,
+            "p95": 33.0,
+            "min": 33.0,
+            "max": 33.0
+          },
+          "executes": {
+            "n": 1,
+            "p50": 13.0,
+            "p95": 13.0,
+            "min": 13.0,
+            "max": 13.0
+          },
+          "transactions": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "duration_ms": {
+            "n": 1,
+            "p50": 57.656,
+            "p95": 57.656,
+            "min": 57.656,
+            "max": 57.656
+          }
+        },
+        "missing_perf": 0,
+        "connectors": {
+          "starts": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "start_duration_ms": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          }
+        },
+        "planning": {
+          "triggered_samples": 0,
+          "success": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "timeout": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "degraded": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "skipped": {
+            "n": 1,
+            "p50": 1.0,
+            "p95": 1.0,
+            "min": 1.0,
+            "max": 1.0
+          },
+          "declined": {
+            "n": 1,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          }
+        }
+      },
+      "warm": {
+        "samples": 9,
+        "completed": 9,
+        "failed": 0,
+        "cancelled": 0,
+        "client": {
+          "create_ms": {
+            "n": 9,
+            "p50": 116.345,
+            "p95": 121.218,
+            "min": 108.484,
+            "max": 121.218
+          },
+          "user_visible_ttft_ms": {
+            "n": 9,
+            "p50": 710.1,
+            "p95": 836.883,
+            "min": 621.774,
+            "max": 836.883
+          },
+          "total_latency_ms": {
+            "n": 9,
+            "p50": 710.191,
+            "p95": 836.984,
+            "min": 621.934,
+            "max": 836.984
+          },
+          "model_delta_count": {
+            "n": 9,
+            "p50": 26.0,
+            "p95": 43.0,
+            "min": 18.0,
+            "max": 43.0
+          }
+        },
+        "server_timing_ms": {
+          "auth_duration": {
+            "n": 9,
+            "p50": 93.564,
+            "p95": 96.099,
+            "min": 87.845,
+            "max": 96.099
+          },
+          "execution_duration": {
+            "n": 9,
+            "p50": 594.534,
+            "p95": 732.775,
+            "min": 520.319,
+            "max": 732.775
+          },
+          "first_model_delta": {
+            "n": 9,
+            "p50": 285.333,
+            "p95": 364.528,
+            "min": 187.4,
+            "max": 364.528
+          },
+          "generation_duration": {
+            "n": 9,
+            "p50": 72.199,
+            "p95": 172.963,
+            "min": 53.4,
+            "max": 172.963
+          },
+          "model_request_duration": {
+            "n": 9,
+            "p50": 437.0,
+            "p95": 591.0,
+            "min": 355.0,
+            "max": 591.0
+          },
+          "persistence_duration": {
+            "n": 9,
+            "p50": 0.722,
+            "p95": 0.906,
+            "min": 0.647,
+            "max": 0.906
+          },
+          "planning_duration": {
+            "n": 9,
+            "p50": 2.066,
+            "p95": 2.823,
+            "min": 1.834,
+            "max": 2.823
+          },
+          "prompt_build_duration": {
+            "n": 9,
+            "p50": 0.554,
+            "p95": 0.705,
+            "min": 0.454,
+            "max": 0.705
+          },
+          "request_to_executor_start": {
+            "n": 9,
+            "p50": 99.512,
+            "p95": 113.583,
+            "min": 90.599,
+            "max": 113.583
+          },
+          "runtime_prepare_duration": {
+            "n": 9,
+            "p50": 101.76,
+            "p95": 116.096,
+            "min": 96.875,
+            "max": 116.096
+          },
+          "session_load_duration": {
+            "n": 9,
+            "p50": 93.532,
+            "p95": 96.049,
+            "min": 87.819,
+            "max": 96.049
+          },
+          "tool_discovery_duration": {
+            "n": 9,
+            "p50": 2.436,
+            "p95": 3.227,
+            "min": 2.265,
+            "max": 3.227
+          },
+          "tool_injection_duration": {
+            "n": 9,
+            "p50": 0.165,
+            "p95": 0.297,
+            "min": 0.152,
+            "max": 0.297
+          },
+          "tool_schema_duration": {
+            "n": 9,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "total_latency": {
+            "n": 9,
+            "p50": 708.112,
+            "p95": 834.262,
+            "min": 618.89,
+            "max": 834.262
+          },
+          "user_visible_ttft": {
+            "n": 9,
+            "p50": 609.953,
+            "p95": 702.721,
+            "min": 518.45,
+            "max": 702.721
+          }
+        },
+        "server_counters": {
+          "tool_calls": {
+            "n": 9,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "tool_call_failures": {
+            "n": 9,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "tool_schema_refresh_count": {
+            "n": 9,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "prompt_tokens": {
+            "n": 9,
+            "p50": 1688.0,
+            "p95": 1792.0,
+            "min": 1632.0,
+            "max": 1792.0
+          },
+          "output_tokens": {
+            "n": 9,
+            "p50": 41.0,
+            "p95": 57.0,
+            "min": 19.0,
+            "max": 57.0
+          }
+        },
+        "tools": {
+          "discovered": {
+            "n": 9,
+            "p50": 9.0,
+            "p95": 9.0,
+            "min": 9.0,
+            "max": 9.0
+          },
+          "injected": {
+            "n": 9,
+            "p50": 9.0,
+            "p95": 9.0,
+            "min": 9.0,
+            "max": 9.0
+          },
+          "schema_chars": {
+            "n": 9,
+            "p50": 2221.0,
+            "p95": 2221.0,
+            "min": 2221.0,
+            "max": 2221.0
+          },
+          "schema_tokens_est": {
+            "n": 9,
+            "p50": 558.0,
+            "p95": 558.0,
+            "min": 558.0,
+            "max": 558.0
+          },
+          "not_injected_total": {
+            "n": 9,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          }
+        },
+        "model": {
+          "calls": {
+            "n": 9,
+            "p50": 1.0,
+            "p95": 1.0,
+            "min": 1.0,
+            "max": 1.0
+          },
+          "prompt_tokens": {
+            "n": 9,
+            "p50": 1688.0,
+            "p95": 1792.0,
+            "min": 1632.0,
+            "max": 1792.0
+          },
+          "output_tokens": {
+            "n": 9,
+            "p50": 41.0,
+            "p95": 57.0,
+            "min": 19.0,
+            "max": 57.0
+          },
+          "first_delta_ms": {
+            "n": 9,
+            "p50": 285.333,
+            "p95": 364.528,
+            "min": 187.4,
+            "max": 364.528
+          }
+        },
+        "db": {
+          "queries": {
+            "n": 9,
+            "p50": 33.0,
+            "p95": 33.0,
+            "min": 33.0,
+            "max": 33.0
+          },
+          "executes": {
+            "n": 9,
+            "p50": 13.0,
+            "p95": 13.0,
+            "min": 12.0,
+            "max": 13.0
+          },
+          "transactions": {
+            "n": 9,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "duration_ms": {
+            "n": 9,
+            "p50": 5.98,
+            "p95": 42.71,
+            "min": 5.242,
+            "max": 42.71
+          }
+        },
+        "missing_perf": 0,
+        "connectors": {
+          "starts": {
+            "n": 9,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "start_duration_ms": {
+            "n": 9,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          }
+        },
+        "planning": {
+          "triggered_samples": 0,
+          "success": {
+            "n": 9,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "timeout": {
+            "n": 9,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "degraded": {
+            "n": 9,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "skipped": {
+            "n": 9,
+            "p50": 1.0,
+            "p95": 1.0,
+            "min": 1.0,
+            "max": 1.0
+          },
+          "declined": {
+            "n": 9,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          }
+        }
+      },
+      "raw": {
+        "scenario": "10",
+        "name": "多用户/多会话并发执行（共享常驻连接器）",
+        "skipped": false,
+        "cold": [
+          {
+            "run_id": "1d346e35-9d76-4fbc-85dc-426cc6fb8f7d",
+            "temperature": "cold",
+            "ok": true,
+            "status": "completed",
+            "error": "",
+            "client": {
+              "create_ms": 148.52,
+              "user_visible_ttft_ms": 898.036,
+              "total_latency_ms": 898.167,
+              "model_delta_count": 31
+            },
+            "server": {
+              "schema_version": 1,
+              "outcome": "completed",
+              "run_id": "1d346e35-9d76-4fbc-85dc-426cc6fb8f7d",
+              "session_id": "6d9f9990-4ede-4d66-a68f-d241c3b9cf37",
+              "employee_id": "contract-reviewer",
+              "tenant_id": "00000000-0000-4000-8000-000000000001",
+              "timings_ms": {
+                "auth_duration": 55.042,
+                "session_load_duration": 55.001,
+                "planning_duration": 2.058,
+                "tool_discovery_duration": 3.033,
+                "tool_injection_duration": 2.997,
+                "prompt_build_duration": 0.593,
+                "user_visible_ttft": 636.76,
+                "model_request_duration": 650.0,
+                "persistence_duration": 0.739,
+                "runtime_prepare_duration": 66.788,
+                "generation_duration": 138.669,
+                "tool_schema_duration": 0.0,
+                "execution_duration": 763.968,
+                "first_model_delta": 319.915,
+                "total_latency": 820.831,
+                "request_to_executor_start": 56.867
+              },
+              "counters": {
+                "tool_calls": 0,
+                "tool_call_failures": 0,
+                "tool_schema_refresh_count": 0,
+                "prompt_tokens": 1590,
+                "output_tokens": 75
+              },
+              "tools": {
+                "discovered": 9,
+                "injected": 9,
+                "schema_chars": 2221,
+                "schema_tokens_est": 558,
+                "not_injected": [],
+                "not_injected_total": 0
+              },
+              "planning": {
+                "triggered": false,
+                "model_calls": 0,
+                "success": 0,
+                "timeout": 0,
+                "degraded": 0,
+                "skipped": 1,
+                "declined": 0
+              },
+              "model": {
+                "calls": 1,
+                "prompt_tokens": 1590,
+                "output_tokens": 75,
+                "first_delta_ms": 319.915,
+                "first_delta_kind": "reasoning",
+                "first_delta_samples_ms": [
+                  319.915
+                ]
+              },
+              "db": {
+                "queries": 33,
+                "executes": 13,
+                "transactions": 0,
+                "duration_ms": 57.656
+              },
+              "connectors": {
+                "starts": 0,
+                "start_duration_ms": 0.0,
+                "start_failures": 0,
+                "resident_count": 0
+              },
+              "anchors": {
+                "request_received_source": "bff",
+                "user_visible_ttft_fallback": false,
+                "first_visible_delta_kind": "model_delta",
+                "trace_id": "defb37e54a094a1995f0a61a944ab53b",
+                "request_received_ms": 1797567076068.874,
+                "visible_delta_count": 31
+              }
+            }
+          }
+        ],
+        "warm": [
+          {
+            "run_id": "2b5fad5c-fce5-4dc9-9b29-aabb03017592",
+            "temperature": "warm",
+            "ok": true,
+            "status": "completed",
+            "error": "",
+            "client": {
+              "create_ms": 116.171,
+              "user_visible_ttft_ms": 621.774,
+              "total_latency_ms": 621.934,
+              "model_delta_count": 36
+            },
+            "server": {
+              "schema_version": 1,
+              "outcome": "completed",
+              "run_id": "2b5fad5c-fce5-4dc9-9b29-aabb03017592",
+              "session_id": "6d9f9990-4ede-4d66-a68f-d241c3b9cf37",
+              "employee_id": "contract-reviewer",
+              "tenant_id": "00000000-0000-4000-8000-000000000001",
+              "timings_ms": {
+                "auth_duration": 96.099,
+                "session_load_duration": 96.049,
+                "planning_duration": 2.066,
+                "tool_discovery_duration": 2.394,
+                "tool_injection_duration": 0.169,
+                "prompt_build_duration": 0.516,
+                "user_visible_ttft": 518.45,
+                "model_request_duration": 355.0,
+                "persistence_duration": 0.84,
+                "runtime_prepare_duration": 96.875,
+                "generation_duration": 53.4,
+                "tool_schema_duration": 0.0,
+                "execution_duration": 520.319,
+                "first_model_delta": 285.333,
+                "total_latency": 618.89,
+                "request_to_executor_start": 98.574
+              },
+              "counters": {
+                "tool_calls": 0,
+                "tool_call_failures": 0,
+                "tool_schema_refresh_count": 0,
+                "prompt_tokens": 1688,
+                "output_tokens": 37
+              },
+              "tools": {
+                "discovered": 9,
+                "injected": 9,
+                "schema_chars": 2221,
+                "schema_tokens_est": 558,
+                "not_injected": [],
+                "not_injected_total": 0
+              },
+              "planning": {
+                "triggered": false,
+                "model_calls": 0,
+                "success": 0,
+                "timeout": 0,
+                "degraded": 0,
+                "skipped": 1,
+                "declined": 0
+              },
+              "model": {
+                "calls": 1,
+                "prompt_tokens": 1688,
+                "output_tokens": 37,
+                "first_delta_ms": 285.333,
+                "first_delta_kind": "content",
+                "first_delta_samples_ms": [
+                  285.333
+                ]
+              },
+              "db": {
+                "queries": 33,
+                "executes": 12,
+                "transactions": 0,
+                "duration_ms": 42.71
+              },
+              "connectors": {
+                "starts": 0,
+                "start_duration_ms": 0.0,
+                "start_failures": 0,
+                "resident_count": 0
+              },
+              "anchors": {
+                "request_received_source": "bff",
+                "user_visible_ttft_fallback": false,
+                "first_visible_delta_kind": "model_delta",
+                "trace_id": "8e2f859c0d3b46cb82c2e914f5643858",
+                "request_received_ms": 1797567077888.605,
+                "visible_delta_count": 36
+              }
+            }
+          },
+          {
+            "run_id": "e8269a50-6dc3-4a43-b23c-b6a9d6d63ca9",
+            "temperature": "warm",
+            "ok": true,
+            "status": "completed",
+            "error": "",
+            "client": {
+              "create_ms": 116.413,
+              "user_visible_ttft_ms": 836.883,
+              "total_latency_ms": 836.984,
+              "model_delta_count": 23
+            },
+            "server": {
+              "schema_version": 1,
+              "outcome": "completed",
+              "run_id": "e8269a50-6dc3-4a43-b23c-b6a9d6d63ca9",
+              "session_id": "6563581f-0dfb-412d-9a90-ba5c6193927f",
+              "employee_id": "contract-reviewer",
+              "tenant_id": "00000000-0000-4000-8000-000000000001",
+              "timings_ms": {
+                "auth_duration": 95.455,
+                "session_load_duration": 95.427,
+                "planning_duration": 2.323,
+                "tool_discovery_duration": 2.423,
+                "tool_injection_duration": 0.17,
+                "prompt_build_duration": 0.554,
+                "user_visible_ttft": 652.477,
+                "model_request_duration": 591.0,
+                "persistence_duration": 0.722,
+                "runtime_prepare_duration": 100.859,
+                "generation_duration": 172.963,
+                "tool_schema_duration": 0.0,
+                "execution_duration": 732.775,
+                "first_model_delta": 267.262,
+                "total_latency": 834.262,
+                "request_to_executor_start": 101.492
+              },
+              "counters": {
+                "tool_calls": 0,
+                "tool_call_failures": 0,
+                "tool_schema_refresh_count": 0,
+                "prompt_tokens": 1641,
+                "output_tokens": 51
+              },
+              "tools": {
+                "discovered": 9,
+                "injected": 9,
+                "schema_chars": 2221,
+                "schema_tokens_est": 558,
+                "not_injected": [],
+                "not_injected_total": 0
+              },
+              "planning": {
+                "triggered": false,
+                "model_calls": 0,
+                "success": 0,
+                "timeout": 0,
+                "degraded": 0,
+                "skipped": 1,
+                "declined": 0
+              },
+              "model": {
+                "calls": 1,
+                "prompt_tokens": 1641,
+                "output_tokens": 51,
+                "first_delta_ms": 267.262,
+                "first_delta_kind": "reasoning",
+                "first_delta_samples_ms": [
+                  267.262
+                ]
+              },
+              "db": {
+                "queries": 33,
+                "executes": 13,
+                "transactions": 0,
+                "duration_ms": 5.242
+              },
+              "connectors": {
+                "starts": 0,
+                "start_duration_ms": 0.0,
+                "start_failures": 0,
+                "resident_count": 0
+              },
+              "anchors": {
+                "request_received_source": "bff",
+                "user_visible_ttft_fallback": false,
+                "first_visible_delta_kind": "model_delta",
+                "trace_id": "9226aa81f23f41e6a5c75e63f13a0730",
+                "request_received_ms": 1797567077889.781,
+                "visible_delta_count": 23
+              }
+            }
+          },
+          {
+            "run_id": "87f5ff2d-107b-49f1-82e0-d0b580ca39e4",
+            "temperature": "warm",
+            "ok": true,
+            "status": "completed",
+            "error": "",
+            "client": {
+              "create_ms": 116.345,
+              "user_visible_ttft_ms": 674.158,
+              "total_latency_ms": 674.239,
+              "model_delta_count": 18
+            },
+            "server": {
+              "schema_version": 1,
+              "outcome": "completed",
+              "run_id": "87f5ff2d-107b-49f1-82e0-d0b580ca39e4",
+              "session_id": "fcd18562-f330-40ef-98ae-d16417009261",
+              "employee_id": "contract-reviewer",
+              "tenant_id": "00000000-0000-4000-8000-000000000001",
+              "timings_ms": {
+                "auth_duration": 94.967,
+                "session_load_duration": 94.944,
+                "planning_duration": 1.976,
+                "tool_discovery_duration": 2.616,
+                "tool_injection_duration": 0.163,
+                "prompt_build_duration": 0.617,
+                "user_visible_ttft": 609.953,
+                "model_request_duration": 411.0,
+                "persistence_duration": 0.849,
+                "runtime_prepare_duration": 100.316,
+                "generation_duration": 54.39,
+                "tool_schema_duration": 0.0,
+                "execution_duration": 562.729,
+                "first_model_delta": 340.393,
+                "total_latency": 671.967,
+                "request_to_executor_start": 109.24
+              },
+              "counters": {
+                "tool_calls": 0,
+                "tool_call_failures": 0,
+                "tool_schema_refresh_count": 0,
+                "prompt_tokens": 1632,
+                "output_tokens": 19
+              },
+              "tools": {
+                "discovered": 9,
+                "injected": 9,
+                "schema_chars": 2221,
+                "schema_tokens_est": 558,
+                "not_injected": [],
+                "not_injected_total": 0
+              },
+              "planning": {
+                "triggered": false,
+                "model_calls": 0,
+                "success": 0,
+                "timeout": 0,
+                "degraded": 0,
+                "skipped": 1,
+                "declined": 0
+              },
+              "model": {
+                "calls": 1,
+                "prompt_tokens": 1632,
+                "output_tokens": 19,
+                "first_delta_ms": 340.393,
+                "first_delta_kind": "content",
+                "first_delta_samples_ms": [
+                  340.393
+                ]
+              },
+              "db": {
+                "queries": 33,
+                "executes": 12,
+                "transactions": 0,
+                "duration_ms": 5.746
+              },
+              "connectors": {
+                "starts": 0,
+                "start_duration_ms": 0.0,
+                "start_failures": 0,
+                "resident_count": 0
+              },
+              "anchors": {
+                "request_received_source": "bff",
+                "user_visible_ttft_fallback": false,
+                "first_visible_delta_kind": "model_delta",
+                "trace_id": "2085be9db3dc4bef9b343b797af0ecc5",
+                "request_received_ms": 1797567077890.645,
+                "visible_delta_count": 18
+              }
+            }
+          },
+          {
+            "run_id": "95c4bc02-25f7-4185-bee4-d2a07c55dae3",
+            "temperature": "warm",
+            "ok": true,
+            "status": "completed",
+            "error": "",
+            "client": {
+              "create_ms": 108.484,
+              "user_visible_ttft_ms": 753.466,
+              "total_latency_ms": 753.631,
+              "model_delta_count": 38
+            },
+            "server": {
+              "schema_version": 1,
+              "outcome": "completed",
+              "run_id": "95c4bc02-25f7-4185-bee4-d2a07c55dae3",
+              "session_id": "6d9f9990-4ede-4d66-a68f-d241c3b9cf37",
+              "employee_id": "contract-reviewer",
+              "tenant_id": "00000000-0000-4000-8000-000000000001",
+              "timings_ms": {
+                "auth_duration": 88.453,
+                "session_load_duration": 88.401,
+                "planning_duration": 2.056,
+                "tool_discovery_duration": 2.812,
+                "tool_injection_duration": 0.165,
+                "prompt_build_duration": 0.705,
+                "user_visible_ttft": 611.178,
+                "model_request_duration": 531.0,
+                "persistence_duration": 0.679,
+                "runtime_prepare_duration": 99.144,
+                "generation_duration": 112.434,
+                "tool_schema_duration": 0.0,
+                "execution_duration": 660.146,
+                "first_model_delta": 290.025,
+                "total_latency": 750.741,
+                "request_to_executor_start": 90.599
+              },
+              "counters": {
+                "tool_calls": 0,
+                "tool_call_failures": 0,
+                "tool_schema_refresh_count": 0,
+                "prompt_tokens": 1739,
+                "output_tokens": 57
+              },
+              "tools": {
+                "discovered": 9,
+                "injected": 9,
+                "schema_chars": 2221,
+                "schema_tokens_est": 558,
+                "not_injected": [],
+                "not_injected_total": 0
+              },
+              "planning": {
+                "triggered": false,
+                "model_calls": 0,
+                "success": 0,
+                "timeout": 0,
+                "degraded": 0,
+                "skipped": 1,
+                "declined": 0
+              },
+              "model": {
+                "calls": 1,
+                "prompt_tokens": 1739,
+                "output_tokens": 57,
+                "first_delta_ms": 290.025,
+                "first_delta_kind": "reasoning",
+                "first_delta_samples_ms": [
+                  290.025
+                ]
+              },
+              "db": {
+                "queries": 33,
+                "executes": 13,
+                "transactions": 0,
+                "duration_ms": 7.045
+              },
+              "connectors": {
+                "starts": 0,
+                "start_duration_ms": 0.0,
+                "start_failures": 0,
+                "resident_count": 0
+              },
+              "anchors": {
+                "request_received_source": "bff",
+                "user_visible_ttft_fallback": false,
+                "first_visible_delta_kind": "model_delta",
+                "trace_id": "d79d66a2f45b4baebe4485751b864c81",
+                "request_received_ms": 1797567078727.053,
+                "visible_delta_count": 38
+              }
+            }
+          },
+          {
+            "run_id": "5f241415-0586-4a4c-b6ea-e6f342d13fb3",
+            "temperature": "warm",
+            "ok": true,
+            "status": "completed",
+            "error": "",
+            "client": {
+              "create_ms": 108.688,
+              "user_visible_ttft_ms": 674.8,
+              "total_latency_ms": 674.91,
+              "model_delta_count": 26
+            },
+            "server": {
+              "schema_version": 1,
+              "outcome": "completed",
+              "run_id": "5f241415-0586-4a4c-b6ea-e6f342d13fb3",
+              "session_id": "6563581f-0dfb-412d-9a90-ba5c6193927f",
+              "employee_id": "contract-reviewer",
+              "tenant_id": "00000000-0000-4000-8000-000000000001",
+              "timings_ms": {
+                "auth_duration": 88.148,
+                "session_load_duration": 88.12,
+                "planning_duration": 2.357,
+                "tool_discovery_duration": 2.449,
+                "tool_injection_duration": 0.165,
+                "prompt_build_duration": 0.637,
+                "user_visible_ttft": 590.827,
+                "model_request_duration": 436.0,
+                "persistence_duration": 0.693,
+                "runtime_prepare_duration": 103.669,
+                "generation_duration": 64.157,
+                "tool_schema_duration": 0.0,
+                "execution_duration": 578.626,
+                "first_model_delta": 187.4,
+                "total_latency": 672.585,
+                "request_to_executor_start": 93.963
+              },
+              "counters": {
+                "tool_calls": 0,
+                "tool_call_failures": 0,
+                "tool_schema_refresh_count": 0,
+                "prompt_tokens": 1679,
+                "output_tokens": 42
+              },
+              "tools": {
+                "discovered": 9,
+                "injected": 9,
+                "schema_chars": 2221,
+                "schema_tokens_est": 558,
+                "not_injected": [],
+                "not_injected_total": 0
+              },
+              "planning": {
+                "triggered": false,
+                "model_calls": 0,
+                "success": 0,
+                "timeout": 0,
+                "degraded": 0,
+                "skipped": 1,
+                "declined": 0
+              },
+              "model": {
+                "calls": 1,
+                "prompt_tokens": 1679,
+                "output_tokens": 42,
+                "first_delta_ms": 187.4,
+                "first_delta_kind": "reasoning",
+                "first_delta_samples_ms": [
+                  187.4
+                ]
+              },
+              "db": {
+                "queries": 33,
+                "executes": 13,
+                "transactions": 0,
+                "duration_ms": 5.94
+              },
+              "connectors": {
+                "starts": 0,
+                "start_duration_ms": 0.0,
+                "start_failures": 0,
+                "resident_count": 0
+              },
+              "anchors": {
+                "request_received_source": "bff",
+                "user_visible_ttft_fallback": false,
+                "first_visible_delta_kind": "model_delta",
+                "trace_id": "24e6e33ddec44df39152171f2cb4ed74",
+                "request_received_ms": 1797567078727.877,
+                "visible_delta_count": 26
+              }
+            }
+          },
+          {
+            "run_id": "f6d69f4b-56f2-4041-830f-1caaa8e0aa56",
+            "temperature": "warm",
+            "ok": true,
+            "status": "completed",
+            "error": "",
+            "client": {
+              "create_ms": 109.062,
+              "user_visible_ttft_ms": 808.028,
+              "total_latency_ms": 808.134,
+              "model_delta_count": 24
+            },
+            "server": {
+              "schema_version": 1,
+              "outcome": "completed",
+              "run_id": "f6d69f4b-56f2-4041-830f-1caaa8e0aa56",
+              "session_id": "fcd18562-f330-40ef-98ae-d16417009261",
+              "employee_id": "contract-reviewer",
+              "tenant_id": "00000000-0000-4000-8000-000000000001",
+              "timings_ms": {
+                "auth_duration": 87.845,
+                "session_load_duration": 87.819,
+                "planning_duration": 1.834,
+                "tool_discovery_duration": 2.265,
+                "tool_injection_duration": 0.152,
+                "prompt_build_duration": 0.48,
+                "user_visible_ttft": 702.721,
+                "model_request_duration": 553.0,
+                "persistence_duration": 0.674,
+                "runtime_prepare_duration": 101.76,
+                "generation_duration": 95.363,
+                "tool_schema_duration": 0.0,
+                "execution_duration": 703.454,
+                "first_model_delta": 364.528,
+                "total_latency": 806.046,
+                "request_to_executor_start": 102.596
+              },
+              "counters": {
+                "tool_calls": 0,
+                "tool_call_failures": 0,
+                "tool_schema_refresh_count": 0,
+                "prompt_tokens": 1665,
+                "output_tokens": 33
+              },
+              "tools": {
+                "discovered": 9,
+                "injected": 9,
+                "schema_chars": 2221,
+                "schema_tokens_est": 558,
+                "not_injected": [],
+                "not_injected_total": 0
+              },
+              "planning": {
+                "triggered": false,
+                "model_calls": 0,
+                "success": 0,
+                "timeout": 0,
+                "degraded": 0,
+                "skipped": 1,
+                "declined": 0
+              },
+              "model": {
+                "calls": 1,
+                "prompt_tokens": 1665,
+                "output_tokens": 33,
+                "first_delta_ms": 364.528,
+                "first_delta_kind": "reasoning",
+                "first_delta_samples_ms": [
+                  364.528
+                ]
+              },
+              "db": {
+                "queries": 33,
+                "executes": 13,
+                "transactions": 0,
+                "duration_ms": 5.507
+              },
+              "connectors": {
+                "starts": 0,
+                "start_duration_ms": 0.0,
+                "start_failures": 0,
+                "resident_count": 0
+              },
+              "anchors": {
+                "request_received_source": "bff",
+                "user_visible_ttft_fallback": false,
+                "first_visible_delta_kind": "model_delta",
+                "trace_id": "dc147b2560d74c74bb61739ef77025f6",
+                "request_received_ms": 1797567078728.542,
+                "visible_delta_count": 24
+              }
+            }
+          },
+          {
+            "run_id": "ee714874-b1a2-4725-9f35-25d545b0126c",
+            "temperature": "warm",
+            "ok": true,
+            "status": "completed",
+            "error": "",
+            "client": {
+              "create_ms": 121.051,
+              "user_visible_ttft_ms": 755.416,
+              "total_latency_ms": 755.591,
+              "model_delta_count": 43
+            },
+            "server": {
+              "schema_version": 1,
+              "outcome": "completed",
+              "run_id": "ee714874-b1a2-4725-9f35-25d545b0126c",
+              "session_id": "6d9f9990-4ede-4d66-a68f-d241c3b9cf37",
+              "employee_id": "contract-reviewer",
+              "tenant_id": "00000000-0000-4000-8000-000000000001",
+              "timings_ms": {
+                "auth_duration": 94.029,
+                "session_load_duration": 93.971,
+                "planning_duration": 2.823,
+                "tool_discovery_duration": 3.227,
+                "tool_injection_duration": 0.218,
+                "prompt_build_duration": 0.507,
+                "user_visible_ttft": 582.361,
+                "model_request_duration": 515.0,
+                "persistence_duration": 0.906,
+                "runtime_prepare_duration": 106.142,
+                "generation_duration": 151.382,
+                "tool_schema_duration": 0.0,
+                "execution_duration": 655.962,
+                "first_model_delta": 338.2,
+                "total_latency": 752.316,
+                "request_to_executor_start": 96.359
+              },
+              "counters": {
+                "tool_calls": 0,
+                "tool_call_failures": 0,
+                "tool_schema_refresh_count": 0,
+                "prompt_tokens": 1792,
+                "output_tokens": 44
+              },
+              "tools": {
+                "discovered": 9,
+                "injected": 9,
+                "schema_chars": 2221,
+                "schema_tokens_est": 558,
+                "not_injected": [],
+                "not_injected_total": 0
+              },
+              "planning": {
+                "triggered": false,
+                "model_calls": 0,
+                "success": 0,
+                "timeout": 0,
+                "degraded": 0,
+                "skipped": 1,
+                "declined": 0
+              },
+              "model": {
+                "calls": 1,
+                "prompt_tokens": 1792,
+                "output_tokens": 44,
+                "first_delta_ms": 338.2,
+                "first_delta_kind": "content",
+                "first_delta_samples_ms": [
+                  338.2
+                ]
+              },
+              "db": {
+                "queries": 33,
+                "executes": 12,
+                "transactions": 0,
+                "duration_ms": 7.147
+              },
+              "connectors": {
+                "starts": 0,
+                "start_duration_ms": 0.0,
+                "start_failures": 0,
+                "resident_count": 0
+              },
+              "anchors": {
+                "request_received_source": "bff",
+                "user_visible_ttft_fallback": false,
+                "first_visible_delta_kind": "model_delta",
+                "trace_id": "460e91392f5849f5b3760d596ff76056",
+                "request_received_ms": 1797567079537.532,
+                "visible_delta_count": 43
+              }
+            }
+          },
+          {
+            "run_id": "955e3e18-6565-4d98-b0f2-60fe9c8326ca",
+            "temperature": "warm",
+            "ok": true,
+            "status": "completed",
+            "error": "",
+            "client": {
+              "create_ms": 121.02,
+              "user_visible_ttft_ms": 688.581,
+              "total_latency_ms": 688.69,
+              "model_delta_count": 26
+            },
+            "server": {
+              "schema_version": 1,
+              "outcome": "completed",
+              "run_id": "955e3e18-6565-4d98-b0f2-60fe9c8326ca",
+              "session_id": "6563581f-0dfb-412d-9a90-ba5c6193927f",
+              "employee_id": "contract-reviewer",
+              "tenant_id": "00000000-0000-4000-8000-000000000001",
+              "timings_ms": {
+                "auth_duration": 93.564,
+                "session_load_duration": 93.532,
+                "planning_duration": 2.155,
+                "tool_discovery_duration": 2.436,
+                "tool_injection_duration": 0.297,
+                "prompt_build_duration": 0.594,
+                "user_visible_ttft": 567.014,
+                "model_request_duration": 394.0,
+                "persistence_duration": 0.647,
+                "runtime_prepare_duration": 116.096,
+                "generation_duration": 72.199,
+                "tool_schema_duration": 0.0,
+                "execution_duration": 586.855,
+                "first_model_delta": 208.645,
+                "total_latency": 686.364,
+                "request_to_executor_start": 99.512
+              },
+              "counters": {
+                "tool_calls": 0,
+                "tool_call_failures": 0,
+                "tool_schema_refresh_count": 0,
+                "prompt_tokens": 1720,
+                "output_tokens": 41
+              },
+              "tools": {
+                "discovered": 9,
+                "injected": 9,
+                "schema_chars": 2221,
+                "schema_tokens_est": 558,
+                "not_injected": [],
+                "not_injected_total": 0
+              },
+              "planning": {
+                "triggered": false,
+                "model_calls": 0,
+                "success": 0,
+                "timeout": 0,
+                "degraded": 0,
+                "skipped": 1,
+                "declined": 0
+              },
+              "model": {
+                "calls": 1,
+                "prompt_tokens": 1720,
+                "output_tokens": 41,
+                "first_delta_ms": 208.645,
+                "first_delta_kind": "reasoning",
+                "first_delta_samples_ms": [
+                  208.645
+                ]
+              },
+              "db": {
+                "queries": 33,
+                "executes": 13,
+                "transactions": 0,
+                "duration_ms": 41.372
+              },
+              "connectors": {
+                "starts": 0,
+                "start_duration_ms": 0.0,
+                "start_failures": 0,
+                "resident_count": 0
+              },
+              "anchors": {
+                "request_received_source": "bff",
+                "user_visible_ttft_fallback": false,
+                "first_visible_delta_kind": "model_delta",
+                "trace_id": "22a4989d2bc94c3d9ac32fe84f77e866",
+                "request_received_ms": 1797567079538.533,
+                "visible_delta_count": 26
+              }
+            }
+          },
+          {
+            "run_id": "0e0cde49-4c0f-41a0-8d8d-094d897425cb",
+            "temperature": "warm",
+            "ok": true,
+            "status": "completed",
+            "error": "",
+            "client": {
+              "create_ms": 121.218,
+              "user_visible_ttft_ms": 710.1,
+              "total_latency_ms": 710.191,
+              "model_delta_count": 21
+            },
+            "server": {
+              "schema_version": 1,
+              "outcome": "completed",
+              "run_id": "0e0cde49-4c0f-41a0-8d8d-094d897425cb",
+              "session_id": "fcd18562-f330-40ef-98ae-d16417009261",
+              "employee_id": "contract-reviewer",
+              "tenant_id": "00000000-0000-4000-8000-000000000001",
+              "timings_ms": {
+                "auth_duration": 93.244,
+                "session_load_duration": 93.214,
+                "planning_duration": 2.007,
+                "tool_discovery_duration": 2.332,
+                "tool_injection_duration": 0.165,
+                "prompt_build_duration": 0.454,
+                "user_visible_ttft": 638.356,
+                "model_request_duration": 437.0,
+                "persistence_duration": 0.75,
+                "runtime_prepare_duration": 109.122,
+                "generation_duration": 61.816,
+                "tool_schema_duration": 0.0,
+                "execution_duration": 594.534,
+                "first_model_delta": 268.069,
+                "total_latency": 708.112,
+                "request_to_executor_start": 113.583
+              },
+              "counters": {
+                "tool_calls": 0,
+                "tool_call_failures": 0,
+                "tool_schema_refresh_count": 0,
+                "prompt_tokens": 1704,
+                "output_tokens": 38
+              },
+              "tools": {
+                "discovered": 9,
+                "injected": 9,
+                "schema_chars": 2221,
+                "schema_tokens_est": 558,
+                "not_injected": [],
+                "not_injected_total": 0
+              },
+              "planning": {
+                "triggered": false,
+                "model_calls": 0,
+                "success": 0,
+                "timeout": 0,
+                "degraded": 0,
+                "skipped": 1,
+                "declined": 0
+              },
+              "model": {
+                "calls": 1,
+                "prompt_tokens": 1704,
+                "output_tokens": 38,
+                "first_delta_ms": 268.069,
+                "first_delta_kind": "reasoning",
+                "first_delta_samples_ms": [
+                  268.069
+                ]
+              },
+              "db": {
+                "queries": 33,
+                "executes": 13,
+                "transactions": 0,
+                "duration_ms": 5.98
+              },
+              "connectors": {
+                "starts": 0,
+                "start_duration_ms": 0.0,
+                "start_failures": 0,
+                "resident_count": 0
+              },
+              "anchors": {
+                "request_received_source": "bff",
+                "user_visible_ttft_fallback": false,
+                "first_visible_delta_kind": "model_delta",
+                "trace_id": "5db4de2949484f91a513975de19ba166",
+                "request_received_ms": 1797567079539.221,
+                "visible_delta_count": 21
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

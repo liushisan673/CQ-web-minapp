@@ -1,0 +1,12 @@
+node_modules
+dist
+data
+.env
+.env.*
+!.env.service.example
+.git
+.github
+docs
+skills
+*.md
+*.log

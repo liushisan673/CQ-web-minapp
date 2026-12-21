@@ -1,0 +1,35 @@
+{
+  "pack_id": "editor-assistant",
+  "source": "nanobot/agent-capabilities/grouping-assistant-rlc",
+  "checks": [
+    {
+      "name": "prompt-soul-agents-user",
+      "status": "pass",
+      "bytes": 8646
+    },
+    {
+      "name": "skill-exam-word",
+      "status": "pass",
+      "bytes": 4119,
+      "sha256": "e87026ef65b01d1b8b1783c57580e7c182cba8e72316afc6571473855ede4c75"
+    },
+    {
+      "name": "skill-rlc-circuit-drawing-generator",
+      "status": "pass",
+      "bytes": 4776,
+      "sha256": "dd767ef59ca526e33f3d07da0547f58e9f0696b8f4f28d3587782cdb4a587cd0"
+    },
+    {
+      "name": "template-word",
+      "status": "pass",
+      "path": "assets/templates/初中物理试题标准格式.docx",
+      "bytes": 15807,
+      "sha256": "6ab2657890a8dd4f3cc76420fa98997a405656dc29c500e7e1a46a76c0f9c843"
+    },
+    {
+      "name": "circuit-reference-images",
+      "status": "pass",
+      "count": 6
+    }
+  ]
+}

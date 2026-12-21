@@ -1,0 +1,601 @@
+"""Stateless Cangqing web BFF for Core runs.
+
+The BFF deliberately has no database and no user/project store.  Existing
+Cangqing kernel APIs remain the source of project membership and session
+ownership.  The service must only be reachable through the console gateway;
+``CQ_TRUST_GATEWAY_HEADERS=1`` is therefore explicit and should be enabled only
+on a private loopback/internal network.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import time
+from typing import Any, Literal
+
+import httpx
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+
+from cangqing_product.admin import create_admin_router
+from cangqing_product.channels import create_channels_router
+from cangqing_product.core_client import CoreAPIError, CoreClient
+from cangqing_product.governance import create_governance_router
+from cangqing_product.identity import CoreTokenIssuer, create_auth_router, gateway_actor
+from cangqing_product.knowledge import create_knowledge_router
+from cangqing_product.packs import create_packs_router
+from cangqing_product.projects import create_projects_router
+from cangqing_product.runs import ChatRunRequest, core_event_to_web
+from cangqing_product.scheduler import create_scheduler_router
+from cangqing_product.sessions import create_sessions_router
+from cangqing_product.skills import create_skills_router
+from cangqing_product.workspace import create_workspace_router
+from cangqing_product.runtime.observability.metrics import (
+    log_enabled,
+    metrics_enabled,
+    wall_now_ms,
+)
+
+logger = logging.getLogger("cangqing_product.bff")
+
+
+class RunCreateIn(BaseModel):
+    # 外部渠道会话可未绑定项目（P3a），由 session 鉴权返回其 project_id。
+    project_id: str = Field(default="", max_length=128)
+    session_id: str = Field(min_length=1, max_length=128)
+    employee_id: str = Field(min_length=1, max_length=128)
+    message: str = Field(min_length=1)
+    display_name: str | None = None
+    mentions: list[str] = Field(default_factory=list)
+    attachments: list[str] = Field(default_factory=list)
+    reasoning_effort: Literal["auto", "off", "none", "minimal", "low", "medium", "high", "max"] | None = None
+    team: dict[str, Any] | None = None
+
+
+class ResumeIn(BaseModel):
+    approval_id: str = Field(min_length=1)
+    decision: str
+    input: dict[str, Any] | None = None
+
+
+class CancelIn(BaseModel):
+    reason: str | None = None
+
+
+def create_app(
+    *,
+    core_base_url: str | None = None,
+    kernel_base_url: str | None = None,
+    channel_base_url: str | None = None,
+    gateway_base_url: str | None = None,
+    jwt_secret: str | None = None,
+    core_transport: httpx.AsyncBaseTransport | None = None,
+    kernel_transport: httpx.AsyncBaseTransport | None = None,
+    channel_transport: httpx.AsyncBaseTransport | None = None,
+    gateway_transport: httpx.AsyncBaseTransport | None = None,
+    tenant_key: str | None = None,
+) -> FastAPI:
+    app = FastAPI(title="Cangqing product BFF", version="0.1.0")
+    core_url = core_base_url or os.environ.get("AICORE_URL", "http://127.0.0.1:8100")
+    kernel_url = kernel_base_url or os.environ.get(
+        "CQ_KERNEL_URL", "http://127.0.0.1:8001"
+    )
+    secret = jwt_secret or os.environ.get("AICORE_JWT_SECRET", "")
+    issuer = CoreTokenIssuer(secret) if secret else None
+    default_tenant = tenant_key or os.environ.get("CQ_TENANT_KEY", "default")
+
+    # W9：默认走进程内运行时（kernel/channel/gateway 认证），不再依赖 8001/8002
+    # 的 HTTP 多一跳。设置 CQ_RUNTIME_INPROCESS=0 可回退到旧的多进程门面。
+    inprocess = os.environ.get("CQ_RUNTIME_INPROCESS", "").strip().lower() in (
+        "1", "true", "yes", "on",
+    )
+    runtime_apps: list[FastAPI] = []
+    if inprocess:
+        from cangqing_product.runtime.services.app import build_component_app
+
+        if kernel_transport is None:
+            kernel_app = build_component_app("kernel")
+            kernel_transport = httpx.ASGITransport(app=kernel_app)
+            runtime_apps.append(kernel_app)
+        if channel_transport is None:
+            channel_app = build_component_app("channel")
+            channel_transport = httpx.ASGITransport(app=channel_app)
+            runtime_apps.append(channel_app)
+        if gateway_transport is None:
+            gateway_app = build_component_app("gateway")
+            gateway_transport = httpx.ASGITransport(app=gateway_app)
+            runtime_apps.append(gateway_app)
+
+    if runtime_apps:
+        runtime_lifespans: list[Any] = []
+
+        @app.on_event("startup")
+        async def _start_runtime_apps() -> None:
+            # 子应用的生命周期（channel 运行时、gateway 认证校验）随产品服务启停。
+            for sub_app in runtime_apps:
+                ctx = sub_app.router.lifespan_context(sub_app)
+                await ctx.__aenter__()
+                runtime_lifespans.append(ctx)
+
+        @app.on_event("shutdown")
+        async def _stop_runtime_apps() -> None:
+            for ctx in reversed(runtime_lifespans):
+                await ctx.__aexit__(None, None, None)
+            runtime_lifespans.clear()
+
+    def core_for(actor: str, role: str, tenant: str) -> CoreClient:
+        if issuer is None:
+            raise HTTPException(status_code=503, detail="Core 服务鉴权尚未配置")
+        token = issuer.issue(
+            product_tenant_key=tenant,
+            actor_id=actor,
+            actor_type="user",
+            scopes=("core.run", "core.resume", "core.cancel", "core.read"),
+        )
+        return CoreClient(core_url, token=token, transport=core_transport)
+
+    # P1：Run 归属会话短缓存（/events 等复用创建/首查结果；仍有 authorize_session 鉴权）
+    _run_sessions: dict[str, tuple[float, str]] = {}
+
+    def _run_cache_ttl() -> float:
+        raw = str(os.environ.get("CQ_RUN_SESSION_CACHE_TTL_SECONDS", "60") or "").strip()
+        try:
+            return max(0.0, float(raw))
+        except ValueError:
+            return 60.0
+
+    def _remember_run_session(run_id: str, conversation_id: str) -> None:
+        key = str(run_id or "").strip()
+        value = str(conversation_id or "").strip()
+        if not key or not value:
+            return
+        ttl = _run_cache_ttl()
+        if ttl <= 0:
+            return
+        _run_sessions[key] = (time.monotonic(), value)
+        if len(_run_sessions) > 2048:
+            now = time.monotonic()
+            for item_key in [k for k, (ts, _v) in _run_sessions.items() if now - ts > ttl]:
+                _run_sessions.pop(item_key, None)
+
+    def _cached_run_session(run_id: str) -> str:
+        item = _run_sessions.get(str(run_id or ""))
+        if item is None:
+            return ""
+        ts, value = item
+        if time.monotonic() - ts > _run_cache_ttl():
+            _run_sessions.pop(str(run_id), None)
+            return ""
+        return value
+
+    async def kernel_request(
+        method: str,
+        path: str,
+        *,
+        actor: str,
+        role: str,
+        tenant: str,
+    ) -> httpx.Response:
+        async with httpx.AsyncClient(
+            base_url=kernel_url.rstrip("/"),
+            transport=kernel_transport,
+            timeout=20.0,
+            trust_env=False,
+        ) as client:
+            response = await client.request(
+                method, path, headers={
+                    "x-cq-user": actor, "x-cq-role": role, "x-cq-tenant-id": tenant,
+                }
+            )
+        return response
+
+    async def authorize_session(
+        session_id: str,
+        *,
+        actor: str,
+        role: str,
+        tenant: str,
+        project_id: str | None = None,
+        write: bool = False,
+        allow_archived: bool = False,
+        perf: dict[str, Any] | None = None,
+    ) -> str:
+        # P1：轻量会话元数据/权限接口（不返回消息列表）；旧 kernel 无 /meta
+        # 时回退到原 /messages 鉴权路径，保持兼容。
+        session_started = time.perf_counter()
+        response = await kernel_request(
+            "GET", f"/sessions/{session_id}/meta", actor=actor, role=role,
+            tenant=tenant,
+        )
+        if response.status_code == 404:
+            response = await kernel_request(
+                "GET", f"/sessions/{session_id}/messages", actor=actor, role=role,
+                tenant=tenant,
+            )
+        if perf is not None:
+            perf["session_load_duration_ms"] = perf.get(
+                "session_load_duration_ms", 0.0
+            ) + (time.perf_counter() - session_started) * 1000.0
+        if response.status_code == 404:
+            raise HTTPException(status_code=404, detail="会话不存在")
+        if response.status_code in {401, 403}:
+            raise HTTPException(status_code=403, detail="无权访问该项目会话")
+        if not response.is_success:
+            raise HTTPException(status_code=502, detail="项目权限校验暂不可用")
+        payload = response.json()
+        owner = str(payload.get("project_id") or "")
+        channel = str(payload.get("channel") or "")
+        if owner and channel not in ("", "web"):
+            # 外部渠道会话绑定工作区后与苍擎会话共用工作区：统一按项目成员权限校验。
+            if channel in ("subagent", "team"):
+                raise HTTPException(status_code=404, detail="会话不存在")
+            if project_id is not None and project_id and owner != project_id:
+                raise HTTPException(status_code=404, detail="会话不属于该项目")
+            owner = str(owner)
+        elif not owner and channel not in ("", "web"):
+            # 未绑定工作区的历史外部会话仅按渠道账号可见性执行（无工作区）。
+            return ""
+        if not owner or (project_id is not None and project_id and owner != project_id):
+            raise HTTPException(status_code=404, detail="会话不属于该项目")
+        if write:
+            project_started = time.perf_counter()
+            detail = await kernel_request(
+                "GET", f"/projects/{owner}", actor=actor, role=role, tenant=tenant
+            )
+            if perf is not None:
+                perf["session_load_duration_ms"] = perf.get(
+                    "session_load_duration_ms", 0.0
+                ) + (time.perf_counter() - project_started) * 1000.0
+            if detail.status_code in {401, 403, 404}:
+                raise HTTPException(status_code=403, detail="无权在该项目中运行")
+            if not detail.is_success:
+                raise HTTPException(status_code=502, detail="项目角色校验暂不可用")
+            payload = detail.json()
+            project = payload.get("project") or {}
+            if project.get("status") == "archived" and not allow_archived:
+                raise HTTPException(status_code=409, detail="项目已归档，请先恢复后再执行")
+            project_role = str(payload.get("role") or "viewer")
+            if project_role not in {"owner", "member"}:
+                raise HTTPException(status_code=403, detail="只读成员不能发起或控制运行")
+        return owner
+
+    async def run_conversation(
+        run_id: str, *, actor: str, role: str, tenant: str, write: bool = False,
+        allow_archived: bool = False, perf: dict[str, Any] | None = None,
+    ) -> str:
+        conversation = _cached_run_session(run_id)
+        if not conversation:
+            async with core_for(actor, role, tenant) as core:
+                started = time.perf_counter()
+                try:
+                    run = await core.get_run(run_id)
+                except CoreAPIError as exc:
+                    raise HTTPException(
+                        status_code=exc.status_code, detail=exc.message
+                    ) from exc
+                if perf is not None:
+                    perf["session_load_duration_ms"] = perf.get(
+                        "session_load_duration_ms", 0.0
+                    ) + (time.perf_counter() - started) * 1000.0
+            conversation = str(run.get("conversation_id") or "")
+            _remember_run_session(run_id, conversation)
+        if not conversation:
+            raise HTTPException(status_code=409, detail="该运行未绑定项目会话")
+        auth_started = time.perf_counter()
+        await authorize_session(
+            conversation, actor=actor, role=role, tenant=tenant, write=write,
+            allow_archived=allow_archived, perf=perf,
+        )
+        if perf is not None:
+            perf["auth_duration_ms"] = perf.get("auth_duration_ms", 0.0) + (
+                time.perf_counter() - auth_started
+            ) * 1000.0
+        return conversation
+
+    # W1：身份与项目/团队读取入口（门面先行，响应结构与 legacy 一致）
+    app.include_router(
+        create_auth_router(
+            gateway_base_url=gateway_base_url,
+            gateway_transport=gateway_transport,
+        )
+    )
+    app.include_router(
+        create_projects_router(
+            kernel_base_url=kernel_url,
+            kernel_transport=kernel_transport,
+        )
+    )
+    # W6：项目写、项目文件、团队运行、license 与用量（含旧控制台路径别名）
+    app.include_router(
+        create_workspace_router(
+            kernel_base_url=kernel_url,
+            kernel_transport=kernel_transport,
+        )
+    )
+    # W2：会话 CRUD + 聊天主链路（含旧控制台路径别名）
+    app.include_router(
+        create_sessions_router(
+            kernel_base_url=kernel_url,
+            kernel_transport=kernel_transport,
+            channel_base_url=channel_base_url,
+            channel_transport=channel_transport,
+        )
+    )
+    # W3：技能与知识（含旧控制台路径别名、技能执行走 legacy 沙箱）
+    app.include_router(
+        create_skills_router(
+            kernel_base_url=kernel_url,
+            kernel_transport=kernel_transport,
+        )
+    )
+    app.include_router(
+        create_knowledge_router(
+            kernel_base_url=kernel_url,
+            kernel_transport=kernel_transport,
+        )
+    )
+    # G4：治理中心（观测/审核队列/评测/外部技能源）
+    app.include_router(
+        create_governance_router(
+            kernel_base_url=kernel_url,
+            kernel_transport=kernel_transport,
+        )
+    )
+    # W4：模型、能力目录与员工包（含旧控制台路径别名）
+    app.include_router(
+        create_packs_router(
+            kernel_base_url=kernel_url,
+            kernel_transport=kernel_transport,
+        )
+    )
+    # W5：用户/审计、渠道/连接器、调度（含旧控制台路径别名）
+    app.include_router(
+        create_admin_router(
+            kernel_base_url=kernel_url,
+            kernel_transport=kernel_transport,
+        )
+    )
+    app.include_router(
+        create_channels_router(
+            channel_base_url=channel_base_url,
+            channel_transport=channel_transport,
+            kernel_base_url=kernel_url,
+            kernel_transport=kernel_transport,
+        )
+    )
+    app.include_router(
+        create_scheduler_router(
+            kernel_base_url=kernel_url,
+            kernel_transport=kernel_transport,
+        )
+    )
+
+    @app.get("/health")
+    async def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.post("/api/runs", status_code=202)
+    async def create_run(body: RunCreateIn, request: Request, response: Response) -> Any:
+        request_received_ms = wall_now_ms()
+        perf: dict[str, Any] = {"request_received_ms": request_received_ms}
+        actor, role, tenant = gateway_actor(request)
+        auth_started = time.perf_counter()
+        allowed_project = await authorize_session(
+            body.session_id,
+            actor=actor,
+            role=role,
+            tenant=tenant,
+            project_id=body.project_id or None,
+            write=True,
+            perf=perf,
+        )
+        perf["auth_duration_ms"] = (time.perf_counter() - auth_started) * 1000.0
+        mentions = [m for m in dict.fromkeys(body.mentions) if m]
+        core_request = ChatRunRequest(
+            employee_id=mentions[0] if len(mentions) == 1 else body.employee_id,
+            message=body.message,
+            actor_id=actor,
+            display_name=body.display_name,
+            project_id=body.project_id or allowed_project,
+            session_id=body.session_id,
+            tenant_key=tenant or default_tenant,
+            roles=(role,),
+            reasoning_effort=body.reasoning_effort,
+            team=body.team,
+            mentions=mentions,
+            attachments=[item for item in body.attachments if item],
+        ).to_core()
+        if metrics_enabled():
+            metadata = core_request.setdefault("metadata", {})
+            metadata["_perf"] = perf
+        idempotency_key = request.headers.get("Idempotency-Key")
+        async with core_for(actor, role, tenant) as core:
+            try:
+                result = await core.create_run(
+                    core_request, idempotency_key=idempotency_key
+                )
+            except CoreAPIError as exc:
+                raise HTTPException(
+                    status_code=exc.status_code, detail=exc.message
+                ) from exc
+        if isinstance(result, dict):
+            _remember_run_session(
+                str(result.get("run_id") or result.get("id") or ""),
+                str(core_request.get("conversation_id") or body.session_id),
+            )
+        response.status_code = 202
+        response.headers["X-CQ-Request-Received-Ms"] = f"{request_received_ms:.3f}"
+        return result
+
+    @app.get("/api/runs/{run_id}")
+    async def get_run(run_id: str, request: Request) -> Any:
+        actor, role, tenant = gateway_actor(request)
+        await run_conversation(run_id, actor=actor, role=role, tenant=tenant)
+        async with core_for(actor, role, tenant) as core:
+            try:
+                return await core.get_run(run_id)
+            except CoreAPIError as exc:
+                raise HTTPException(
+                    status_code=exc.status_code, detail=exc.message
+                ) from exc
+
+    @app.post("/api/runs/{run_id}/steer")
+    async def steer_run(run_id: str, request: Request) -> Any:
+        actor, role, tenant = gateway_actor(request)
+        await run_conversation(run_id, actor=actor, role=role, tenant=tenant, write=True)
+        try:
+            body = await request.json()
+            message = str(body.get("message") or "")
+        except (ValueError, AttributeError):
+            message = ""
+        if not message.strip():
+            raise HTTPException(status_code=422, detail="message 不能为空")
+        async with core_for(actor, role, tenant) as core:
+            try:
+                return await core.steer_run(run_id, message[:32768])
+            except CoreAPIError as exc:
+                raise HTTPException(
+                    status_code=exc.status_code, detail=exc.message
+                ) from exc
+
+    @app.get("/api/runs/{run_id}/artifacts")
+    async def list_artifacts(run_id: str, request: Request) -> Any:
+        actor, role, tenant = gateway_actor(request)
+        await run_conversation(run_id, actor=actor, role=role, tenant=tenant)
+        async with core_for(actor, role, tenant) as core:
+            try:
+                return await core.artifacts(run_id)
+            except CoreAPIError as exc:
+                raise HTTPException(
+                    status_code=exc.status_code, detail=exc.message
+                ) from exc
+
+    @app.post("/api/runs/{run_id}/cancel")
+    async def cancel_run(run_id: str, body: CancelIn, request: Request) -> Any:
+        actor, role, tenant = gateway_actor(request)
+        await run_conversation(
+            run_id, actor=actor, role=role, tenant=tenant, write=True, allow_archived=True,
+        )
+        async with core_for(actor, role, tenant) as core:
+            try:
+                return await core.cancel_run(
+                    run_id,
+                    reason=body.reason,
+                    idempotency_key=request.headers.get("Idempotency-Key"),
+                )
+            except CoreAPIError as exc:
+                raise HTTPException(
+                    status_code=exc.status_code, detail=exc.message
+                ) from exc
+
+    @app.post("/api/runs/{run_id}/resume")
+    async def resume_run(run_id: str, body: ResumeIn, request: Request) -> Any:
+        actor, role, tenant = gateway_actor(request)
+        await run_conversation(run_id, actor=actor, role=role, tenant=tenant, write=True)
+        async with core_for(actor, role, tenant) as core:
+            try:
+                return await core.resume_run(
+                    run_id,
+                    approval_id=body.approval_id,
+                    decision=body.decision,
+                    input_data=body.input,
+                    idempotency_key=request.headers.get("Idempotency-Key"),
+                )
+            except CoreAPIError as exc:
+                raise HTTPException(
+                    status_code=exc.status_code, detail=exc.message
+                ) from exc
+
+    @app.get("/api/runs/{run_id}/events")
+    async def stream_run(run_id: str, request: Request) -> StreamingResponse:
+        events_request_received_ms = wall_now_ms()
+        actor, role, tenant = gateway_actor(request)
+        await run_conversation(run_id, actor=actor, role=role, tenant=tenant)
+        last_event_id = request.headers.get("Last-Event-ID")
+
+        async def events():
+            first_visible_ms: float | None = None
+            async with core_for(actor, role, tenant) as core:
+                try:
+                    async for event in core.stream_events(
+                        run_id, last_event_id=last_event_id
+                    ):
+                        mapped = core_event_to_web(event)
+                        event_type = str(event.get("type") or "")
+                        data = event.get("data") if isinstance(event.get("data"), dict) else {}
+                        if (
+                            first_visible_ms is None
+                            and event_type == "model_delta"
+                            and str(data.get("text") or "")
+                        ):
+                            first_visible_ms = wall_now_ms()
+                            if log_enabled():
+                                logger.info(
+                                    "cq.perf.stream %s",
+                                    json.dumps({
+                                        "kind": "first_visible_delta",
+                                        "run_id": run_id,
+                                        "delay_ms": round(
+                                            first_visible_ms - events_request_received_ms, 3
+                                        ),
+                                    }, ensure_ascii=False, separators=(",", ":")),
+                                )
+                        elif event_type == "run_finished" and log_enabled():
+                            logger.info(
+                                "cq.perf.stream %s",
+                                json.dumps({
+                                    "kind": "run_finished",
+                                    "run_id": run_id,
+                                    "delay_ms": round(
+                                        wall_now_ms() - events_request_received_ms, 3
+                                    ),
+                                }, ensure_ascii=False, separators=(",", ":")),
+                            )
+                        yield (
+                            f"id: {event.get('id', '')}\n"
+                            f"event: {event.get('type', 'message')}\n"
+                            f"data: {json.dumps(mapped, ensure_ascii=False)}\n\n"
+                        )
+                except CoreAPIError as exc:
+                    yield (
+                        "event: error\n"
+                        f"data: {json.dumps({'message': exc.message, 'code': exc.code}, ensure_ascii=False)}\n\n"
+                    )
+
+        return StreamingResponse(
+            events(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
+    return app
+
+
+app = create_app()
+
+
+def main() -> None:
+    import asyncio
+    import sys
+
+    import uvicorn
+
+    loop = "asyncio"
+    if sys.platform == "win32" and os.environ.get("CQ_DB_URL", "").startswith("postgresql"):
+        # 进程内运行时（W9）的 psycopg async 检查点要求 SelectorEventLoop。
+        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+        loop = "cangqing_product.runtime.services.loops:selector_loop_factory"
+    uvicorn.run(
+        "cangqing_product.bff:app",
+        host=os.environ.get("CANGQING_PRODUCT_HOST", "127.0.0.1"),
+        port=int(os.environ.get("CANGQING_PRODUCT_PORT", "8101")),
+        reload=False,
+        loop=loop,
+    )
+
+
+if __name__ == "__main__":
+    main()

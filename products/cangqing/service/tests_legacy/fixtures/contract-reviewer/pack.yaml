@@ -1,0 +1,33 @@
+# 场景包 v1：合同审查员（简化版）—— M1 内核纵向贯通自测 fixtures
+# 结构逐字段对齐设计文档 §2.1 YAML 示例（conftest.valid_pack_dict 同源）
+pack:
+  id: contract-reviewer
+  version: 1.0.0
+  industry: legal
+  tiers: [agent, matrix]
+  factory_test: reports/factory-test.json
+persona:
+  name: 合同审查员（简化版）
+  system_prompt_file: persona/prompt.md
+  taboos:
+    - 不给法律结论只给风险提示
+    - 不谈价格
+knowledge:
+  onboarding: knowledge/onboarding/
+  library: knowledge/library/
+skills:
+  - id: contract_risk_scan
+    instruction_file: skills/risk_scan.md
+tools:
+  allowed:
+    - kb.search
+    - crm.customer_search
+    - contract.confirm
+  connectors:
+    - type: mcp
+      server: crm
+      mode: read-only
+  model_preference: cloud
+handoff:
+  accepts: []
+  emits: []
