@@ -1,0 +1,9 @@
+{
+  "sku": "agent",
+  "seats": 1,
+  "modules": { "matrix": false, "factory": false, "governance": false },
+  "quota": { "monthly_tokens": 0, "max_employees": 1 },
+  "issued_at": "2026-11-29T00:00:00+00:00",
+  "expires_at": "2027-12-31T23:59:59+00:00",
+  "customer_id": "dev-local"
+}

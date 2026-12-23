@@ -1,0 +1,89 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install
+        run: |
+          python -m pip install -U pip
+          pip install -e "./products/cangqing/service[test]"
+          pip install -e "./packages/core"
+      - name: Regression (tier1/tier2/tier3)
+        run: cd products/cangqing/service && python -m pytest tests_legacy -q
+      - name: Tenant isolation namespace matrix
+        run: cd products/cangqing/service && python -m pytest tests_legacy/tier1_smoke/test_tenant_isolation.py tests_legacy/tier1_smoke/test_qdrant_tenant_filter.py -q
+
+  contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Architecture & contracts
+        run: uv run --no-project --with pytest --with pyyaml --with jsonschema --with openapi-spec-validator --with fastapi --with pydantic pytest tests -q
+
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install Core
+        run: pip install -e "./packages/core[test]"
+      - name: Test Core API
+        run: cd packages/core && python -m pytest tests -q
+
+  product-client:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install product adapter and Core for integration test
+        run: |
+          pip install -e "./products/cangqing/service[test]"
+          pip install -e "./packages/core[test]"
+      - name: Test Core client, BFF and real Core integration
+        run: cd products/cangqing/service && python -m pytest tests -q
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: products/cangqing/console/pnpm-lock.yaml
+      - name: Install & build console
+        run: |
+          cd products/cangqing/console
+          pnpm install --frozen-lockfile
+          pnpm build
+
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate compose
+        run: docker compose -f products/cangqing/deploy/docker-compose.yml --profile base config > /dev/null
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t cangqing:ci -f products/cangqing/deploy/Dockerfile .

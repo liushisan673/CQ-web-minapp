@@ -1,0 +1,14 @@
+# W10：镜像构建上下文 = 仓库根，排除本地环境与构建产物
+.git
+.runtime
+.venv
+**/.venv
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/node_modules
+**/dist
+**/*.egg-info
+.env
+**/.env
+products/cangqing/deploy/.env
