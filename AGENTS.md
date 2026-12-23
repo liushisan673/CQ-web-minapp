@@ -4,20 +4,20 @@
 
 1. `docs/README.md`（文档地图）
 2. `docs/STATUS.md`（当前状态与基线）
-3. `docs/CQ-Web-miniapp/整体规划.md`、`docs/CQ-Web-miniapp/01苍擎统一业务规则与数据模型规划.md`、`docs/CQ-Web-miniapp/02-苍擎三端开发阶段拆分与依赖计划.md`
+3. `docs/CQ-Web-miniapp/苍擎消费端整体规划.md`、`docs/CQ-Web-miniapp/01苍擎统一业务规则与数据模型规划.md`、`docs/CQ-Web-miniapp/02-苍擎三端开发阶段拆分与依赖计划.md`
 4. 对应端总纲：`docs/CQ-Web-miniapp/Web/`、`minipp/`、`ops/`
 5. `docs/83-苍擎项目结构与开发上手.md`
 
 ## 当前基线（2026-12-21）
 
 - 仓库由 CQ 拆分迁入：统一后端 `products/cangqing/service` + 管理控制台 `products/cangqing/console` + 三端骨架（`cangqing-web` / `cangqing-miniapp` / `cangqing-ops`）+ `packages/core` + `packages/ui-core` + `contracts/openapi/core.yaml` + `examples/packs`。
-- migration `CURRENT_VERSION = "068"`；三端设计规划全部为**规划未开工**，禁止把规划描述为已实现。
+- migration `CURRENT_VERSION = "068"`；三端设计规划全部为**规划未开工**，禁止把规划描述为已实现；Core 性能优化按 93 号专项先观测归因，不作为三端开发前置。
 - 端口：gateway 8000、产品服务 BFF 8101、scheduler 8004、AI Core 8100；前端 dev：console 5175、web 5176、ops 5177。
 - 技术栈：Python 3.13+ / FastAPI；前端 React 19 + Vite 7 + AntD 6。
 
 ## 硬边界
 
-- **AI Core 冻结**：`packages/core` 与 `contracts/openapi/core.yaml` 与 CQ ERP 共用契约；本仓库不修改 Core，需要变更走契约评审并与 CQ 同步。Core 不得 import `cangqing` / `cangqing_product` / `products`。
+- **AI Core 默认稳定、按证据优化**：`packages/core` 与 `contracts/openapi/core.yaml` 与 CQ ERP 共用契约；三端常规开发不修改 Core，只有按 `docs/93-苍擎CoreAI执行引擎性能优化与架构演进专项规划.md`（V1.0）触发归因确认存在 Core 内部性能瓶颈后才独立立项优化，并保持契约兼容、走契约评审并与 CQ 同步；Core 专项优化不作为三端常规开发前置。Core 不得 import `cangqing` / `cangqing_product` / `products`。
 - **三端只通过 BFF 接口工作**：`cangqing-web`（`/api/*`）、`cangqing-miniapp`（`/api/*`）、`cangqing-ops`（`/api/ops/*`、`/api/billing/ops/*`）；不直连数据库/Core，不新建微服务（后端路由落在 `products/cangqing/service`）。
 - **前端工程相互独立**：`console` / `cangqing-web` / `cangqing-miniapp` / `cangqing-ops` 各自 `package.json`、构建与部署；只共享 `packages/ui-core`，不得相互 import。
 - 运营后台与租户控制台分离：独立入口、独立运营身份与会话，不共享租户 Cookie，服务端双重校验，不靠前端隐藏菜单。
