@@ -6,12 +6,10 @@ import {
   Form,
   Input,
   Modal,
-  Table,
   Tag,
   Tooltip,
   Upload,
 } from 'antd'
-import type { ColumnsType } from 'antd/es/table'
 import type { UploadFile } from 'antd/es/upload/interface'
 import { PlusOutlined, ReloadOutlined, UploadOutlined } from '@ant-design/icons'
 import { errorMessage } from '../../api/client'
@@ -141,86 +139,7 @@ export default function AgentsPage() {
     }
   }
 
-  const columns: ColumnsType<OpsAgent> = [
-    {
-      title: '智能体',
-      key: 'name',
-      render: (_, row) => (
-        <div className="cq-ops-stack">
-          <strong>{row.display_name || row.name}</strong>
-          <span className="cq-ops-inline-muted">
-            {row.employee_id}
-            {row.name && row.display_name && row.display_name !== row.name
-              ? ` · ${row.name}`
-              : ''}
-          </span>
-        </div>
-      ),
-    },
-    {
-      title: '场景包',
-      key: 'pack',
-      render: (_, row) =>
-        row.pack_id ? (
-          <span>
-            {row.pack_id}
-            {row.pack_version ? `@${row.pack_version}` : ''}
-          </span>
-        ) : (
-          '—'
-        ),
-    },
-    {
-      title: '状态',
-      dataIndex: 'status',
-      key: 'status',
-      width: 100,
-      render: (value: string) => agentStatusTag(value),
-    },
-    {
-      title: '行业',
-      dataIndex: 'industry',
-      key: 'industry',
-      width: 110,
-      render: (value?: string) => value || '—',
-    },
-    {
-      title: '能力卡',
-      dataIndex: 'capability',
-      key: 'capability',
-      ellipsis: true,
-      render: (value?: string) =>
-        value ? (
-          <Tooltip title={value}>
-            <span>{value}</span>
-          </Tooltip>
-        ) : (
-          '—'
-        ),
-    },
-    {
-      title: '更新时间',
-      dataIndex: 'updated_at',
-      key: 'updated_at',
-      width: 170,
-      render: (value?: string) => formatDateTime(value),
-    },
-    {
-      title: '操作',
-      key: 'actions',
-      width: 110,
-      fixed: 'right',
-      render: (_, row) => (
-        <Button
-          type="link"
-          size="small"
-          onClick={() => navigate(`/agents/${encodeURIComponent(row.employee_id)}`)}
-        >
-          {canManage ? '配置' : '查看'}
-        </Button>
-      ),
-    },
-  ]
+
 
   return (
     <div className="cq-ops-page cq-ops-agents-page">
