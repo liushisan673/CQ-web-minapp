@@ -1,6 +1,6 @@
 /** 通用 API 类型（M0/M4） */
 export interface ApiErrorPayload {
-  detail?: string | Array<{ msg?: string; message?: string }>;
+  detail?: string | Array<{ msg?: string; message?: string }> | { code?: string; message?: string; detail?: string };
   message?: string;
   code?: string;
 }

@@ -936,6 +936,9 @@ def create_consumer_auth_router() -> APIRouter:
                 ),
             )
             set_consumer_grade(db.tenant_id, user_id, body.grade, db=db)
+            from cangqing_product.billing_commerce import apply_register_grant
+
+            apply_register_grant(db, user_id, tenant_id=db.tenant_id)
         except Exception as exc:  # noqa: BLE001
             message = str(exc)
             if "UNIQUE" in message.upper() or "duplicate" in message.lower():
@@ -1149,6 +1152,10 @@ def create_consumer_auth_router() -> APIRouter:
                     row["phone_verified_at"] = now
             except Exception:  # noqa: BLE001
                 pass
+        if created and row is not None:
+            from cangqing_product.billing_commerce import apply_register_grant
+
+            apply_register_grant(db, str(row.get("user_id") or ""), tenant_id=db.tenant_id)
         # 绑定微信身份（openid / 昵称 / 头像 → user_id）；冲突已在上方拦截
         try:
             db.execute(
@@ -1616,17 +1623,26 @@ def create_consumer_auth_router() -> APIRouter:
                 },
                 status_code=409,
             )
-        # 期满清理（停用账号/解绑微信/清理消费端数据/计费账户 closed）依赖 B5-1 与
-        # 统一清理任务；未就绪前保持关闭：不改数据、不标记删除完成、不伪造成功。
-        return JSONResponse(
-            {
-                "detail": "注销期满清理暂未开通（依赖 B5-1 计费账户冻结/关闭），账号保持冷静期状态，可撤销或联系支持",
-                "code": "account_deletion_completion_unavailable",
-                "status": "pending_deletion",
-                "deletion_effective_at": effective_raw,
-            },
-            status_code=501,
+        # 期满清理：停用并匿名化账号/释放手机号/解绑微信/清理消费端个人数据/
+        # 计费账户 closed 保留财务关联；Core 数据保持不变（T-14）。
+        from cangqing_product.billing_commerce import complete_account_deletion
+
+        cleaned = complete_account_deletion(db, row, actor=str(_actor or "system:deletion"))
+        _record_event(
+            str(row.get("username") or _actor), "auth_account_delete_completed", db.tenant_id,
+            {"cleaned": cleaned},
         )
+        from cangqing_product.runtime.services.auth import SESSION_COOKIE
+
+        response = JSONResponse({
+            "detail": "账号注销已完成，财务与审计记录按伪名保留",
+            "code": "account_deletion_completed",
+            "status": "deleted",
+            "deletion_effective_at": effective_raw,
+            "cleaned": cleaned,
+        })
+        response.delete_cookie(SESSION_COOKIE, path="/")
+        return response
 
     @router.post("/api/auth/account/delete/withdraw")
     async def account_delete_withdraw(request: Request) -> JSONResponse:
@@ -1801,6 +1817,10 @@ def create_consumer_auth_router() -> APIRouter:
                 row = _load_account_row(db, username)
         if row is None:
             return JSONResponse({"detail": "账号读取失败，请稍后重试"}, status_code=503)
+        if created and row is not None:
+            from cangqing_product.billing_commerce import apply_register_grant
+
+            apply_register_grant(db, str(row.get("user_id") or ""), tenant_id=db.tenant_id)
         if str(row.get("status") or "active") != "active":
             return JSONResponse({"detail": "该账号已被停用，请联系管理员"}, status_code=403)
         bind_key = f"mp:{openid}"
@@ -1912,6 +1932,9 @@ def create_consumer_auth_router() -> APIRouter:
             )
             if body.grade:
                 set_consumer_grade(db.tenant_id, user_id, body.grade, db=db)
+            from cangqing_product.billing_commerce import apply_register_grant
+
+            apply_register_grant(db, user_id, tenant_id=db.tenant_id)
         except Exception as exc:  # noqa: BLE001
             if "UNIQUE" in str(exc).upper() or "duplicate" in str(exc).lower():
                 return JSONResponse(
@@ -2120,6 +2143,9 @@ def create_consumer_auth_router() -> APIRouter:
                     "username": username, "role": "member", "tenant_id": db.tenant_id,
                     "user_id": user_id, "display_name": display_name, "status": "active",
                 }
+                from cangqing_product.billing_commerce import apply_register_grant
+
+                apply_register_grant(db, user_id, tenant_id=db.tenant_id)
             db.execute(
                 "INSERT INTO wechat_bind (tenant_id, openid, unionid, user_id, username, "
                 "nickname, bound_at) VALUES (?,?,?,?,?,?,?) "

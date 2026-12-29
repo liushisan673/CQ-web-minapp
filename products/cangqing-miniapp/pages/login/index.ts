@@ -19,7 +19,7 @@ import {
 } from '../../api/privacy';
 import { ApiError } from '../../utils/request';
 import { getErrorMessage } from '../../utils/format';
-import { setAuthRedirect, setPendingLoginTicket } from '../../utils/auth-flow';
+import { safeRedirectPath, setAuthRedirect, setPendingLoginTicket } from '../../utils/auth-flow';
 
 Page({
   data: {
@@ -353,8 +353,9 @@ Page({
   },
 
   finishLogin() {
-    if (this._redirect && this._redirect.startsWith('/pages/')) {
-      wx.reLaunch({ url: this._redirect });
+    const redirect = safeRedirectPath(this._redirect);
+    if (redirect) {
+      wx.reLaunch({ url: redirect });
       return;
     }
     const pages = getCurrentPages();

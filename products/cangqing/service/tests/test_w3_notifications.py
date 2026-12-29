@@ -328,3 +328,114 @@ def test_ops_end_config_versioning_and_agent_governance(db):
     actions = {str(r[0]) for r in audit}
     assert "ops.endconfig.publish" in actions
     assert "ops.agent.emergency_suspend" in actions
+
+
+def test_j07_full_chain_announcements_popup_cross_end_and_ttl(db):
+    """J-07 收口：运营端发布 → 两端接收全链路，三对象分离、弹窗规则、已读跨端、TTL/归档。"""
+    from cangqing_product.notifications import (
+        emit_notification,
+        notification_archive_days,
+        notification_ttl_days,
+        process_due_jobs,
+    )
+
+    assert notification_ttl_days() == 90
+    assert notification_archive_days() == 180
+
+    _seed_user(db, "13900000101", grade="senior_1")
+    _seed_user(db, "13900000102", grade="junior_1")
+    client = _client()
+    _ops_login(client)
+    headers = _user_headers()
+
+    def create_and_publish(title: str, *, popup: bool, clients: list[str],
+                           pinned: bool = False, start_at: str | None = None) -> str:
+        created = client.post("/api/ops/announcements", json={
+            "title": title, "body": f"{title}正文", "level": "notice",
+            "clients": clients, "popup_enabled": popup, "pinned": pinned,
+        }, headers=_write(client))
+        assert created.status_code == 201, created.text
+        ann_id = created.json()["announcement_id"]
+        pub = client.post(
+            f"/api/ops/announcements/{ann_id}/publish",
+            json={"start_at": start_at} if start_at else {},
+            headers=_write(client),
+        )
+        assert pub.status_code == 200, pub.text
+        return ann_id
+
+    # 三条展示中弹窗公告（不同置顶权重）+ 一条仅 web + 一条排期未开始
+    a1 = create_and_publish("弹窗公告一", popup=True, clients=["web", "miniapp"], pinned=True)
+    a2 = create_and_publish("弹窗公告二", popup=True, clients=["web", "miniapp"])
+    a3 = create_and_publish("弹窗公告三", popup=True, clients=["web", "miniapp"])
+    create_and_publish("仅网页公告", popup=True, clients=["web"])
+    create_and_publish("排期公告", popup=True, clients=["web", "miniapp"], start_at=_now_iso(86400))
+    # 非弹窗公告（列表可见但不应弹）
+    create_and_publish("普通公告", popup=False, clients=["web", "miniapp"])
+
+    # 三对象分离：公告不复制为每人 notification
+    assert db.query("SELECT COUNT(1) FROM ops_announcement")[0][0] == 6
+    assert db.query("SELECT COUNT(1) FROM notification")[0][0] == 0
+    assert db.query("SELECT COUNT(1) FROM notification_read_state")[0][0] == 0
+
+    # 客户端过滤 + 排期 + 仅展示中 popup_enabled 未读
+    mini_list = client.get("/api/announcements?client=miniapp", headers=headers).json()
+    assert mini_list["total"] == 4  # a1/a2/a3/普通公告
+    assert mini_list["unread_count"] == 4
+    web_list = client.get("/api/announcements?client=web", headers=headers).json()
+    assert web_list["total"] == 5  # 多一条仅网页公告
+    assert {item["title"] for item in mini_list["items"]} == {"弹窗公告一", "弹窗公告二", "弹窗公告三", "普通公告"}
+
+    # 一次只弹置顶最新一条；关闭即已读，下次进入可弹下一条未读弹窗公告
+    popup1 = client.get("/api/announcements/popup?client=miniapp", headers=headers).json()
+    assert popup1["announcement_id"] == a1 and popup1["popup_enabled"] is True
+    r1 = client.post(f"/api/announcements/{a1}/read?client=miniapp", headers=headers).json()["read_at"]
+    popup2 = client.get("/api/announcements/popup?client=miniapp", headers=headers).json()
+    assert popup2["announcement_id"] in {a2, a3}
+    assert client.post(f"/api/announcements/{popup2['announcement_id']}/read?client=miniapp",
+                       headers=headers).status_code == 200
+    popup3 = client.get("/api/announcements/popup?client=miniapp", headers=headers).json()
+    assert popup3["announcement_id"] in {a2, a3} and popup3["announcement_id"] != popup2["announcement_id"]
+    assert client.post(f"/api/announcements/{popup3['announcement_id']}/read?client=miniapp",
+                       headers=headers).status_code == 200
+    assert client.get("/api/announcements/popup?client=miniapp", headers=headers).json() is None
+
+    # 已读跨端同步：Web 侧已读同 3 条、未读数一致；运营端不代改已读
+    web_counts = client.get("/api/notifications/unread-count?client=web", headers=headers).json()
+    assert web_counts["announcements_unread"] == 2  # 普通公告 + 仅网页公告未读
+    assert web_counts["total_unread"] == 2
+    assert client.get("/api/notifications/unread-count?client=miniapp", headers=headers).json()["announcements_unread"] == 1
+    assert db.query(
+        "SELECT COUNT(1) FROM notification_read_state WHERE item_type = 'announcement' "
+        "AND item_id IN (?, ?, ?)", (a1, a2, a3),
+    )[0][0] == 3
+    assert client.post(f"/api/announcements/{a1}/read?client=web", headers=headers).json()["read_at"] == r1
+    ops_read_paths = [getattr(r, "path", "") for r in client.app.routes
+                      if getattr(r, "path", "").startswith("/api/ops/") and "/read" in getattr(r, "path", "")]
+    assert not ops_read_paths  # 运营端无代改/代查消费端已读状态接口
+    assert client.post("/api/announcements/read-all?client=web", headers=headers).json()["updated_count"] == 2
+    assert client.get("/api/notifications/unread-count?client=web", headers=headers).json()["total_unread"] == 0
+    assert client.get("/api/notifications/unread-count?client=miniapp",
+                      headers=_user_headers("13900000102")).json()["total_unread"] == 4
+
+    # 下线/过期不计未读，已读记录保留；TTL 90 天、归档 180 天（归档≠删除）
+    assert client.post(f"/api/ops/announcements/{a3}/offline", headers=_write(client)).status_code == 200
+    assert client.get("/api/announcements/popup?client=miniapp", headers=headers).json() is None
+    nid, created = emit_notification(
+        "default", "u-13900000101", title="充值成功", type="recharge_succeeded", mandatory=True, db=db,
+    )
+    assert created is True
+    row = db.query("SELECT created_at, expires_at FROM notification WHERE notification_id = ?", (nid,))[0]
+    created_dt = datetime.fromisoformat(str(row[0]))
+    expires_dt = datetime.fromisoformat(str(row[1]))
+    assert abs((expires_dt - created_dt).days - 90) <= 1
+    # 过期不计未读
+    db.execute("UPDATE notification SET expires_at = ? WHERE notification_id = ?", (_now_iso(-1), nid))
+    assert client.get("/api/notifications/unread-count?client=web", headers=headers).json()["total_unread"] == 0
+    # 归档≠物理删除（模拟 180 天维护任务）
+    db.execute("UPDATE notification SET expires_at = ? WHERE notification_id = ?", (_now_iso(-86400 * 181), nid))
+    db.execute("UPDATE background_job SET status = 'pending', run_at = ? WHERE job_type = 'notification_archive'",
+               (_now_iso(-1),))
+    process_due_jobs("default", db=db)
+    assert db.query("SELECT status FROM notification WHERE notification_id = ?", (nid,))[0][0] == "archived"
+

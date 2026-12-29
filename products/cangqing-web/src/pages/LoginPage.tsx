@@ -640,6 +640,22 @@ export default function LoginPage({
             >
               《隐私政策》
             </button>
+            <span>及</span>
+            <button
+              type="button"
+              className="cq-run-expand-btn"
+              onClick={() => setDocModal({ open: true, docType: 'third_party_services', title: '第三方服务说明' })}
+            >
+              《第三方服务说明》
+            </button>
+            <span>与</span>
+            <button
+              type="button"
+              className="cq-run-expand-btn"
+              onClick={() => setDocModal({ open: true, docType: 'personal_info_collection_list', title: '个人信息收集清单' })}
+            >
+              《个人信息收集清单》
+            </button>
             <span>（当前生效版本以服务端为准）</span>
           </label>
           <button type="submit" className="cq-login-submit" disabled={loading || retryAfter > 0}>

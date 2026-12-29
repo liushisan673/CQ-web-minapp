@@ -10,12 +10,21 @@ import {
   resolveActiveProjectId,
 } from '../../api/chat';
 import { uploadWorkspaceFile } from '../../api/workspace';
+import { getPopupAnnouncement, readAnnouncement } from '../../api/notifications';
 
 interface RecentItemView {
   sessionId: string;
   projectId: string;
   title: string;
   timeLabel: string;
+}
+
+interface PopupAnnouncementView {
+  announcement_id: string;
+  title: string;
+  body: string;
+  level: 'info' | 'notice' | 'warning';
+  publishedLabel: string;
 }
 
 const CHAT_PAGE = '/pkg-chat/pages/chat/index';
@@ -34,6 +43,8 @@ Page({
     uploading: false,
     recent: [] as RecentItemView[],
     attachments: [] as ChatAttachment[],
+    popupVisible: false,
+    popupAnnouncement: null as PopupAnnouncementView | null,
   },
 
   onLoad() {
@@ -43,10 +54,58 @@ Page({
   onShow() {
     this.applyTheme();
     void this.syncLoginAndRecent();
+    void this.checkPopupAnnouncement();
+  },
+
+  onHide() {
+    this._popupCheckedThisShow = false;
   },
 
   applyTheme() {
     this.setData({ themeClass: getThemeClass(getThemeMode()) });
+  },
+
+  /** 每次进入首页只检查并展示一条未读弹窗公告；无数据/接口不可用时静默不弹。 */
+  async checkPopupAnnouncement() {
+    if (this._popupCheckedThisShow) {
+      return;
+    }
+    this._popupCheckedThisShow = true;
+    try {
+      const state = await loadAuthState(false);
+      if (state.mode !== 'authenticated' && state.mode !== 'dev') {
+        return;
+      }
+      const item = await getPopupAnnouncement('miniapp');
+      if (!item || !item.announcement_id) {
+        return;
+      }
+      this.setData({
+        popupAnnouncement: {
+          announcement_id: item.announcement_id,
+          title: String(item.title || '').trim() || '平台公告',
+          body: String(item.body || ''),
+          level: item.level === 'warning' ? 'warning' : (item.level === 'notice' ? 'notice' : 'info'),
+          publishedLabel: formatDateTime(item.published_at || ''),
+        },
+        popupVisible: true,
+      });
+    } catch (error) {
+      // 未就绪/网络异常不弹窗、不写死公告
+    }
+  },
+
+  async handlePopupClose(event: WechatMiniprogram.CustomEvent<{ announcementId: string }>) {
+    const announcementId = String(event.detail && event.detail.announcementId || '');
+    this.setData({ popupVisible: false });
+    if (!announcementId) {
+      return;
+    }
+    try {
+      await readAnnouncement(announcementId, 'miniapp');
+    } catch (error) {
+      wx.showToast({ title: '已读状态同步失败，请稍后重试', icon: 'none' });
+    }
   },
 
   async syncLoginAndRecent() {
@@ -214,10 +273,5 @@ Page({
     }
   },
 
-  onShareAppMessage() {
-    return {
-      title: '知题 AI · 教育专用 AI 助手',
-      path: PAGES.HOME,
-    };
-  },
+  _popupCheckedThisShow: false,
 });

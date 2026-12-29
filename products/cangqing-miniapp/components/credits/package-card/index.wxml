@@ -1,0 +1,13 @@
+<view class="credits-pkg">
+  <view class="credits-item__head">
+    <text class="credits-pkg__name">{{name}}</text>
+    <text wx:if="{{typeLabel}}" class="credits-pill">{{typeLabel}}</text>
+  </view>
+  <view class="credits-pkg__price">{{priceLabel}}</view>
+  <view class="credits-pkg__desc">{{creditsLabel}}{{memberLabel ? ' · ' + memberLabel : ''}}{{validityLabel ? ' · ' + validityLabel : ''}}</view>
+  <view wx:if="{{description}}" class="credits-pkg__desc">{{description}}</view>
+  <view wx:if="{{limitLabel}}" class="credits-hint">{{limitLabel}}</view>
+  <view class="credits-pkg__action">
+    <view class="cq-mini-btn {{disabled ? 'cq-mini-btn--disabled' : 'cq-mini-btn--primary'}}" hover-class="cq-mini-pressed" bindtap="handleBuy">{{actionText}}</view>
+  </view>
+</view>

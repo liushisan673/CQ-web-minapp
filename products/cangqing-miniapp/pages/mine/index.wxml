@@ -57,6 +57,7 @@
               <view class="mine-entry__desc">{{item.desc}}</view>
             </view>
             <view class="mine-entry__right">
+              <text wx:if="{{item.key === 'messages' && messagesUnread > 0}}" class="mine-entry__badge">{{messagesUnread > 99 ? '99+' : messagesUnread}}</text>
               <text wx:if="{{item.status}}" class="mine-entry__status">{{item.status}}</text>
               <view class="mine-chevron"></view>
             </view>

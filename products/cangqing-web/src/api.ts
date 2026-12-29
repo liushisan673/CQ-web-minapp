@@ -1,6 +1,21 @@
 /** 知题 AI Web 网页端 BFF 客户端（同源 /api，由产品服务 8101 提供）。 */
 import type {
+  AnnouncementItem,
   AuditEvent,
+  BillingAccount,
+  BillingBalance,
+  BillingCheckinRecord,
+  BillingCheckinStatus,
+  BillingLot,
+  BillingMember,
+  BillingOrder,
+  BillingPackage,
+  BillingPayResult,
+  BillingPaymentInfo,
+  BillingRefund,
+  BillingRunBill,
+  BillingTransaction,
+  BillingUsageEvent,
   AuthSession,
   ChannelAccount,
   ChannelConnectPayload,
@@ -12,6 +27,7 @@ import type {
   LoginResponse,
   MeResponse,
   ModelStatus,
+  NotificationItem,
   PrivacyConsent,
   PrivacyDocument,
   ProjectFile,
@@ -22,6 +38,7 @@ import type {
   ScheduleItem,
   ScheduleRun,
   TrashEntry,
+  UnreadCountResponse,
   UserDevice,
   WechatIdentity,
 } from './types'
@@ -115,12 +132,24 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     }
   }
   if (!response.ok) {
-    const detail = data && typeof data === 'object' && 'detail' in data
+    const rawDetail = data && typeof data === 'object' && 'detail' in data
       ? (data as { detail: unknown }).detail
       : data
-    const code = data && typeof data === 'object' && 'code' in data
+    let detailText: string | undefined
+    let detailCode: string | undefined
+    if (rawDetail && typeof rawDetail === 'object' && !Array.isArray(rawDetail)) {
+      const obj = rawDetail as Record<string, unknown>
+      if (typeof obj.message === 'string') detailText = obj.message
+      else if (typeof obj.detail === 'string') detailText = obj.detail
+      if (typeof obj.code === 'string') detailCode = obj.code
+    } else if (typeof rawDetail === 'string' || Array.isArray(rawDetail)) {
+      detailText = rawDetail as unknown as string
+    }
+    const detail = detailText ?? rawDetail
+    const topCode = data && typeof data === 'object' && 'code' in data
       ? String((data as { code: unknown }).code)
       : undefined
+    const code = detailCode || topCode
     const retryAfterRaw = Number(response.headers.get('Retry-After'))
     const retryAfter = response.status === 429 && Number.isFinite(retryAfterRaw) && retryAfterRaw > 0
       ? Math.ceil(retryAfterRaw)
@@ -799,5 +828,125 @@ export const api = {
   scheduleRuns: (scheduleId: string) =>
     request<{ items: ScheduleRun[] }>(
       `/api/schedules/${encodeURIComponent(scheduleId)}/runs`,
+    ),
+
+  // 消息中心（B4）：公告与个人通知分开展示，已读状态与小程序共用
+  announcements: (page = 1, pageSize = 20) =>
+    request<{ items: AnnouncementItem[]; total: number; page: number; page_size: number; unread_count?: number }>(
+      `/api/announcements${query({ client: 'web', page, page_size: pageSize })}`,
+    ),
+  announcement: (announcementId: string) =>
+    request<AnnouncementItem>(
+      `/api/announcements/${encodeURIComponent(announcementId)}${query({ client: 'web' })}`,
+    ),
+  readAnnouncement: (announcementId: string) =>
+    request<{ read_at: string }>(
+      `/api/announcements/${encodeURIComponent(announcementId)}/read${query({ client: 'web' })}`,
+      json({}),
+    ),
+  readAllAnnouncements: () =>
+    request<{ updated_count: number }>(
+      `/api/announcements/read-all${query({ client: 'web' })}`,
+      json({}),
+    ),
+  notifications: (status: 'unread' | 'all' = 'all', page = 1, pageSize = 20) =>
+    request<{ items: NotificationItem[]; total: number; page: number; page_size: number; unread_count?: number }>(
+      `/api/notifications${query({ status, page, page_size: pageSize })}`,
+    ),
+  notification: (notificationId: string) =>
+    request<NotificationItem>(`/api/notifications/${encodeURIComponent(notificationId)}`),
+  readNotification: (notificationId: string) =>
+    request<{ read_at: string }>(
+      `/api/notifications/${encodeURIComponent(notificationId)}/read`,
+      json({}),
+    ),
+  readAllNotifications: () =>
+    request<{ updated_count: number }>('/api/notifications/read-all', json({})),
+  unreadCount: () =>
+    request<UnreadCountResponse>(`/api/notifications/unread-count${query({ client: 'web' })}`),
+
+  // 计费中心（W4 B5-1/B5-2/B5-3；仅消费端 /api/billing/*，不调用运营端接口）
+  billingAccount: () => request<BillingAccount>('/api/billing/account'),
+  billingBalance: () => request<BillingBalance>('/api/billing/balance'),
+  billingLots: (page = 1, pageSize = 20) =>
+    request<{ enabled: boolean; items: BillingLot[]; total: number; page: number; page_size: number }>(
+      `/api/billing/lots${query({ page, page_size: pageSize })}`,
+    ),
+  billingTransactions: (page = 1, pageSize = 20) =>
+    request<{ enabled: boolean; items: BillingTransaction[]; total: number; page: number; page_size: number }>(
+      `/api/billing/transactions${query({ page, page_size: pageSize })}`,
+    ),
+  billingUsage: (page = 1, pageSize = 20) =>
+    request<{ enabled: boolean; items: BillingUsageEvent[]; total: number; page: number; page_size: number }>(
+      `/api/billing/usage${query({ page, page_size: pageSize })}`,
+    ),
+  billingRunBill: (contextId: string) =>
+    request<BillingRunBill>(`/api/billing/runs/${encodeURIComponent(contextId)}`),
+  billingPackages: (client: 'web' | 'miniapp' = 'web') =>
+    request<{ enabled: boolean; billing_mode?: string; items: BillingPackage[] }>(
+      `/api/billing/packages${query({ client })}`,
+    ),
+  billingCreateOrder: (packageId: string, options: { clientType?: 'web' | 'miniapp'; channel?: string } = {}) =>
+    request<{ status: string; order?: BillingOrder; detail?: string; code?: string }>(
+      '/api/billing/orders',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': newIdempotencyKey() },
+        body: JSON.stringify({
+          package_id: packageId,
+          client_type: options.clientType || 'web',
+          ...(options.channel ? { channel: options.channel } : {}),
+        }),
+      },
+    ),
+  billingOrders: (page = 1, pageSize = 20, status = '') =>
+    request<{ enabled: boolean; items: BillingOrder[]; total: number; page: number; page_size: number }>(
+      `/api/billing/orders${query({ page, page_size: pageSize, status })}`,
+    ),
+  billingOrder: (orderId: string) =>
+    request<{ order: BillingOrder; payments: Array<Record<string, any>>; refunds: BillingRefund[] }>(
+      `/api/billing/orders/${encodeURIComponent(orderId)}`,
+    ),
+  billingPayOrder: (orderId: string, channel = '') =>
+    request<BillingPayResult>(`/api/billing/orders/${encodeURIComponent(orderId)}/pay`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': newIdempotencyKey() },
+      body: JSON.stringify({ channel }),
+    }),
+  billingPayment: (transactionId: string) =>
+    request<BillingPaymentInfo>(`/api/billing/payments/${encodeURIComponent(transactionId)}`),
+  billingCancelOrder: (orderId: string) =>
+    request<{ status: string; order_id: string }>(
+      `/api/billing/orders/${encodeURIComponent(orderId)}/cancel`,
+      { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() } },
+    ),
+  billingMockCallback: (payload: Record<string, unknown>) =>
+    request<{ code?: string; order_id?: string; duplicate?: boolean; fulfilled?: boolean }>(
+      '/api/billing/payments/callback/mock',
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) },
+    ),
+  billingRefunds: (page = 1, pageSize = 20) =>
+    request<{ enabled: boolean; items: BillingRefund[]; total: number; page: number; page_size: number }>(
+      `/api/billing/refunds${query({ page, page_size: pageSize })}`,
+    ),
+  billingCreateRefund: (orderId: string, reason: string, amountCents?: number | null) =>
+    request<{ status: string; refund?: BillingRefund; detail?: string; code?: string; max_refundable_cents?: number; estimate_note?: string }>(
+      '/api/billing/refunds',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': newIdempotencyKey() },
+        body: JSON.stringify({ order_id: orderId, reason, ...(amountCents ? { amount_cents: amountCents } : {}) }),
+      },
+    ),
+  billingMember: () => request<BillingMember>('/api/billing/member'),
+  billingCheckinStatus: () => request<BillingCheckinStatus>('/api/billing/checkin'),
+  billingCheckin: () =>
+    request<{ status?: string; checkin_date?: string; reward_micro?: number; is_member?: boolean; already_checked_in?: boolean; detail?: string }>(
+      '/api/billing/checkin',
+      { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() } },
+    ),
+  billingCheckins: (page = 1, pageSize = 20) =>
+    request<{ enabled: boolean; items: BillingCheckinRecord[]; total: number; page: number; page_size: number }>(
+      `/api/billing/checkins${query({ page, page_size: pageSize })}`,
     ),
 }

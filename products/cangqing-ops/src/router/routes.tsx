@@ -86,6 +86,22 @@ export type RouteMeta = {
     | 'agent-detail'
     | 'audit'
     | 'ops-accounts'
+    | 'announcements'
+    | 'notifications'
+    | 'end-config'
+    | 'privacy'
+    | 'background-jobs'
+    | 'models'
+    | 'billing-packages'
+    | 'billing-rules'
+    | 'billing-channels'
+    | 'billing-simulator'
+    | 'billing-accounts'
+    | 'billing-account-detail'
+    | 'billing-orders'
+    | 'billing-order-detail'
+    | 'billing-refunds'
+    | 'billing-reconciliation'
   phase: Phase
   group?: MenuGroupKey
   menu?: boolean
@@ -297,7 +313,7 @@ export const ROUTES: RouteMeta[] = [
     path: '/end-config',
     key: 'end-config',
     title: '端配置',
-    kind: 'module',
+    kind: 'end-config',
     phase: 'O7',
     group: 'content',
     menu: true,
@@ -326,7 +342,7 @@ export const ROUTES: RouteMeta[] = [
     path: '/announcements',
     key: 'announcements',
     title: '公告管理',
-    kind: 'module',
+    kind: 'announcements',
     phase: 'O7',
     group: 'content',
     menu: true,
@@ -354,7 +370,7 @@ export const ROUTES: RouteMeta[] = [
     path: '/notifications',
     key: 'notifications',
     title: '通知管理',
-    kind: 'module',
+    kind: 'notifications',
     phase: 'O7',
     group: 'content',
     menu: true,
@@ -421,27 +437,25 @@ export const ROUTES: RouteMeta[] = [
     permission: ['billing.read'],
     breadcrumb: ['套餐设置', '定价管理'],
     module: {
-      summary: '价格版本（基础兑换比例/舍入）、模型倍率与成本价、资源定价；草稿不影响生效版本，历史版本不可覆盖。',
+      summary: '定价版本/模型倍率/资源定价的后端运营接口尚未实现，本页面保持未开通骨架；当前生效价格版本可在「计费模拟器」返回结果中只读查看（不伪造可编辑数据）。',
       features: [
-        '三页签：价格版本 / 模型倍率 / 资源定价',
-        '模型倍率读取 llm_provider（不重复建模型基础信息），配置倍率与成本价字段',
-        '资源定价（工具/MCP/联网/沙箱等，第一版默认 0 价仅计量）',
-        '差异对比、发布（立即/定时以后端为准）、归档只读',
+        '价格版本（基础兑换比例/舍入）与草稿/发布/归档：后端接口未实现，暂未开通',
+        '模型倍率/成本价编辑：后端接口未实现，暂未开通（模型供应商配置在「模型管理 O6」）',
+        '资源定价（工具/MCP/联网/沙箱等）：后端接口未实现，暂未开通',
       ],
       apiDeps: [
-        'GET/POST /api/billing/ops/rules',
-        'GET/PATCH /api/billing/ops/rules/{version}',
-        'GET/PUT /api/billing/ops/models',
-        'GET/PUT /api/billing/ops/resources',
+        '规划接口（未实现）：GET/POST /api/billing/ops/pricing-versions',
+        'GET/PUT /api/billing/ops/models、/api/billing/ops/resources（未实现）',
+        '现状：计费规则与 dry-run 试算走「计费规则」「计费模拟器」页面',
       ],
-      migrationDeps: ['B5-1 pricing_version / model_pricing / resource_pricing / billing_audit_log'],
+      migrationDeps: ['B5-1 pricing_version / model_pricing / resource_pricing 已建表；运营接口待后续实现'],
     },
   },
   {
     path: '/billing/rules',
     key: 'billing-rules',
     title: '计费规则',
-    kind: 'module',
+    kind: 'billing-rules',
     phase: 'O3',
     group: 'billing',
     menu: true,
@@ -450,16 +464,18 @@ export const ROUTES: RouteMeta[] = [
     permission: ['billing.read'],
     breadcrumb: ['套餐设置', '计费规则'],
     module: {
-      summary: '分组中文表单配置计费规则（注册赠送、签到、默认有效期、低余额阈值、预扣/结算/估算参数等），billing_mode 只读展示。',
+      summary: '分组中文表单配置计费规则（注册赠送、签到、预授权/结算/估算参数等）；计费模式（off/shadow/enforce）可在本页切换（权限+原因+reauth+审计，部署可用 CQ_BILLING_MODE_LOCK=1 锁定为环境变量只读）。',
       features: [
-        '分组中文表单，规则键与字段以后端返回为准',
-        'billing_mode（off/shadow/enforce）只读展示，前端不切换',
-        '保存/发布生成版本并审计；敏感项确认/reauth',
-        '规则与套餐参数不写死，前端从接口读取',
+        '分组中文表单，规则键与可用键以后端 GET 返回为准（未知键也如实展示可配置）',
+        '计费模式切换：GET/PUT /api/billing/ops/mode，优先级 环境变量锁定 > 运营端设置（DB）> 环境变量 CQ_BILLING_MODE > 默认 off',
+        '保存即生效（upsert）+ 原因 + 一次性 reauth + 幂等 + billing_audit_log',
+        '规则与套餐参数不写死业务数值；未配置时对应用户端显示「暂未开通」',
       ],
       apiDeps: [
-        'GET/POST /api/billing/ops/rules',
-        'POST /api/billing/ops/rules/{version}/publish|discard',
+        'GET /api/billing/ops/rules',
+        'PUT /api/billing/ops/rules/{rule_key}',
+        'GET /api/billing/ops/mode',
+        'PUT /api/billing/ops/mode',
       ],
       migrationDeps: ['B5-1 billing_rule / billing_audit_log'],
     },
@@ -468,7 +484,7 @@ export const ROUTES: RouteMeta[] = [
     path: '/billing/packages',
     key: 'billing-packages',
     title: '会员套餐与积分规则',
-    kind: 'module',
+    kind: 'billing-packages',
     phase: 'O3',
     group: 'billing',
     menu: true,
@@ -477,26 +493,26 @@ export const ROUTES: RouteMeta[] = [
     permission: ['billing.read'],
     breadcrumb: ['套餐设置', '会员套餐与积分规则'],
     module: {
-      summary: '会员套餐（档位/价格/周期/兑换积分/会员签到加成/限购/上下架）与注册赠送、每日签到积分规则配置；手动续费、不自动续费。',
+      summary: '会员套餐（档位/价格/周期/兑换积分/会员周期/限购/上下架/适用端）版本化运营；手动续费、不自动续费；订单保存套餐快照。',
       features: [
-        '会员套餐版本化新建/编辑/上下架/预览/复制/排序/适用端/限购',
-        '改价生成新版本，不影响已支付订单（订单保存套餐快照）',
-        '注册赠送、每日签到（普通/会员）、会员签到加成等规则由运营配置，不写死数值',
+        '套餐草稿新建/编辑、发布上架、下架、复制新版本（已发布版本不可改价）',
+        '改价生成新版本，不影响已支付订单（订单保存下单时套餐快照）',
+        '注册赠送、每日签到等规则在「计费规则」页面配置，不写死数值',
         '不提供自动续费入口、不设免费月度额度/单项付费体系',
       ],
       apiDeps: [
         'GET/POST /api/billing/ops/packages',
         'GET/PATCH /api/billing/ops/packages/{id}',
-        'POST /api/billing/ops/packages/{id}/publish',
+        'POST /api/billing/ops/packages/{id}/publish|unpublish|new-version',
       ],
-      migrationDeps: ['B5-3 billing_package（需按知题 AI 积分+会员套餐扩展）', 'B5-1 billing_rule'],
+      migrationDeps: ['B5-3 billing_package（migration 079）', 'B5-1 billing_rule'],
     },
   },
   {
     path: '/billing/payment-channels',
     key: 'billing-payment-channels',
     title: '支付渠道',
-    kind: 'module',
+    kind: 'billing-channels',
     phase: 'O3',
     group: 'billing',
     menu: true,
@@ -524,7 +540,7 @@ export const ROUTES: RouteMeta[] = [
     path: '/billing/simulator',
     key: 'billing-simulator',
     title: '计费模拟器',
-    kind: 'module',
+    kind: 'billing-simulator',
     phase: 'O3',
     group: 'billing',
     menu: true,
@@ -550,7 +566,7 @@ export const ROUTES: RouteMeta[] = [
     path: '/billing/accounts',
     key: 'billing-accounts',
     title: '账户管理',
-    kind: 'module',
+    kind: 'billing-accounts',
     phase: 'O3',
     group: 'billing',
     menu: true,
@@ -578,7 +594,7 @@ export const ROUTES: RouteMeta[] = [
     path: '/billing/accounts/:accountId',
     key: 'billing-account-detail',
     title: '账户详情',
-    kind: 'module',
+    kind: 'billing-account-detail',
     phase: 'O3',
     group: 'billing',
     menuKey: 'billing-accounts',
@@ -593,8 +609,7 @@ export const ROUTES: RouteMeta[] = [
         '发放/扣除/补偿统一弹窗，失败可同幂等键重试',
       ],
       apiDeps: [
-        'GET /api/billing/ops/accounts/{account_id}',
-        'GET /api/billing/ops/accounts/{account_id}/lots|transactions|reservations|orders',
+        'GET /api/billing/ops/accounts/{account_id}（一次返回账户/钱包/批次/流水/预扣）',
         'POST /api/billing/ops/accounts/{account_id}/grant|adjust',
       ],
       migrationDeps: ['B5-1 账户/批次/流水/预扣/结算表', 'B5-2 计量/明细'],
@@ -604,7 +619,7 @@ export const ROUTES: RouteMeta[] = [
     path: '/billing/orders',
     key: 'billing-orders',
     title: '订单与支付',
-    kind: 'module',
+    kind: 'billing-orders',
     phase: 'O3',
     group: 'billing',
     menu: true,
@@ -631,7 +646,7 @@ export const ROUTES: RouteMeta[] = [
     path: '/billing/orders/:orderId',
     key: 'billing-order-detail',
     title: '订单详情',
-    kind: 'module',
+    kind: 'billing-order-detail',
     phase: 'O3',
     group: 'billing',
     menuKey: 'billing-orders',
@@ -657,7 +672,7 @@ export const ROUTES: RouteMeta[] = [
     path: '/billing/refunds',
     key: 'billing-refunds',
     title: '退款管理',
-    kind: 'module',
+    kind: 'billing-refunds',
     phase: 'O3',
     group: 'billing',
     menu: true,
@@ -684,7 +699,7 @@ export const ROUTES: RouteMeta[] = [
     path: '/billing/reconciliation',
     key: 'billing-reconciliation',
     title: '对账管理',
-    kind: 'module',
+    kind: 'billing-reconciliation',
     phase: 'O3',
     group: 'billing',
     menu: true,
@@ -702,9 +717,11 @@ export const ROUTES: RouteMeta[] = [
       ],
       apiDeps: [
         'GET/POST /api/billing/ops/reconciliation',
-        'POST /api/billing/ops/reconciliation/{batch_id}/run|close',
-        'GET /api/billing/ops/reconciliation/{batch_id}/diffs',
+        'GET /api/billing/ops/reconciliation/{reconciliation_id}',
+        'POST /api/billing/ops/reconciliation/{reconciliation_id}/run|close',
+        'GET /api/billing/ops/reconciliation/{reconciliation_id}/diffs',
         'POST /api/billing/ops/reconciliation/diffs/{diff_id}/resolve',
+        'POST /api/billing/ops/reconciliation/import（格式未确认，当前 501 不开放）',
       ],
       migrationDeps: ['B5-3 payment_reconciliation'],
     },
@@ -722,18 +739,18 @@ export const ROUTES: RouteMeta[] = [
     permission: ['billing.report.read'],
     breadcrumb: ['套餐设置', '报表与成本毛利'],
     module: {
-      summary: '计费报表：指标卡、趋势、成本占比、套餐排行、异常摘要、消费与账单查询、只读追溯链与导出。',
+      summary: '计费报表后端接口尚未实现，本页面保持未开通骨架（不展示假数据/假趋势图）；账务、订单、退款与对账事实可通过已接入的账户/订单/退款/对账页面查询。',
       features: [
-        '指标卡（充值实收/积分发放消费/退款/供应商成本/毛利/异常/Shortfall）与口径 tooltip',
-        '趋势图/成本占比/套餐排行/异常摘要；空数据不画假曲线，提供数据表兜底',
-        '消费与账单查询（脱敏）与追溯抽屉（只读链路）',
-        '导出受权限控制、CSV 注入防护、脱敏并留审计',
+        '指标卡（充值实收/积分发放消费/退款/供应商成本/毛利/异常/Shortfall）：待报表接口实现',
+        '趋势/成本占比/套餐排行/异常摘要：待报表接口实现（空数据不画假图）',
+        '消费与账单查询与只读追溯链、CSV 导出：待报表接口实现',
       ],
       apiDeps: [
-        'GET /api/billing/ops/reports/summary|trends|cost-breakdown|package-ranking|usage|exceptions',
-        'POST /api/billing/ops/reports/export',
+        '规划接口（未实现）：GET /api/billing/ops/reports/summary|trends|cost-breakdown|package-ranking|usage|exceptions',
+        'POST /api/billing/ops/reports/export（未实现）',
+        '现状：账务/订单/退款/对账事实已由对应 O3 页面接入',
       ],
-      migrationDeps: ['B5-1/B5-2/B5-3 计费与成本数据'],
+      migrationDeps: ['B5-1/B5-2/B5-3 计费与成本数据已建表；报表接口与聚合待后续实现'],
     },
   },
 
@@ -821,7 +838,7 @@ export const ROUTES: RouteMeta[] = [
     path: '/privacy',
     key: 'privacy',
     title: '隐私与协议',
-    kind: 'module',
+    kind: 'privacy',
     phase: 'O7',
     group: 'content',
     menu: true,
@@ -899,6 +916,28 @@ export const ROUTES: RouteMeta[] = [
         'GET /api/ops/auth/login-attempts',
       ],
       migrationDeps: ['B3-1 ops_audit_log / ops_login_attempt', 'B5-1 billing_audit_log'],
+    },
+  },
+  {
+    path: '/background-jobs',
+    key: 'background-jobs',
+    title: '后台任务治理',
+    kind: 'background-jobs',
+    phase: 'O9',
+    group: 'audit',
+    menu: true,
+    order: 3,
+    icon: <ControlOutlined />,
+    permission: ['ops.job.read'],
+    breadcrumb: ['操作审计', '后台任务治理'],
+    module: {
+      summary: 'B7-2 统一后台任务事实源：租约/重试/死信/恢复扫描/状态事件审计。',
+      features: [
+        '按状态与任务类型筛选，查看任务状态事件（append-only）',
+        '死信人工重放、过期租约恢复扫描（权限 + 原因 + reauth + 审计）',
+      ],
+      apiDeps: ['GET /api/ops/background-jobs', 'POST /api/ops/background-jobs/{id}/replay|recover'],
+      migrationDeps: ['B7-2 background_job / background_job_event（migration 076）'],
     },
   },
   {
@@ -1020,7 +1059,7 @@ export const ROUTES: RouteMeta[] = [
     path: '/models',
     key: 'models',
     title: '模型与供应商',
-    kind: 'module',
+    kind: 'models',
     phase: 'O6',
     group: 'models',
     menu: true,

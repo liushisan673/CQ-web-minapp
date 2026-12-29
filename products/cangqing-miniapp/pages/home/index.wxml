@@ -35,4 +35,11 @@
       </view>
     </view>
   </scroll-view>
+
+  <announcement-popup
+    visible="{{popupVisible}}"
+    announcement="{{popupAnnouncement}}"
+    themeClass="{{themeClass}}"
+    bind:close="handlePopupClose"
+  />
 </view>

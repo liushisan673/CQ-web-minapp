@@ -4,6 +4,7 @@ const agent_ui_1 = require("../../../config/agent-ui");
 const constants_1 = require("../../../config/constants");
 const auth_1 = require("../../../utils/auth");
 const format_1 = require("../../../utils/format");
+const request_1 = require("../../../utils/request");
 const theme_1 = require("../../../utils/theme");
 const chat_transfer_1 = require("../../../utils/chat-transfer");
 const chat_1 = require("../../../api/chat");
@@ -336,10 +337,14 @@ Page({
     },
     onShow() {
         this.applyTheme();
+        if (this._sessionSyncReady && !this.data.loadingMessages) {
+            void this.syncExternalMessages();
+        }
     },
     onUnload() {
         this._streamToken += 1;
         this.clearFlushTimer();
+        this.stopSessionSync();
     },
     applyTheme() {
         this.setData({ themeClass: (0, theme_1.getThemeClass)((0, theme_1.getThemeMode)()) });
@@ -375,12 +380,17 @@ Page({
                 (0, chat_1.listSessionAuditEvents)(this.data.sessionId).catch(() => []),
             ]);
             const projectId = result.project_id || this.data.projectId;
-            const mapped = mapMessages(result.items || [], events);
+            const items = result.items || [];
+            const mapped = mapMessages(items, events);
             this.setData({
                 messages: mapped,
                 loadingMessages: false,
                 projectId,
             }, () => this.scrollToBottom());
+            const lastCreatedAt = items.length
+                ? String(items[items.length - 1].created_at || '')
+                : '';
+            this.startSessionSync(projectId, lastCreatedAt);
             if (projectId) {
                 void this.loadSessionTitle(projectId);
             }
@@ -438,6 +448,57 @@ Page({
         }
         catch (error) {
             // 标题获取失败不影响对话
+        }
+    },
+    // 跨端会话同步：订阅当前会话 SSE，另一端写入/更新消息时自动重载历史与标题。
+    startSessionSync(projectId, after = '') {
+        this.stopSessionSync();
+        this._sessionSyncReady = true;
+        this._sessionSyncProjectId = projectId || '';
+        this._sessionStream = (0, chat_1.subscribeSessionStream)(this.data.sessionId, {
+            onMessage: () => this.scheduleExternalSync(400),
+        }, after);
+    },
+    stopSessionSync() {
+        this._sessionSyncReady = false;
+        if (this._sessionSyncTimer) {
+            clearTimeout(this._sessionSyncTimer);
+            this._sessionSyncTimer = null;
+        }
+        if (this._sessionStream) {
+            try {
+                this._sessionStream.abort();
+            }
+            catch (error) {
+                // 忽略取消异常
+            }
+            this._sessionStream = null;
+        }
+    },
+    scheduleExternalSync(delay = 400) {
+        if (!this._sessionSyncReady || this._sessionSyncTimer) {
+            return;
+        }
+        this._sessionSyncTimer = setTimeout(() => {
+            this._sessionSyncTimer = null;
+            if (!this._sessionSyncReady) {
+                return;
+            }
+            if (this.data.sending || this.data.actionBusy) {
+                this.scheduleExternalSync(800);
+                return;
+            }
+            void this.syncExternalMessages();
+        }, delay);
+    },
+    async syncExternalMessages() {
+        if (!this._sessionSyncReady || this.data.sending || this.data.actionBusy) {
+            return;
+        }
+        await this.reloadMessages();
+        const pid = this.data.projectId || this._sessionSyncProjectId || '';
+        if (pid) {
+            await this.loadSessionTitle(pid);
         }
     },
     scrollToBottom() {
@@ -649,6 +710,22 @@ Page({
         }
         catch (error) {
             this.setSendingState(false);
+            if (error instanceof request_1.ApiError && error.code === 'quota_exhausted') {
+                const tip = '积分不足，本次请求未创建运行任务。请前往积分中心充值或查看明细后重试。';
+                wx.showModal({
+                    title: '积分不足',
+                    content: tip,
+                    confirmText: '去充值',
+                    cancelText: '稍后再说',
+                    success: (res) => {
+                        if (res.confirm) {
+                            wx.navigateTo({ url: constants_1.PAGES.CREDITS });
+                        }
+                    },
+                });
+                this.appendSystemMessage(tip);
+                return;
+            }
             const detail = (0, format_1.getErrorMessage)(error, '发送失败，请稍后重试');
             wx.showToast({ title: detail, icon: 'none' });
             this.appendSystemMessage(`发送失败：${detail}`);
@@ -1008,9 +1085,14 @@ Page({
         wx.reLaunch({ url: HOME_PAGE });
     },
     onShareAppMessage() {
+        const sessionId = String(this.data.sessionId || '');
+        if (!sessionId) {
+            return { title: '知题 AI', path: '/pages/home/index' };
+        }
+        const title = String(this.data.sessionTitle || '知题 AI · 对话').trim().slice(0, 40) || '知题 AI · 对话';
         return {
-            title: '知题 AI · 对话',
-            path: 'pages/home/index',
+            title,
+            path: `/pkg-chat/pages/chat/index?session_id=${encodeURIComponent(sessionId)}`,
         };
     },
     // 页面私有字段（非渲染数据）
@@ -1024,4 +1106,8 @@ Page({
     _streamingContent: '',
     _deltaBuffer: '',
     _flushTimer: null,
+    _sessionSyncReady: false,
+    _sessionSyncProjectId: '',
+    _sessionSyncTimer: null,
+    _sessionStream: null,
 });

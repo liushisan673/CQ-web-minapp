@@ -2,7 +2,7 @@ import { PAGES } from '../../../config/constants';
 import { getThemeClass, getThemeMode } from '../../../utils/theme';
 import { getErrorMessage } from '../../../utils/format';
 import { loadAuthState } from '../../../utils/auth';
-import { takeAuthRedirect } from '../../../utils/auth-flow';
+import { safeRedirectPath, takeAuthRedirect } from '../../../utils/auth-flow';
 import { fetchConsumerProfile, updateConsumerGrade } from '../../../api/auth';
 
 Page({
@@ -71,11 +71,8 @@ Page({
       wx.showToast({ title: '年级已绑定', icon: 'success' });
       const redirect = takeAuthRedirect();
       setTimeout(() => {
-        if (redirect && redirect.startsWith('/pages/')) {
-          wx.reLaunch({ url: redirect });
-        } else {
-          wx.reLaunch({ url: PAGES.HOME });
-        }
+        const safe = safeRedirectPath(redirect);
+        wx.reLaunch({ url: safe || PAGES.HOME });
       }, 300);
     } catch (error) {
       const detail = getErrorMessage(error, '保存失败，请重试');

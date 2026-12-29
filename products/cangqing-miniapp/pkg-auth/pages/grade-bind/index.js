@@ -68,12 +68,8 @@ Page({
             wx.showToast({ title: '年级已绑定', icon: 'success' });
             const redirect = (0, auth_flow_1.takeAuthRedirect)();
             setTimeout(() => {
-                if (redirect && redirect.startsWith('/pages/')) {
-                    wx.reLaunch({ url: redirect });
-                }
-                else {
-                    wx.reLaunch({ url: constants_1.PAGES.HOME });
-                }
+                const safe = (0, auth_flow_1.safeRedirectPath)(redirect);
+                wx.reLaunch({ url: safe || constants_1.PAGES.HOME });
             }, 300);
         }
         catch (error) {

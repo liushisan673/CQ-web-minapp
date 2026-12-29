@@ -18,6 +18,7 @@ exports.steerRun = steerRun;
 exports.resumeRun = resumeRun;
 exports.runArtifacts = runArtifacts;
 exports.streamRunEvents = streamRunEvents;
+exports.subscribeSessionStream = subscribeSessionStream;
 exports.sleep = sleep;
 /**
  * 对话与工作区接口封装（与网页版共用同一套 BFF 契约）：
@@ -417,4 +418,99 @@ function streamRunEvents(runId, handlers = {}) {
         };
         connect();
     });
+}
+/**
+ * 订阅会话消息实时流（SSE）：仅用于跨端同步提示，收到消息后由页面按需重载完整历史。
+ * 与运行事件流分离，断线自动重连，页面卸载时调用 abort 释放连接。
+ */
+function subscribeSessionStream(sessionId, handlers = {}, after = '') {
+    const baseUrl = env_1.ENV_CONFIG.apiBaseUrl;
+    if (!baseUrl) {
+        return { abort() { } };
+    }
+    let aborted = false;
+    let task = null;
+    let retryTimer = null;
+    const connect = () => {
+        if (aborted) {
+            return;
+        }
+        const header = {
+            Accept: 'text/event-stream',
+            'Cache-Control': 'no-cache',
+        };
+        const token = (0, request_1.getStoredAccessToken)();
+        if (token) {
+            header.Authorization = `Bearer ${token}`;
+        }
+        let ended = false;
+        const finish = () => {
+            if (ended || aborted) {
+                return;
+            }
+            ended = true;
+            retryTimer = setTimeout(connect, Math.max(env_1.ENV_CONFIG.pollIntervalMs, 2000));
+        };
+        const parser = (0, sse_1.createSSEParser)((event) => {
+            if (aborted || ended || event.event !== 'message' || !event.data) {
+                return;
+            }
+            try {
+                const item = JSON.parse(event.data);
+                if (item && item.id) {
+                    handlers.onMessage?.(item);
+                }
+            }
+            catch (error) {
+                // 忽略无法解析的帧
+            }
+        });
+        const query = after ? `?after=${encodeURIComponent(after)}` : '';
+        task = wx.request({
+            url: `${baseUrl.replace(/\/$/, '')}/api/sessions/${encodeURIComponent(sessionId)}/stream${query}`,
+            method: 'GET',
+            header,
+            timeout: env_1.ENV_CONFIG.sseTimeoutMs,
+            enableChunked: true,
+            success: (res) => {
+                if ((res.statusCode || 0) >= 400) {
+                    finish();
+                    return;
+                }
+                finish();
+            },
+            fail: () => {
+                finish();
+            },
+        });
+        try {
+            task.onChunkReceived((res) => {
+                if (aborted || ended) {
+                    return;
+                }
+                parser.feed((0, sse_1.decodeUtf8)(res.data));
+            });
+        }
+        catch (error) {
+            finish();
+        }
+    };
+    connect();
+    return {
+        abort() {
+            aborted = true;
+            if (retryTimer) {
+                clearTimeout(retryTimer);
+                retryTimer = null;
+            }
+            if (task) {
+                try {
+                    task.abort();
+                }
+                catch (error) {
+                    // 忽略取消异常
+                }
+            }
+        },
+    };
 }

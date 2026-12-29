@@ -10,7 +10,9 @@ import {
   WechatOutlined,
 } from '@ant-design/icons'
 import { api } from '../api'
-import type { AuthUser, ConsumerProfile } from '../types'
+import type { AuthUser, BillingBalance, BillingMember, ConsumerProfile } from '../types'
+import { formatCredits } from '../billingFormat'
+import { navigate } from '../router'
 
 export default function ProfileModal({
   open,
@@ -29,10 +31,14 @@ export default function ProfileModal({
   const [error, setError] = useState('')
   const [grade, setGrade] = useState<string | undefined>(undefined)
   const [saving, setSaving] = useState(false)
+  const [balance, setBalance] = useState<BillingBalance | null>(null)
+  const [member, setMember] = useState<BillingMember | null>(null)
 
   async function load() {
     setLoading(true)
     setError('')
+    setBalance(null)
+    setMember(null)
     try {
       const result = await api.consumerProfile()
       setProfile(result)
@@ -41,6 +47,19 @@ export default function ProfileModal({
       setError((caught as Error).message || '个人资料加载失败')
     } finally {
       setLoading(false)
+    }
+    // 积分与会员来自真实计费接口；off/未开通时忽略，界面显示「暂未开通」
+    try {
+      const b = await api.billingBalance()
+      if (b.enabled) setBalance(b)
+    } catch {
+      // 计费未开通不阻断个人资料展示
+    }
+    try {
+      const m = await api.billingMember()
+      if (m.enabled) setMember(m)
+    } catch {
+      // 会员能力未开通不阻断个人资料展示
     }
   }
 
@@ -84,9 +103,12 @@ export default function ProfileModal({
     label: item.label,
   }))
   const points = profile?.points
-  const pointsValue = typeof points === 'number' && Number.isFinite(points) ? points : null
-  const isMember = Boolean(profile?.is_member)
+  const pointsValue = balance
+    ? Number(balance.balance_micro ?? 0) / 1_000_000
+    : (typeof points === 'number' && Number.isFinite(points) ? points : null)
+  const isMember = member ? Boolean(member.is_member) : Boolean(profile?.is_member)
   const memberLabel = profile?.member_label || '会员'
+  const memberExpires = member?.expires_at || ''
 
   return (
     <Modal
@@ -167,12 +189,35 @@ export default function ProfileModal({
                   <div>
                     <div className="cq-profile-points-title">可用积分</div>
                     <div className="cq-profile-points-hint">
-                      {pointsValue !== null ? '当前账户可用积分余额' : '积分账户与计费能力上线后展示余额'}
+                      {balance
+                        ? `当前余额（可用 ${formatCredits(balance.available_micro)} · 冻结 ${formatCredits(balance.frozen_micro)}）`
+                        : pointsValue !== null
+                          ? '当前账户可用积分余额'
+                          : '积分账户与计费能力上线后展示余额'}
                     </div>
                   </div>
                 </div>
                 <div className={`cq-profile-points-value${pointsValue !== null ? '' : ' is-muted'}`}>
-                  {pointsValue !== null ? pointsValue.toLocaleString('zh-CN') : '暂未开通'}
+                  {pointsValue !== null ? pointsValue.toLocaleString('zh-CN', { maximumFractionDigits: 2 }) : '暂未开通'}
+                </div>
+                <div style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <Button
+                    size="small"
+                    type="primary"
+                    onClick={() => {
+                      onClose()
+                      navigate('/billing')
+                    }}
+                  >
+                    查看明细 / 充值
+                  </Button>
+                  {member?.enabled && (
+                    <span className="cq-muted">
+                      {isMember
+                        ? `会员到期：${memberExpires ? new Date(memberExpires).toLocaleString('zh-CN', { hour12: false }) : '—'}`
+                        : '当前为普通用户'}
+                    </span>
+                  )}
                 </div>
               </div>
 

@@ -2,6 +2,7 @@ import { AGENT_UI_CONFIG } from '../../../config/agent-ui';
 import { PAGES } from '../../../config/constants';
 import { requireLogin } from '../../../utils/auth';
 import { getErrorMessage } from '../../../utils/format';
+import { ApiError } from '../../../utils/request';
 import { getThemeClass, getThemeMode } from '../../../utils/theme';
 import { ChatAttachment, takePendingChatInput } from '../../../utils/chat-transfer';
 import {
@@ -17,6 +18,7 @@ import {
   SessionMessage,
   steerRun,
   streamRunEvents,
+  subscribeSessionStream,
   ChatResult,
 } from '../../../api/chat';
 import {
@@ -404,11 +406,15 @@ Page({
 
   onShow() {
     this.applyTheme();
+    if (this._sessionSyncReady && !this.data.loadingMessages) {
+      void this.syncExternalMessages();
+    }
   },
 
   onUnload() {
     this._streamToken += 1;
     this.clearFlushTimer();
+    this.stopSessionSync();
   },
 
   applyTheme() {
@@ -448,7 +454,8 @@ Page({
         listSessionAuditEvents(this.data.sessionId).catch(() => [] as AuditEvent[]),
       ]);
       const projectId = result.project_id || this.data.projectId;
-      const mapped = mapMessages(result.items || [], events);
+      const items = result.items || [];
+      const mapped = mapMessages(items, events);
       this.setData(
         {
           messages: mapped,
@@ -457,6 +464,10 @@ Page({
         },
         () => this.scrollToBottom(),
       );
+      const lastCreatedAt = items.length
+        ? String(items[items.length - 1].created_at || '')
+        : '';
+      this.startSessionSync(projectId, lastCreatedAt);
       if (projectId) {
         void this.loadSessionTitle(projectId);
       }
@@ -513,6 +524,64 @@ Page({
       }
     } catch (error) {
       // 标题获取失败不影响对话
+    }
+  },
+
+  // 跨端会话同步：订阅当前会话 SSE，另一端写入/更新消息时自动重载历史与标题。
+  startSessionSync(projectId: string, after = '') {
+    this.stopSessionSync();
+    this._sessionSyncReady = true;
+    this._sessionSyncProjectId = projectId || '';
+    this._sessionStream = subscribeSessionStream(
+      this.data.sessionId,
+      {
+        onMessage: () => this.scheduleExternalSync(400),
+      },
+      after,
+    );
+  },
+
+  stopSessionSync() {
+    this._sessionSyncReady = false;
+    if (this._sessionSyncTimer) {
+      clearTimeout(this._sessionSyncTimer);
+      this._sessionSyncTimer = null;
+    }
+    if (this._sessionStream) {
+      try {
+        this._sessionStream.abort();
+      } catch (error) {
+        // 忽略取消异常
+      }
+      this._sessionStream = null;
+    }
+  },
+
+  scheduleExternalSync(delay = 400) {
+    if (!this._sessionSyncReady || this._sessionSyncTimer) {
+      return;
+    }
+    this._sessionSyncTimer = setTimeout(() => {
+      this._sessionSyncTimer = null;
+      if (!this._sessionSyncReady) {
+        return;
+      }
+      if (this.data.sending || this.data.actionBusy) {
+        this.scheduleExternalSync(800);
+        return;
+      }
+      void this.syncExternalMessages();
+    }, delay);
+  },
+
+  async syncExternalMessages() {
+    if (!this._sessionSyncReady || this.data.sending || this.data.actionBusy) {
+      return;
+    }
+    await this.reloadMessages();
+    const pid = this.data.projectId || this._sessionSyncProjectId || '';
+    if (pid) {
+      await this.loadSessionTitle(pid);
     }
   },
 
@@ -732,6 +801,22 @@ Page({
       }
     } catch (error) {
       this.setSendingState(false);
+      if (error instanceof ApiError && error.code === 'quota_exhausted') {
+        const tip = '积分不足，本次请求未创建运行任务。请前往积分中心充值或查看明细后重试。';
+        wx.showModal({
+          title: '积分不足',
+          content: tip,
+          confirmText: '去充值',
+          cancelText: '稍后再说',
+          success: (res) => {
+            if (res.confirm) {
+              wx.navigateTo({ url: PAGES.CREDITS });
+            }
+          },
+        });
+        this.appendSystemMessage(tip);
+        return;
+      }
       const detail = getErrorMessage(error, '发送失败，请稍后重试');
       wx.showToast({ title: detail, icon: 'none' });
       this.appendSystemMessage(`发送失败：${detail}`);
@@ -1103,9 +1188,14 @@ Page({
   },
 
   onShareAppMessage() {
+    const sessionId = String(this.data.sessionId || '');
+    if (!sessionId) {
+      return { title: '知题 AI', path: '/pages/home/index' };
+    }
+    const title = String(this.data.sessionTitle || '知题 AI · 对话').trim().slice(0, 40) || '知题 AI · 对话';
     return {
-      title: '知题 AI · 对话',
-      path: 'pages/home/index',
+      title,
+      path: `/pkg-chat/pages/chat/index?session_id=${encodeURIComponent(sessionId)}`,
     };
   },
 
@@ -1120,4 +1210,8 @@ Page({
   _streamingContent: '',
   _deltaBuffer: '',
   _flushTimer: null as ReturnType<typeof setTimeout> | null,
+  _sessionSyncReady: false,
+  _sessionSyncProjectId: '',
+  _sessionSyncTimer: null as ReturnType<typeof setTimeout> | null,
+  _sessionStream: null as { abort: () => void } | null,
 });

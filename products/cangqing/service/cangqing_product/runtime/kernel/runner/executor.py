@@ -290,8 +290,14 @@ class KernelRunner:
         self.recorder = AuditRecorder(db, tenant_id)
 
     def _resolve_model(self, model: ChatModel | None = None) -> ChatModel:
-        """显式注入优先；默认供应商必须属于当前 runner 租户。"""
-        return model or self.model or get_model(db=self.db, tenant_id=self.tenant_id)
+        """显式注入优先；默认供应商必须属于当前 runner 租户。
+
+        W4/B5-2：含显式注入模型在内的全部模型入口统一经 MeteredModel 包装
+        （计费开启且已绑定 Root Context 时生效，幂等、不改 Core 契约）。
+        """
+        from cangqing_product.billing_metering import meter_model
+
+        return meter_model(model or self.model or get_model(db=self.db, tenant_id=self.tenant_id))
 
     async def _ensure_checkpointer(self) -> Any:
         if not self._cp_ready:

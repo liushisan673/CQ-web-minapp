@@ -576,13 +576,14 @@ def _current_session(
 def _system_status() -> dict[str, Any]:
     from cangqing_product.runtime.storage.db import CURRENT_VERSION
 
-    billing_mode = os.environ.get("CQ_BILLING_MODE", "off").strip().lower()
-    if billing_mode not in ("off", "shadow", "enforce"):
-        billing_mode = "off"
+    from cangqing_product.billing import billing_mode as _current_billing_mode
+
+    billing_mode = _current_billing_mode()
     module_keys = (
         "agent_ops",
         "routing",
         "mcp",
+        "models",
         "channel",
         "analytics",
         "end_config",
@@ -602,6 +603,11 @@ def _system_status() -> dict[str, Any]:
     modules["agent_ops"] = True
     modules["audit"] = True
     modules["ops_accounts"] = True
+    modules["end_config"] = True
+    modules["announcements"] = True
+    modules["notifications"] = True
+    modules["privacy"] = True
+    modules["models"] = True
     return {
         "billing_mode": billing_mode,
         "modules": modules,

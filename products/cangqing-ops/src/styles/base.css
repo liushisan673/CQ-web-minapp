@@ -153,6 +153,80 @@ a:hover {
   font-size: var(--cq-font-size-xs);
 }
 
+/* 模型管理：供应商模板选择与图标 */
+.cq-ops-provider-mark {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  border-radius: var(--cq-radius-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--cq-color-primary-softer);
+  color: var(--cq-color-primary);
+  font-size: var(--cq-font-size-md);
+}
+
+.cq-ops-provider-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cq-space-2);
+  margin-bottom: var(--cq-space-3);
+}
+
+.cq-ops-provider-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--cq-space-2);
+}
+
+.cq-ops-provider-card {
+  display: flex;
+  align-items: center;
+  gap: var(--cq-space-3);
+  width: 100%;
+  padding: var(--cq-space-3);
+  border-radius: var(--cq-radius-sm);
+  border: 1px solid var(--cq-color-border);
+  background: var(--cq-color-bg);
+  color: var(--cq-color-text);
+  font-family: var(--cq-font-family);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--cq-layout-transition), background var(--cq-layout-transition);
+}
+
+.cq-ops-provider-card:hover {
+  border-color: var(--cq-color-primary);
+  background: var(--cq-color-bg-subtle);
+}
+
+.cq-ops-provider-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cq-space-1);
+  min-width: 0;
+}
+
+.cq-ops-provider-card-name {
+  font-size: var(--cq-font-size-sm);
+  font-weight: 600;
+  color: var(--cq-color-text);
+}
+
+.cq-ops-provider-card-desc {
+  font-size: var(--cq-font-size-xs);
+  color: var(--cq-color-text-tertiary);
+  line-height: 1.4;
+}
+
+.cq-ops-provider-config-head {
+  display: flex;
+  align-items: center;
+  gap: var(--cq-space-3);
+  margin-bottom: var(--cq-space-4);
+}
+
 .cq-ops-full-spin {
   min-height: 100vh;
   display: flex;

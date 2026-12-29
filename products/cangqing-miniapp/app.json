@@ -39,6 +39,23 @@
         "pages/minor-mode/index",
         "pages/delete-account/index"
       ]
+    },
+    {
+      "root": "pkg-more",
+      "pages": [
+        "pages/messages/index",
+        "pages/schedules/index"
+      ]
+    },
+    {
+      "root": "pkg-credits",
+      "pages": [
+        "pages/credits/index",
+        "pages/recharge/index",
+        "pages/order-detail/index",
+        "pages/member/index",
+        "pages/checkin/index"
+      ]
     }
   ],
   "window": {

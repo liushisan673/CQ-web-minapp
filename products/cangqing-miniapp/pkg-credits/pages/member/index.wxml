@@ -1,0 +1,60 @@
+<view class="cq-mini-page credits-page {{themeClass}}">
+  <nav-bar title="会员" subtitle="会员状态与运营配置的会员套餐（手动续费，不自动续费）" showBack="{{true}}" />
+
+  <scroll-view class="credits-scroll" scroll-y enhanced show-scrollbar="{{false}}">
+    <view class="credits-content">
+      <block wx:if="{{loading}}">
+        <view class="credits-card cq-mini-card"><skeleton rows="{{3}}" /></view>
+      </block>
+      <block wx:elif="{{error}}">
+        <view class="credits-card cq-mini-card"><error-state title="会员信息加载失败" message="{{error}}" bind:retry="handleRetry" /></view>
+      </block>
+      <block wx:elif="{{unavailable}}">
+        <empty-state title="会员暂未开通" description="{{unavailableText}}" />
+      </block>
+      <block wx:else>
+        <view class="credits-card cq-mini-card">
+          <view class="credits-card__title">会员状态</view>
+          <view class="credits-big">{{isMember ? '会员生效中' : '普通用户'}}</view>
+          <view class="credits-sub">{{isMember ? '到期时间：' + expiresLabel : '购买会员套餐后生效；会员套餐手动续费，不自动续费'}}</view>
+          <view wx:if="{{packageCode && isMember}}" class="credits-hint">当前套餐：{{packageCode}}</view>
+          <view wx:if="{{subscriptions.length > 0}}">
+            <view wx:for="{{subscriptions}}" wx:key="expires" class="credits-item">
+              <view class="credits-item__desc">{{item.period}} · 到期 {{item.expires}} · {{item.status}}</view>
+            </view>
+          </view>
+          <view class="credits-btn-row">
+            <view class="cq-mini-btn mine-btn-sm" hover-class="cq-mini-pressed" bindtap="goCheckin">每日签到</view>
+            <view class="cq-mini-btn mine-btn-sm cq-mini-btn--ghost" hover-class="cq-mini-pressed" bindtap="goCredits">积分中心</view>
+          </view>
+        </view>
+
+        <view class="credits-card cq-mini-card">
+          <view class="credits-card__title">会员套餐（手动续费 / 购买）</view>
+          <view class="credits-hint" style="margin-bottom: 16rpx;">以下套餐名称、价格、周期与兑换积分全部来自运营端配置；会员每日签到积分高于普通用户（以签到页展示为准）。下单后走真实支付流程，支付成功与积分到账分开展示。</view>
+          <block wx:if="{{packages.length === 0}}">
+            <empty-state title="暂无可购买会员套餐" description="运营端上架会员套餐后会展示在这里" />
+          </block>
+          <view wx:else class="credits-grid">
+            <package-card
+              wx:for="{{packages}}"
+              wx:key="packageId"
+              packageId="{{item.packageId}}"
+              name="{{item.name}}"
+              typeLabel="{{item.typeLabel}}"
+              priceLabel="{{item.priceLabel}}"
+              creditsLabel="{{item.creditsLabel}}"
+              validityLabel="{{item.validityLabel}}"
+              memberLabel="{{item.memberLabel}}"
+              description="{{item.description}}"
+              limitLabel="{{item.limitLabel}}"
+              actionText="{{isMember ? '续费购买' : '购买'}}"
+              bind:buy="handleBuy"
+            />
+          </view>
+        </view>
+        <view class="credits-hint">不提供自动续费；不设免费月度额度、单项付费商品与家长版/专业版订阅价格体系。</view>
+      </block>
+    </view>
+  </scroll-view>
+</view>

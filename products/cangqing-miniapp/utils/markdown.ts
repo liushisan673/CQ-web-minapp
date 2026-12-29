@@ -27,7 +27,7 @@ export interface MarkdownBlock {
   rows?: MarkdownTableCell[][];
 }
 
-const INLINE_TOKEN_RE = /(`[^`]+`|\*\*[^*]+\*\*|__[^_]+__|\[[^\]]+\]\([^)]+\))/g;
+const INLINE_TOKEN_SOURCE = '(`[^`]+`|\\*\\*[^*]+\\*\\*|__[^_]+__|\\[[^\\]]+\\]\\([^)]+\\))';
 
 function textNode(text: string): MarkdownNode {
   return { type: 'text', text };
@@ -47,8 +47,9 @@ export function parseInline(source: string): MarkdownNode[] {
   const text = String(source || '');
   const nodes: MarkdownNode[] = [];
   let cursor = 0;
-  INLINE_TOKEN_RE.lastIndex = 0;
-  let match: RegExpExecArray | null = INLINE_TOKEN_RE.exec(text);
+  // 每次调用独立正则实例：parseInline 递归解析粗体时不会污染外层匹配游标。
+  const pattern = new RegExp(INLINE_TOKEN_SOURCE, 'g');
+  let match: RegExpExecArray | null = pattern.exec(text);
   while (match) {
     if (match.index > cursor) {
       nodes.push(textNode(text.slice(cursor, match.index)));
@@ -79,7 +80,7 @@ export function parseInline(source: string): MarkdownNode[] {
       nodes.push(textNode(token));
     }
     cursor = match.index + token.length;
-    match = INLINE_TOKEN_RE.exec(text);
+    match = pattern.exec(text);
   }
   if (cursor < text.length) {
     nodes.push(textNode(text.slice(cursor)));

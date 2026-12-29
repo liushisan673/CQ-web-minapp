@@ -2510,3 +2510,103 @@ button.cq-ios-row:disabled {
     min-width: 120px;
   }
 }
+
+/* ------------------------------------------------------------ 消息中心（P6 / B4） */
+.cq-msg-row {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--cq-color-border-subtle);
+  border-left: 3px solid transparent;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.cq-msg-row:last-of-type {
+  border-bottom: none;
+}
+
+.cq-msg-row:hover {
+  background: var(--cq-color-hover);
+}
+
+.cq-msg-row.is-unread {
+  border-left-color: var(--cq-color-primary);
+  background: var(--cq-color-primary-soft);
+}
+
+.cq-msg-row__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cq-msg-row__time {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--cq-color-text-tertiary);
+  white-space: nowrap;
+}
+
+.cq-msg-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--cq-color-error);
+  flex-shrink: 0;
+}
+
+.cq-msg-row__title {
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--cq-color-text);
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.cq-msg-row__body {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--cq-color-text-secondary);
+  line-height: 1.6;
+  word-break: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.cq-msg-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--cq-space-sm);
+  padding: var(--cq-space-sm);
+}
+
+.cq-msg-footnote {
+  margin-top: var(--cq-space-md);
+  text-align: center;
+  font-size: 12px;
+  color: var(--cq-color-text-tertiary);
+}
+
+.cq-msg-detail__meta {
+  display: flex;
+  align-items: center;
+  gap: var(--cq-space-xs);
+  margin-bottom: var(--cq-space-sm);
+  font-size: 12px;
+  color: var(--cq-color-text-tertiary);
+}
+
+.cq-msg-detail__body {
+  padding: var(--cq-space-sm);
+  border-radius: var(--cq-radius-control);
+  background: var(--cq-color-surface-muted);
+  color: var(--cq-color-text);
+  font-size: 14px;
+  line-height: 1.75;
+  white-space: pre-wrap;
+  word-break: break-word;
+}

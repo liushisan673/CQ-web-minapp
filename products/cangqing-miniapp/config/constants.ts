@@ -16,6 +16,13 @@ export const PAGES = {
   MINE_SETTINGS: '/pkg-mine/pages/settings/index',
   MINE_MINOR_MODE: '/pkg-mine/pages/minor-mode/index',
   MINE_DELETE_ACCOUNT: '/pkg-mine/pages/delete-account/index',
+  MORE_MESSAGES: '/pkg-more/pages/messages/index',
+  MORE_SCHEDULES: '/pkg-more/pages/schedules/index',
+  CREDITS: '/pkg-credits/pages/credits/index',
+  CREDITS_RECHARGE: '/pkg-credits/pages/recharge/index',
+  CREDITS_ORDER_DETAIL: '/pkg-credits/pages/order-detail/index',
+  CREDITS_MEMBER: '/pkg-credits/pages/member/index',
+  CREDITS_CHECKIN: '/pkg-credits/pages/checkin/index',
 } as const;
 
 export const STORAGE_KEYS = {

@@ -12,6 +12,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import shutil
 import uuid
 import zipfile
@@ -36,6 +37,25 @@ from cangqing_product.runtime.storage.tenant import (
 )
 
 logger = logging.getLogger("cangqing_product.runtime.kernel.projects.store")
+
+SESSION_TITLE_MAX_CHARS = 30
+
+
+def summarize_session_title(text: str, limit: int = SESSION_TITLE_MAX_CHARS) -> str:
+    """按首条用户消息生成会话标题（清理 Markdown 标记并截断为单行摘要）。"""
+    raw = str(text or "")
+    if not raw.strip():
+        return ""
+    cleaned = re.sub(r"```[\s\S]*?```", " ", raw)
+    cleaned = re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", cleaned)
+    cleaned = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", cleaned)
+    cleaned = cleaned.replace("`", " ").replace("**", " ").replace("__", " ")
+    cleaned = " ".join(cleaned.split()).lstrip("#>-*•· \t")
+    if not cleaned:
+        return ""
+    if len(cleaned) > limit:
+        cleaned = cleaned[:limit].rstrip() + "…"
+    return cleaned[:60]
 
 
 class ProjectError(Exception):

@@ -2,7 +2,7 @@ import { PAGES } from '../../../config/constants';
 import { getThemeClass, getThemeMode } from '../../../utils/theme';
 import { getErrorMessage } from '../../../utils/format';
 import { loadAuthState, saveTokens } from '../../../utils/auth';
-import { takeAuthRedirect, takePendingLoginTicket } from '../../../utils/auth-flow';
+import { safeRedirectPath, takeAuthRedirect, takePendingLoginTicket } from '../../../utils/auth-flow';
 import {
   miniappPhoneComplete,
   sendPhoneCode,
@@ -144,11 +144,8 @@ Page({
       wx.showToast({ title: '登录成功', icon: 'success' });
       const redirect = takeAuthRedirect();
       setTimeout(() => {
-        if (redirect && redirect.startsWith('/pages/')) {
-          wx.reLaunch({ url: redirect });
-        } else {
-          wx.reLaunch({ url: PAGES.HOME });
-        }
+        const safe = safeRedirectPath(redirect);
+        wx.reLaunch({ url: safe || PAGES.HOME });
       }, 300);
     } catch (error) {
       const detail = getErrorMessage(error, '登录失败，请稍后重试');

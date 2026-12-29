@@ -369,3 +369,248 @@ export interface ScheduleRun {
   finished_at?: string | null
   error?: string | null
 }
+
+/** 消息中心（B4）：站内公告与个人通知分开展示，与小程序共用 notification_read_state */
+export interface AnnouncementItem {
+  announcement_id: string
+  title: string
+  body: string
+  content_format?: 'markdown' | 'plain'
+  level: 'info' | 'notice' | 'warning'
+  clients?: string[]
+  pinned: boolean
+  popup_enabled: boolean
+  start_at?: string | null
+  end_at?: string | null
+  published_at?: string | null
+  is_read: boolean
+  read_at?: string | null
+}
+
+export interface NotificationItem {
+  notification_id: string
+  type: string
+  title: string
+  body: string
+  content_format?: 'markdown' | 'plain'
+  level: string
+  link?: string
+  related_ref?: string
+  mandatory?: boolean
+  is_read: boolean
+  read_at?: string | null
+  created_at: string
+  expires_at?: string | null
+}
+
+export interface UnreadCountResponse {
+  notifications_unread: number
+  announcements_unread: number
+  total_unread: number
+}
+
+// ------------------------------------------------------------ W4 计费中心（B5-1/B5-2/B5-3）
+export type BillingMode = 'off' | 'shadow' | 'enforce'
+
+export interface BillingAccount {
+  enabled: boolean
+  billing_mode?: BillingMode
+  detail?: string
+  account_status?: string
+  wallet_status?: string
+  available_micro?: number
+  frozen_micro?: number
+  balance_micro?: number
+  lifetime_topup_micro?: number
+  lifetime_consumed_micro?: number
+  lifetime_refund_micro?: number
+  lifetime_compensation_micro?: number
+  status?: string
+  updated_at?: string
+}
+
+export interface BillingBalance {
+  enabled: boolean
+  billing_mode?: BillingMode
+  detail?: string
+  available_micro?: number
+  frozen_micro?: number
+  balance_micro?: number
+  status?: string
+  expiring_soon?: { lot_id: string; remaining_micro: number; expires_at: string } | null
+}
+
+export interface BillingLot {
+  lot_id: string
+  source: string
+  granted_micro: number
+  remaining_micro: number
+  frozen_micro: number
+  consumed_micro: number
+  expired_micro: number
+  expires_at: string
+  status: string
+  created_at: string
+}
+
+export interface BillingTransaction {
+  tx_id: string
+  type: string
+  amount_micro: number
+  available_delta_micro: number
+  frozen_delta_micro: number
+  balance_after_micro: number
+  frozen_after_micro: number
+  ref_type: string
+  ref_id: string
+  reason: string
+  created_at: string
+}
+
+export interface BillingUsageEvent {
+  usage_event_id: string
+  context_id: string
+  event_type: string
+  model: string
+  input_tokens: number
+  output_tokens: number
+  cache_read_tokens: number
+  cache_write_tokens: number
+  reasoning_tokens: number
+  total_tokens: number
+  chargeable: boolean
+  amount_micro: number
+  billing_mode: string
+  error_kind: string
+  created_at: string
+}
+
+export interface BillingRunBill {
+  enabled: boolean
+  context_id?: string
+  billing_mode?: string
+  status?: string
+  reserved_micro?: number
+  actual_micro?: number
+  consumed_micro?: number
+  shortfall_micro?: number
+  pricing_version_id?: string
+  created_at?: string
+  settled_at?: string
+  chargeable_events?: number
+  accrued_micro?: number
+  settled_micro?: number
+  unpaid_micro?: number
+  detail?: string
+}
+
+export interface BillingPackage {
+  package_id: string
+  code: string
+  version: number
+  name: string
+  type: 'member' | 'credits' | string
+  description: string
+  price_cents: number
+  currency: string
+  credits_micro: number
+  validity_days: number
+  member_days: number
+  purchase_limit: number
+  purchase_limit_window_days: number
+  benefits: Record<string, unknown>
+  applicable_clients: string[]
+  sort_order: number
+  status: string
+  created_at: string
+  updated_at: string
+}
+
+export interface BillingOrder {
+  order_id: string
+  out_trade_no: string
+  client_type: string
+  channel: string
+  package_id: string
+  package_snapshot: Record<string, any>
+  amount_cents: number
+  currency: string
+  status: string
+  created_at: string
+  paid_at: string
+  fulfilled_at: string
+  closed_at: string
+  updated_at: string
+}
+
+export interface BillingPaymentInfo {
+  transaction_id: string
+  order_id: string
+  channel: string
+  amount_cents: number
+  payment_status: string
+  order_status: string
+  fulfilled_at: string
+  created_at: string
+  updated_at: string
+  credit_arrival: string
+}
+
+export interface BillingPayResult {
+  status: string
+  order_id: string
+  out_trade_no: string
+  transaction_id: string
+  channel: string
+  amount_cents: number
+  pay_params: Record<string, any>
+}
+
+export interface BillingRefund {
+  refund_id: string
+  refund_no: string
+  out_refund_no: string
+  order_id: string
+  amount_cents: number
+  status: string
+  payment_refund_status: string
+  credit_reclaim_status: string
+  credit_reclaim_expected_micro: number
+  credit_reclaim_actual_micro: number
+  credit_reclaim_skipped_micro: number
+  reason: string
+  reviewed_by: string
+  reviewed_at: string
+  created_at: string
+  updated_at: string
+  completed_at: string
+}
+
+export interface BillingMember {
+  enabled: boolean
+  billing_mode?: string
+  detail?: string
+  is_member?: boolean
+  expires_at?: string
+  package_code?: string
+  auto_renew?: boolean
+  subscriptions?: Array<Record<string, any>>
+  packages?: BillingPackage[]
+}
+
+export interface BillingCheckinStatus {
+  enabled: boolean
+  detail?: string
+  checkin_date?: string
+  checked_in?: boolean
+  reward_micro?: number
+  is_member?: boolean
+}
+
+export interface BillingCheckinRecord {
+  checkin_id: string
+  checkin_date: string
+  reward_micro: number
+  is_member: boolean
+  created_at: string
+}

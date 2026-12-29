@@ -4,6 +4,9 @@ exports.maskPhone = maskPhone;
 exports.formatDateTime = formatDateTime;
 exports.formatBytes = formatBytes;
 exports.getErrorMessage = getErrorMessage;
+exports.formatCredits = formatCredits;
+exports.formatCents = formatCents;
+exports.creditsToMicro = creditsToMicro;
 /** 通用格式化与错误文案处理（M0） */
 const constants_1 = require("../config/constants");
 function maskPhone(phone) {
@@ -44,4 +47,23 @@ function getErrorMessage(error, fallback = constants_1.ERROR_TEXT.FEATURE_UNAVAI
         return error;
     }
     return fallback;
+}
+/** 积分 micro → 展示口径（1 积分 = 1,000,000 micro）。 */
+function formatCredits(micro) {
+    if (micro === null || micro === undefined || !Number.isFinite(micro)) {
+        return '—';
+    }
+    return (micro / 1000000).toLocaleString('zh-CN', { maximumFractionDigits: 2 });
+}
+/** 金额分 → 展示口径（默认 CNY）。 */
+function formatCents(cents, currency = 'CNY') {
+    if (cents === null || cents === undefined || !Number.isFinite(cents)) {
+        return '—';
+    }
+    const symbol = currency === 'CNY' ? '¥' : `${currency} `;
+    return `${symbol}${(cents / 100).toFixed(2)}`;
+}
+/** 积分输入（积分）→ micro 整数，仅用于向服务端提交业务数量。 */
+function creditsToMicro(value) {
+    return Math.round(Number(value || 0) * 1000000);
 }

@@ -43,3 +43,25 @@ export function getErrorMessage(error: unknown, fallback: string = ERROR_TEXT.FE
   }
   return fallback;
 }
+
+/** 积分 micro → 展示口径（1 积分 = 1,000,000 micro）。 */
+export function formatCredits(micro?: number | null): string {
+  if (micro === null || micro === undefined || !Number.isFinite(micro)) {
+    return '—';
+  }
+  return (micro / 1000000).toLocaleString('zh-CN', { maximumFractionDigits: 2 } as Intl.NumberFormatOptions);
+}
+
+/** 金额分 → 展示口径（默认 CNY）。 */
+export function formatCents(cents?: number | null, currency: string = 'CNY'): string {
+  if (cents === null || cents === undefined || !Number.isFinite(cents)) {
+    return '—';
+  }
+  const symbol = currency === 'CNY' ? '¥' : `${currency} `;
+  return `${symbol}${(cents / 100).toFixed(2)}`;
+}
+
+/** 积分输入（积分）→ micro 整数，仅用于向服务端提交业务数量。 */
+export function creditsToMicro(value: number): number {
+  return Math.round(Number(value || 0) * 1000000);
+}

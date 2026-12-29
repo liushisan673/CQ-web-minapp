@@ -465,7 +465,7 @@ def test_j04_deletion_reauth_revoke_all_gate_and_withdraw(db, monkeypatch):
     assert db.query("SELECT COUNT(*) FROM audit_event")[0][0] >= audit_before
 
 
-def test_j04_completion_closed_until_billing_no_fake_success(db):
+def test_j04_completion_with_billing_cleanup(db):
     product = _product_client()
     phone = "13900001006"
     reg = _register_phone(product, db, phone)
@@ -489,7 +489,11 @@ def test_j04_completion_closed_until_billing_no_fake_success(db):
     assert cooling.json()["code"] == "deletion_cooling_off"
     assert cooling.json()["remaining_seconds"] > 0
 
-    # 模拟冷静期已到期：期满清理依赖 B5-1 保持关闭，返回 501 且不改数据
+    # 模拟冷静期已到期：期满完成清理（账号停用匿名化/释放手机号/计费账户 closed/
+    # 消费端数据清理；财务按伪名保留；Core 数据不变）
+    from cangqing_product import billing
+
+    billing.resolve_personal_account(db, user_id, "default")
     past = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
     db.execute(
         "UPDATE auth_user SET deletion_effective_at = ? WHERE tenant_id = 'default' AND username = ?",
@@ -497,20 +501,31 @@ def test_j04_completion_closed_until_billing_no_fake_success(db):
     )
     core_before = {table: db.query(f"SELECT COUNT(*) FROM {table}")[0][0] for table in core_tables}
     due = product.post("/api/auth/account/delete/confirm", headers=headers)
-    assert due.status_code == 501
-    assert due.json()["code"] == "account_deletion_completion_unavailable"
-    assert due.json()["status"] == "pending_deletion"
+    assert due.status_code == 200, due.text
+    body = due.json()
+    assert body["status"] == "deleted"
+    assert body["code"] == "account_deletion_completed"
+    assert body["cleaned"]["bill_account_closed"] is True
+    assert body["cleaned"]["phone_released"] is True
     row = db.query(
-        "SELECT status, deleted_at, deletion_requested_at, deletion_effective_at, user_id "
-        "FROM auth_user WHERE tenant_id = 'default' AND username = ?",
-        (phone,),
+        "SELECT status, deleted_at, deletion_requested_at, deletion_effective_at, user_id, "
+        "username, mobile FROM auth_user WHERE tenant_id = 'default' AND user_id = ?",
+        (user_id,),
     )[0]
-    assert row[0] == "active" and row[1] is None and row[2] is not None and row[4] == user_id
+    assert row[0] == "disabled" and row[1] is not None and row[2] is not None
+    assert row[4] == user_id
+    assert str(row[5]).startswith("deleted_") and str(row[6]) == ""
+    assert db.query("SELECT COUNT(*) FROM auth_user WHERE mobile = ?", (phone,))[0][0] == 0
+    acct = db.query("SELECT status FROM billing_account WHERE user_id = ?", (user_id,))
+    assert acct and acct[0][0] == "closed"
+    wallet = db.query("SELECT status FROM credit_wallet WHERE user_id = ?", (user_id,))
+    assert wallet and wallet[0][0] == "frozen"
     core_after = {table: db.query(f"SELECT COUNT(*) FROM {table}")[0][0] for table in core_tables}
     assert core_before == core_after
-    # 未完成前仍可撤销且不重复建户
-    assert product.post("/api/auth/account/delete/withdraw", headers=headers).status_code == 200
-    assert db.query("SELECT COUNT(*) FROM auth_user WHERE mobile = ?", (phone,))[0][0] == 1
+    # 完成注销后不可找回/撤销（终态）
+    withdrawn = product.post("/api/auth/account/delete/withdraw", headers=headers)
+    assert withdrawn.status_code in (401, 403)
+    assert db.query("SELECT COUNT(*) FROM auth_user WHERE user_id = ?", (user_id,))[0][0] == 1
 
 
 # ------------------------------------------------------------------ J-19
@@ -768,6 +783,8 @@ def test_w2_anonymous_whitelist_and_other_endpoints_401(db, monkeypatch):
         ("GET", "/api/auth/wechat/callback", None),
         ("GET", "/api/privacy/documents/privacy_policy/current", None),
         ("GET", "/api/privacy/documents/privacy_policy/versions/2026.12", None),
+        ("POST", "/api/billing/payments/callback/mock", {}),
+        ("POST", "/api/billing/payments/callback/wechat_web", {}),
     ]
     for method, path, payload in public:
         resp = gw.request(method, path, json=payload)
@@ -797,6 +814,7 @@ def test_w2_anonymous_whitelist_and_other_endpoints_401(db, monkeypatch):
         ("POST", "/api/ops/accounts", {}),
         ("GET", "/api/ops/audit", None),
         ("GET", "/api/billing/ops/audit", None),
+        ("POST", "/api/billing/orders", {"package_id": "pkg-x"}),
     ]
     for method, path, payload in protected:
         resp = gw.request(method, path, json=payload)

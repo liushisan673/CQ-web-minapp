@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   AccountBookOutlined,
+  BellOutlined,
   CaretDownOutlined,
   CaretRightOutlined,
   ClockCircleOutlined,
@@ -35,6 +36,7 @@ const NAV_ITEMS = [
   { key: 'minor', path: '/minor-mode', label: '未成年模式', icon: <SafetyCertificateOutlined /> },
   { key: 'wechat', path: '/wechat-bot', label: '我的机器人', icon: <RobotOutlined /> },
   { key: 'schedules', path: '/schedules', label: '定时任务', icon: <ClockCircleOutlined /> },
+  { key: 'messages', path: '/messages', label: '消息中心', icon: <BellOutlined /> },
   { key: 'settings', path: '/settings', label: '设置', icon: <SettingOutlined /> },
 ]
 
@@ -108,6 +110,7 @@ export default function AppShell({
     | null
   >(null)
   const [renameSaving, setRenameSaving] = useState(false)
+  const [messagesUnread, setMessagesUnread] = useState(0)
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -119,6 +122,29 @@ export default function AppShell({
     setSearchOpen(false)
     setSearchText('')
   }, [route.path])
+
+  useEffect(() => {
+    if (!me?.authenticated) {
+      setMessagesUnread(0)
+      return
+    }
+    let cancelled = false
+    const sync = () => {
+      void api.unreadCount()
+        .then((result) => {
+          if (!cancelled) setMessagesUnread(Number(result.total_unread) || 0)
+        })
+        .catch(() => {
+          // 未读数不可用时不展示假徽标
+        })
+    }
+    sync()
+    window.addEventListener('cq:messages-changed', sync)
+    return () => {
+      cancelled = true
+      window.removeEventListener('cq:messages-changed', sync)
+    }
+  }, [me?.authenticated, route.path])
 
   function toggleCollapsed() {
     setCollapsed((prev) => {
@@ -491,6 +517,11 @@ export default function AppShell({
             >
               {item.icon}
               <span className="cq-nav-label">{item.label}</span>
+              {item.key === 'messages' && messagesUnread > 0 && (
+                <span className="cq-nav-badge" aria-label={`${messagesUnread} 条未读`}>
+                  {messagesUnread > 99 ? '99+' : messagesUnread}
+                </span>
+              )}
             </button>
           ))}
           <div className="cq-sidebar-account">

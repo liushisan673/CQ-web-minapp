@@ -1,0 +1,89 @@
+<view class="cq-mini-page credits-page {{themeClass}}">
+  <nav-bar title="订单详情" subtitle="支付成功与积分到账分开展示" showBack="{{true}}" />
+
+  <scroll-view class="credits-scroll" scroll-y enhanced show-scrollbar="{{false}}">
+    <view class="credits-content">
+      <block wx:if="{{loading}}">
+        <view class="credits-card cq-mini-card"><skeleton rows="{{4}}" /></view>
+      </block>
+      <block wx:elif="{{error}}">
+        <view class="credits-card cq-mini-card"><error-state title="订单加载失败" message="{{error}}" bind:retry="handleRetry" /></view>
+      </block>
+      <block wx:else>
+        <view class="credits-card cq-mini-card">
+          <view class="credits-item__head">
+            <text class="credits-card__title" style="margin-bottom: 0;">{{packageName}}</text>
+            <text class="credits-pill {{statusTone}}">{{statusLabel}}</text>
+          </view>
+          <view class="credits-row"><text class="credits-row__label">订单号</text><text class="credits-row__value">{{order.out_trade_no}}</text></view>
+          <view class="credits-row"><text class="credits-row__label">金额</text><text class="credits-row__value">{{amountLabel}}</text></view>
+          <view class="credits-row"><text class="credits-row__label">套餐快照</text><text class="credits-row__value">{{snapshotLabel || '—'}}</text></view>
+          <view class="credits-row"><text class="credits-row__label">客户端 / 渠道</text><text class="credits-row__value">{{order.client_type}} · {{order.channel || '—'}}</text></view>
+        </view>
+
+        <view class="credits-card cq-mini-card">
+          <view class="credits-card__title">状态时间线</view>
+          <view class="credits-row"><text class="credits-row__label">创建订单</text><text class="credits-row__value">{{createdLabel}}</text></view>
+          <view class="credits-row"><text class="credits-row__label">支付成功</text><text class="credits-row__value">{{paidLabel}}</text></view>
+          <view class="credits-row"><text class="credits-row__label">积分到账（履约）</text><text class="credits-row__value">{{fulfilledLabel}}</text></view>
+          <view class="credits-row"><text class="credits-row__label">关闭时间</text><text class="credits-row__value">{{closedLabel}}</text></view>
+          <view wx:if="{{order.status === 'paid'}}" class="credits-banner is-warning">支付成功，积分到账中：请稍后刷新，到账以服务端履约状态为准（支付成功 ≠ 到账）。</view>
+        </view>
+
+        <view class="credits-card cq-mini-card">
+          <view class="credits-card__title">支付交易</view>
+          <view wx:if="{{payments.length === 0}}" class="mine-empty">暂无支付交易</view>
+          <view wx:for="{{payments}}" wx:key="transactionId" class="credits-item">
+            <view class="credits-item__head">
+              <text class="credits-item__title">{{item.channel}}</text>
+              <text class="credits-pill">{{item.status}}</text>
+            </view>
+            <view class="credits-item__desc">交易 ID：{{item.transactionId}} · {{item.amountLabel}}</view>
+          </view>
+        </view>
+
+        <view class="credits-btn-row" style="margin-bottom: 20rpx;">
+          <view wx:if="{{canPay}}" class="cq-mini-btn cq-mini-btn--primary mine-btn-sm {{paying ? 'cq-mini-btn--disabled' : ''}}" hover-class="cq-mini-pressed" bindtap="handleContinuePay">{{paying ? '处理中…' : '继续支付'}}</view>
+          <view wx:if="{{canCancel}}" class="cq-mini-btn mine-btn-sm" hover-class="cq-mini-pressed" bindtap="handleCancel">关闭订单</view>
+          <view wx:if="{{canRefund}}" class="cq-mini-btn mine-btn-sm" hover-class="cq-mini-pressed" bindtap="openRefund">申请退款</view>
+          <view class="cq-mini-btn mine-btn-sm cq-mini-btn--ghost" hover-class="cq-mini-pressed" bindtap="handleRetry">刷新状态</view>
+        </view>
+
+        <view class="credits-card cq-mini-card">
+          <view class="credits-card__title">退款记录（人民币退款与积分回收双轴）</view>
+          <view wx:if="{{refunds.length === 0}}" class="mine-empty">暂无退款记录</view>
+          <view wx:for="{{refunds}}" wx:key="id" class="credits-item">
+            <view class="credits-item__head">
+              <text class="credits-item__title">{{item.refundNo}}</text>
+              <text class="credits-pill">{{item.statusLabel}}</text>
+            </view>
+            <view class="credits-item__desc">金额：{{item.amountLabel}} · 人民币退款：{{item.payAxis}} · 积分回收：{{item.creditAxis}}</view>
+            <view class="credits-item__desc">原因：{{item.reason}}</view>
+          </view>
+          <view class="credits-hint">已消耗积分对应金额不支持自动退款；超过 12 个月订单不支持自动退款；同一账号同时仅允许一笔处理中退款申请。</view>
+        </view>
+      </block>
+    </view>
+  </scroll-view>
+
+  <view wx:if="{{refundOpen}}" class="mine-sheet-mask" bindtap="closeRefund">
+    <view class="mine-sheet" catchtap="noop">
+      <view class="mine-sheet__title">申请退款</view>
+      <view class="credits-banner is-warning">退款规则：仅 CNY 订单支持；已消耗积分对应金额不支持自动退款；超过 12 个月不支持自动退款；同一账号同时仅允许一笔处理中退款；支付退款成功后才回收积分；通过后一般 5 个工作日内原路退回；可退金额为预估，以到账为准。</view>
+      <view class="mine-form-field">
+        <text class="mine-label">退款金额（元，可留空，由系统按规则预估可退金额）</text>
+        <input class="credits-input" type="digit" value="{{refundAmountYuan}}" placeholder="留空由系统按规则计算" bindinput="onRefundAmountInput" />
+      </view>
+      <view class="mine-form-field">
+        <text class="mine-label">退款原因（必填）</text>
+        <textarea class="credits-textarea" maxlength="500" value="{{refundReason}}" placeholder="请说明退款原因" bindinput="onRefundReasonInput" />
+      </view>
+      <view wx:if="{{refundError}}" class="credits-banner is-error">{{refundError}}</view>
+      <view wx:if="{{refundTip}}" class="credits-banner">{{refundTip}}</view>
+      <view class="credits-btn-row">
+        <view class="cq-mini-btn cq-mini-btn--primary mine-btn-sm {{refundSubmitting ? 'cq-mini-btn--disabled' : ''}}" hover-class="cq-mini-pressed" bindtap="submitRefund">{{refundSubmitting ? '提交中…' : '提交申请'}}</view>
+        <view class="cq-mini-btn mine-btn-sm cq-mini-btn--ghost" hover-class="cq-mini-pressed" bindtap="closeRefund">关闭</view>
+      </view>
+    </view>
+  </view>
+</view>

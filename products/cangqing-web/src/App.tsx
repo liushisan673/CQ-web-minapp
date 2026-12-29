@@ -17,6 +17,7 @@ const MinorModePage = lazy(() => import('./pages/MinorModePage'))
 const RecycleBinPage = lazy(() => import('./pages/RecycleBinPage'))
 const WechatBotPage = lazy(() => import('./pages/WechatBotPage'))
 const SchedulesPage = lazy(() => import('./pages/SchedulesPage'))
+const MessagesPage = lazy(() => import('./pages/MessagesPage'))
 const SettingsPage = lazy(() => import('./pages/SettingsPage'))
 const ProfileModal = lazy(() => import('./components/ProfileModal'))
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'))
@@ -196,6 +197,8 @@ export default function App() {
     page = <WechatBotPage />
   } else if (route.path === '/schedules') {
     page = <SchedulesPage />
+  } else if (route.path === '/messages') {
+    page = <MessagesPage />
   } else if (route.path === '/login') {
     // 未登录进入登录页，已登录时上面的 effect 会跳转首页
     if (me?.auth_enabled && !me.authenticated) {

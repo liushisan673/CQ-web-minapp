@@ -17,6 +17,8 @@ export const DEV_PERMISSIONS: string[] = [
   'ops.mcp.read',
   'ops.mcp.manage',
   'ops.mcp.emergency_manage',
+  'ops.model.read',
+  'ops.model.manage',
   'ops.endconfig.read',
   'ops.endconfig.manage',
   'ops.endconfig.publish',

@@ -49,7 +49,7 @@ def _record_db_duration(duration_ms: float) -> None:
     _metrics_module().record_db_duration(duration_ms)
 
 #: 迁移版本（与 deploy/migrations 文件名前缀对应）
-CURRENT_VERSION = "076"
+CURRENT_VERSION = "079"
 
 _DEFAULT_DATA_DIR = Path(os.environ.get("CQ_DATA_DIR", "data"))
 
@@ -173,6 +173,34 @@ TABLES = [
     "notification_delivery",
     "notification_read_state",
     "notification_preference",
+    "billing_account",
+    "credit_wallet",
+    "credit_lot",
+    "credit_transaction",
+    "billing_context",
+    "credit_reservation",
+    "credit_reservation_lot",
+    "billing_settlement",
+    "pricing_version",
+    "model_pricing",
+    "resource_pricing",
+    "billing_rule",
+    "billing_outbox",
+    "billing_audit_log",
+    "billing_execution",
+    "usage_event",
+    "billing_detail",
+    "provider_cost_record",
+    "billing_package",
+    "billing_subscription",
+    "commerce_order",
+    "payment_transaction",
+    "payment_callback_log",
+    "refund_order",
+    "payment_reconciliation",
+    "payment_reconciliation_diff",
+    "billing_payment_channel",
+    "user_checkin",
 ]
 
 

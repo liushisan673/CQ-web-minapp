@@ -955,17 +955,37 @@ export default function SettingsPage({
                       <span className="cq-ios-label">版本</span>
                       <span className="cq-ios-value">Web 0.1.0</span>
                     </div>
+                  </div>
+                  <div className="cq-ios-section-label">协议与说明（当前生效版本）</div>
+                  <div className="cq-ios-group">
+                    {PRIVACY_DOCS.map((entry) => (
+                      <button
+                        key={entry.type}
+                        type="button"
+                        className="cq-ios-row is-action"
+                        onClick={() => setDocModal({ open: true, docType: entry.type, title: entry.label })}
+                      >
+                        <span className="cq-ios-icon is-purple"><FileTextOutlined /></span>
+                        <span className="cq-ios-label">{entry.label}</span>
+                        <RightOutlined className="cq-ios-arrow" />
+                      </button>
+                    ))}
                     <button
                       type="button"
                       className="cq-ios-row is-action"
-                      onClick={() => setDocModal({ open: true, docType: 'privacy_policy', title: '隐私政策' })}
+                      onClick={() => setDocModal({ open: true, docType: DEVICE_NOTICE.type, title: DEVICE_NOTICE.label })}
                     >
-                      <span className="cq-ios-icon is-purple"><FileTextOutlined /></span>
-                      <span className="cq-ios-label">隐私政策</span>
+                      <span className="cq-ios-icon is-blue"><LockOutlined /></span>
+                      <span className="cq-ios-label">{DEVICE_NOTICE.label}</span>
                       <RightOutlined className="cq-ios-arrow" />
                     </button>
                   </div>
-                  <p className="cq-ios-footnote">网页端与小程序共用统一账号、个人工作区与年级绑定。</p>
+                  <p className="cq-ios-footnote">
+                    网页端与小程序共用统一账号、个人工作区与年级绑定；协议文本以服务端当前生效版本为准，未发布时显示「暂未开通」，不展示占位文本。
+                  </p>
+                  <p className="cq-ios-footnote">
+                    数据保留边界：删除项目/对话/文件与注销账号仅清理消费端自身数据；Core 执行数据按现有机制保留，不承诺彻底删除或全链路清除。
+                  </p>
                 </>
               )}
             </div>

@@ -714,9 +714,14 @@ export default function ChatPage({
     }
   }
 
-  // 路由会话切换：同一路由不重置；created→navigate 时 sessionIdRef 已同步，不重复加载
+  // 路由会话切换：同一路由不重置；created→navigate 时 sessionIdRef 已同步，不重复加载。
+  // 首次挂载（含刷新/直接打开带 sessionId 的链接）必须真实加载历史消息，
+  // 不能因初始 sessionIdRef 已等于路由 sessionId 而跳过。
+  const routeInitializedRef = useRef(false)
   useEffect(() => {
-    if (routeSessionId === sessionIdRef.current) return
+    const firstMount = !routeInitializedRef.current
+    routeInitializedRef.current = true
+    if (!firstMount && routeSessionId === sessionIdRef.current) return
     sessionIdRef.current = routeSessionId
     setSessionId(routeSessionId)
     setInput('')
@@ -744,6 +749,48 @@ export default function ChatPage({
       deltaFrameRef.current = null
     }
   }, [])
+
+  // 跨端会话同步：订阅当前会话 SSE，另一端写入/更新消息时自动重载，不打断本端发送。
+  useEffect(() => {
+    if (!routeSessionId || typeof EventSource === 'undefined') return undefined
+    const sid = routeSessionId
+    let disposed = false
+    let reloadTimer: number | null = null
+    let stream: EventSource | null = null
+
+    const reloadFromServer = () => {
+      if (disposed || sendingRef.current || sessionIdRef.current !== sid) return
+      void reloadSessionMessages(sid, sessionProjectIdRef.current)
+      const pid = sessionProjectIdRef.current
+      if (pid) void refreshSessions(pid)
+    }
+    const scheduleReload = () => {
+      if (disposed || sendingRef.current) return
+      if (reloadTimer !== null) return
+      reloadTimer = window.setTimeout(() => {
+        reloadTimer = null
+        reloadFromServer()
+      }, 350)
+    }
+    stream = new EventSource(`/api/sessions/${encodeURIComponent(sid)}/stream`, {
+      withCredentials: true,
+    })
+    stream.addEventListener('message', scheduleReload)
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') reloadFromServer()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      disposed = true
+      if (reloadTimer !== null) {
+        window.clearTimeout(reloadTimer)
+        reloadTimer = null
+      }
+      document.removeEventListener('visibilitychange', onVisible)
+      stream?.close()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeSessionId, refreshSessions])
 
   async function resolveProjectId(allowCreate = true): Promise<string | null> {
     if (sessionProjectIdRef.current) return sessionProjectIdRef.current
@@ -818,6 +865,15 @@ export default function ChatPage({
       activeRunIdRef.current = runId
       setActiveRunId(runId)
     } catch (caught) {
+      if (caught instanceof ApiError && caught.code === 'quota_exhausted') {
+        // 额度不足：展示充值引导提示，不把业务拒绝显示为系统故障，不自动下单/重复提交
+        message.warning('积分不足，暂时无法继续对话')
+        setMessages((prev) => [...prev, {
+          id: newId(), role: 'notice',
+          content: '积分不足，本次请求未创建运行任务。请前往「消费记录」充值或查看积分明细后重试。',
+        }])
+        return
+      }
       message.error((caught as Error).message || '发送失败')
       setMessages((prev) => [...prev, {
         id: newId(), role: 'system', content: `发送失败：${(caught as Error).message || '请稍后重试'}`,

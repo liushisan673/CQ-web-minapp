@@ -8,6 +8,7 @@ const format_1 = require("../../utils/format");
 const chat_transfer_1 = require("../../utils/chat-transfer");
 const chat_1 = require("../../api/chat");
 const workspace_1 = require("../../api/workspace");
+const notifications_1 = require("../../api/notifications");
 const CHAT_PAGE = '/pkg-chat/pages/chat/index';
 const SESSIONS_PAGE = '/pkg-chat/pages/sessions/index';
 function fileExt(name) {
@@ -22,6 +23,8 @@ Page({
         uploading: false,
         recent: [],
         attachments: [],
+        popupVisible: false,
+        popupAnnouncement: null,
     },
     onLoad() {
         this.applyTheme();
@@ -29,9 +32,56 @@ Page({
     onShow() {
         this.applyTheme();
         void this.syncLoginAndRecent();
+        void this.checkPopupAnnouncement();
+    },
+    onHide() {
+        this._popupCheckedThisShow = false;
     },
     applyTheme() {
         this.setData({ themeClass: (0, theme_1.getThemeClass)((0, theme_1.getThemeMode)()) });
+    },
+    /** 每次进入首页只检查并展示一条未读弹窗公告；无数据/接口不可用时静默不弹。 */
+    async checkPopupAnnouncement() {
+        if (this._popupCheckedThisShow) {
+            return;
+        }
+        this._popupCheckedThisShow = true;
+        try {
+            const state = await (0, auth_1.loadAuthState)(false);
+            if (state.mode !== 'authenticated' && state.mode !== 'dev') {
+                return;
+            }
+            const item = await (0, notifications_1.getPopupAnnouncement)('miniapp');
+            if (!item || !item.announcement_id) {
+                return;
+            }
+            this.setData({
+                popupAnnouncement: {
+                    announcement_id: item.announcement_id,
+                    title: String(item.title || '').trim() || '平台公告',
+                    body: String(item.body || ''),
+                    level: item.level === 'warning' ? 'warning' : (item.level === 'notice' ? 'notice' : 'info'),
+                    publishedLabel: (0, format_1.formatDateTime)(item.published_at || ''),
+                },
+                popupVisible: true,
+            });
+        }
+        catch (error) {
+            // 未就绪/网络异常不弹窗、不写死公告
+        }
+    },
+    async handlePopupClose(event) {
+        const announcementId = String(event.detail && event.detail.announcementId || '');
+        this.setData({ popupVisible: false });
+        if (!announcementId) {
+            return;
+        }
+        try {
+            await (0, notifications_1.readAnnouncement)(announcementId, 'miniapp');
+        }
+        catch (error) {
+            wx.showToast({ title: '已读状态同步失败，请稍后重试', icon: 'none' });
+        }
     },
     async syncLoginAndRecent() {
         const state = await (0, auth_1.loadAuthState)(false);
@@ -195,10 +245,5 @@ Page({
             this.setData({ creating: false });
         }
     },
-    onShareAppMessage() {
-        return {
-            title: '知题 AI · 教育专用 AI 助手',
-            path: constants_1.PAGES.HOME,
-        };
-    },
+    _popupCheckedThisShow: false,
 });

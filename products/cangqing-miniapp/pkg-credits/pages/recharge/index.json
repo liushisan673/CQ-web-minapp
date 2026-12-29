@@ -1,0 +1,9 @@
+{
+  "usingComponents": {
+    "nav-bar": "/components/nav-bar/index",
+    "empty-state": "/components/empty-state/index",
+    "error-state": "/components/error-state/index",
+    "skeleton": "/components/skeleton/index",
+    "package-card": "/components/credits/package-card/index"
+  }
+}

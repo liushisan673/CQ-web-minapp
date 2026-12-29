@@ -1,0 +1,13 @@
+<view class="credits-card cq-mini-card">
+  <view class="credits-row">
+    <text class="credits-row__label">当前积分（可用 + 冻结）</text>
+    <text wx:if="{{statusLabel}}" class="credits-pill {{statusTone}}">{{statusLabel}}</text>
+  </view>
+  <view class="credits-big">{{balance}}</view>
+  <view class="credits-sub">可用 {{available}} · 冻结 {{frozen}}</view>
+  <view wx:if="{{expiringText}}" class="credits-banner is-warning">{{expiringText}}</view>
+  <view class="credits-row"><text class="credits-row__label">累计充值</text><text class="credits-row__value">{{topup}}</text></view>
+  <view class="credits-row"><text class="credits-row__label">累计消费</text><text class="credits-row__value">{{consumed}}</text></view>
+  <view class="credits-row"><text class="credits-row__label">累计退款</text><text class="credits-row__value">{{refund}}</text></view>
+  <view class="credits-row"><text class="credits-row__label">累计补偿</text><text class="credits-row__value">{{compensation}}</text></view>
+</view>

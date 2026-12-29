@@ -1,0 +1,40 @@
+<view class="cq-mini-page credits-page {{themeClass}}">
+  <nav-bar title="每日签到" subtitle="签到奖励由运营端配置 · 跨端同一账号状态一致" showBack="{{true}}" />
+
+  <scroll-view class="credits-scroll" scroll-y enhanced show-scrollbar="{{false}}">
+    <view class="credits-content">
+      <block wx:if="{{loading}}">
+        <view class="credits-card cq-mini-card"><skeleton rows="{{3}}" /></view>
+      </block>
+      <block wx:elif="{{error}}">
+        <view class="credits-card cq-mini-card"><error-state title="签到状态加载失败" message="{{error}}" bind:retry="handleRetry" /></view>
+      </block>
+      <block wx:elif="{{unavailable}}">
+        <empty-state title="签到暂未开通" description="{{unavailableText}}" />
+      </block>
+      <block wx:else>
+        <view class="credits-card cq-mini-card">
+          <view class="credits-card__title">今日签到（{{checkinDate}}）</view>
+          <view class="credits-big">{{checkedIn ? '已签到' : '未签到'}}</view>
+          <view class="credits-sub">{{isMember ? '会员签到奖励：' : '普通用户签到奖励：'}}{{rewardLabel}} 积分</view>
+          <view class="credits-hint">会员每日签到积分高于普通用户，具体数值由运营端配置；重复签到按服务端幂等结果提示。</view>
+          <view class="credits-btn-row">
+            <view class="cq-mini-btn mine-btn-sm {{checkedIn || submitting ? 'cq-mini-btn--disabled' : 'cq-mini-btn--primary'}}" hover-class="cq-mini-pressed" bindtap="handleCheckin">{{submitting ? '签到中…' : (checkedIn ? '今日已签到' : '立即签到')}}</view>
+          </view>
+        </view>
+
+        <view class="credits-card cq-mini-card">
+          <view class="credits-card__title">签到记录（共 {{recordsTotal}} 条）</view>
+          <view wx:if="{{records.length === 0}}" class="mine-empty">暂无签到记录</view>
+          <view wx:for="{{records}}" wx:key="id" class="credits-item">
+            <view class="credits-item__head">
+              <text class="credits-item__title">{{item.date}}</text>
+              <text class="credits-pill is-success">+{{item.reward}} 积分</text>
+            </view>
+            <view class="credits-item__desc">{{item.who}} · {{item.timeLabel}}</view>
+          </view>
+        </view>
+      </block>
+    </view>
+  </scroll-view>
+</view>

@@ -2,6 +2,9 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 const constants_1 = require("../../config/constants");
 const auth_1 = require("../../utils/auth");
+const notifications_1 = require("../../api/notifications");
+const billing_access_1 = require("../../utils/billing-access");
+const format_1 = require("../../utils/format");
 const theme_1 = require("../../utils/theme");
 const MINE_GROUPS = [
     {
@@ -77,8 +80,15 @@ const MINE_GROUPS = [
                 key: 'messages',
                 icon: '信',
                 title: '消息中心',
-                desc: '站内公告与个人通知',
-                status: '暂未开通',
+                desc: '站内公告与个人通知，与网页端共用已读状态',
+                status: '',
+            },
+            {
+                key: 'schedules',
+                icon: '时',
+                title: '定时任务',
+                desc: '只读查看任务列表与运行记录',
+                status: '',
             },
         ],
     },
@@ -125,6 +135,7 @@ Page({
         authError: '',
         userLabel: '',
         userSubLabel: '',
+        messagesUnread: 0,
         groups: MINE_GROUPS,
     },
     onLoad() {
@@ -133,6 +144,50 @@ Page({
     onShow() {
         this.applyTheme();
         this.refreshAuth(false);
+        void this.refreshUnread();
+        void this.refreshBilling();
+    },
+    async refreshBilling() {
+        const state = auth_1.authStore.get();
+        if (state.mode !== 'authenticated' && state.mode !== 'dev') {
+            return;
+        }
+        const access = await (0, billing_access_1.probeBillingAccess)();
+        const nextGroups = MINE_GROUPS.map((group) => ({
+            ...group,
+            items: group.items.map((item) => {
+                if (item.key !== 'member' && item.key !== 'credits' && item.key !== 'checkin') {
+                    return item;
+                }
+                if (!access.available) {
+                    return { ...item, status: '暂未开通' };
+                }
+                if (item.key === 'credits' && access.balance) {
+                    return {
+                        ...item,
+                        status: '',
+                        desc: `可用积分 ${(0, format_1.formatCredits)(access.balance.available_micro)} · 充值 / 订单 / 明细`,
+                    };
+                }
+                return { ...item, status: '' };
+            }),
+        }));
+        this.setData({ groups: nextGroups });
+    },
+    async refreshUnread() {
+        const state = auth_1.authStore.get();
+        if (state.mode !== 'authenticated' && state.mode !== 'dev') {
+            this.setData({ messagesUnread: 0 });
+            return;
+        }
+        try {
+            const result = await (0, notifications_1.getUnreadCount)('miniapp');
+            this.setData({ messagesUnread: Number(result.total_unread || 0) });
+        }
+        catch (error) {
+            // 未读数不可用时不展示假徽标
+            this.setData({ messagesUnread: 0 });
+        }
     },
     applyTheme() {
         const mode = (0, theme_1.getThemeMode)();
@@ -154,6 +209,7 @@ Page({
             userLabel: state.userLabel,
             userSubLabel: state.userSubLabel,
         });
+        void this.refreshUnread();
     },
     handleRetry() {
         this.refreshAuth(true);
@@ -233,6 +289,26 @@ Page({
         }
         if (key === 'settings') {
             this.goPage(constants_1.PAGES.MINE_SETTINGS);
+            return;
+        }
+        if (key === 'messages') {
+            this.goPage(constants_1.PAGES.MORE_MESSAGES);
+            return;
+        }
+        if (key === 'schedules') {
+            this.goPage(constants_1.PAGES.MORE_SCHEDULES);
+            return;
+        }
+        if (key === 'credits') {
+            this.goPage(constants_1.PAGES.CREDITS);
+            return;
+        }
+        if (key === 'member') {
+            this.goPage(constants_1.PAGES.CREDITS_MEMBER);
+            return;
+        }
+        if (key === 'checkin') {
+            this.goPage(constants_1.PAGES.CREDITS_CHECKIN);
             return;
         }
         const allEntries = MINE_GROUPS.reduce((list, group) => list.concat(group.items), []);

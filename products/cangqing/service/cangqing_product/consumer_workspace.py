@@ -776,10 +776,29 @@ def create_consumer_workspace_router(
             "AND channel IN ('', 'web') ORDER BY updated_at DESC",
             (project_id, tenant),
         )
+        from cangqing_product.runtime.kernel.projects.store import summarize_session_title
+
+        session_ids = [str(r[0]) for r in rows]
+        fallback_titles: dict[str, str] = {}
+        if session_ids:
+            placeholders = ",".join("?" for _ in session_ids)
+            title_rows = db.query(
+                "SELECT session_id, content FROM ("
+                "SELECT session_id, content, ROW_NUMBER() OVER ("
+                "PARTITION BY session_id ORDER BY created_at ASC) AS rn "
+                "FROM session_message WHERE role = 'user' AND tenant_id = ? "
+                f"AND session_id IN ({placeholders})"
+                ") t WHERE rn = 1",
+                (tenant, *session_ids),
+            )
+            fallback_titles = {
+                str(r[0]): summarize_session_title(str(r[1] or "")) for r in title_rows
+            }
         items = [
             {
                 "session_id": str(r[0]), "id": str(r[0]),
-                "title": str(r[1]), "employee_id": str(r[2] or ""),
+                "title": str(r[1] or "").strip() or fallback_titles.get(str(r[0]), ""),
+                "employee_id": str(r[2] or ""),
                 "created_at": str(r[4] or ""), "updated_at": str(r[5] or ""),
             }
             for r in rows

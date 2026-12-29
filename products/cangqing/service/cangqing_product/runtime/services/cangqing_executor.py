@@ -66,7 +66,19 @@ class CangqingKernelExecutor:
         metrics = RunMetrics.from_request(context)
         token = set_current_metrics(metrics) if metrics is not None else None
         outcome = "completed"
+        # W4/B5-2：Core metadata 透传的 billing_context_id → 进程内计量上下文
+        billing_token = None
+        billing_context_id = ""
         try:
+            from cangqing_product.billing_metering import (
+                bind_billing_context, finalize_run_billing, reset_billing_context,
+            )
+
+            metadata = getattr(context.request, "metadata", None)
+            if isinstance(metadata, dict):
+                billing_context_id = str(metadata.get("billing_context_id") or "")
+            if billing_context_id:
+                billing_token = bind_billing_context(billing_context_id)
             await self._execute(context, sink, metrics)
         except asyncio.CancelledError:
             outcome = "cancelled"
@@ -88,6 +100,15 @@ class CangqingKernelExecutor:
                     self._merge_metrics_trace(metrics, summary)
                 if token is not None:
                     reset_current_metrics(token)
+            if billing_token is not None:
+                try:
+                    finalize_run_billing(
+                        getattr(self.runner, "db", None), billing_context_id, outcome,
+                    )
+                except Exception:  # noqa: BLE001 - 结算失败不改写 Run 结果、由 outbox 恢复
+                    logger.debug("billing finalize failed", exc_info=True)
+                finally:
+                    reset_billing_context(billing_token)
 
     def _merge_metrics_trace(self, metrics: RunMetrics, summary: dict[str, Any]) -> None:
         """把指标汇总合并进 run_trace.meta（单次写入，非逐 delta）。"""
@@ -149,6 +170,17 @@ class CangqingKernelExecutor:
             self.message_store.append_message(
                 session_id, "user", request.input.message, meta=workspace_user_meta,
             )
+            try:
+                from cangqing_product.runtime.kernel.projects.store import (
+                    summarize_session_title,
+                )
+
+                title = summarize_session_title(request.input.message)
+                ensure_title = getattr(self.message_store, "ensure_session_title", None)
+                if title and callable(ensure_title):
+                    ensure_title(session_id, title)
+            except Exception:  # noqa: BLE001 - 标题生成失败不阻断主流程
+                pass
 
         # 外部渠道入口触发的人工确认中断：控制台回复「确认」/「取消」同样续跑，
         # 其他内容提示先确认，避免在挂起线程上直接开新一轮。

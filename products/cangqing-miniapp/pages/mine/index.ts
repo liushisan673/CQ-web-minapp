@@ -1,5 +1,8 @@
 import { PAGES } from '../../config/constants';
 import { AuthMode, authStore, loadAuthState, requireLogin } from '../../utils/auth';
+import { getUnreadCount } from '../../api/notifications';
+import { probeBillingAccess } from '../../utils/billing-access';
+import { formatCredits } from '../../utils/format';
 import {
   CqThemeMode,
   getThemeClass,
@@ -96,8 +99,15 @@ const MINE_GROUPS: MineGroup[] = [
         key: 'messages',
         icon: '信',
         title: '消息中心',
-        desc: '站内公告与个人通知',
-        status: '暂未开通',
+        desc: '站内公告与个人通知，与网页端共用已读状态',
+        status: '',
+      },
+      {
+        key: 'schedules',
+        icon: '时',
+        title: '定时任务',
+        desc: '只读查看任务列表与运行记录',
+        status: '',
       },
     ],
   },
@@ -145,6 +155,7 @@ Page({
     authError: '',
     userLabel: '',
     userSubLabel: '',
+    messagesUnread: 0,
     groups: MINE_GROUPS,
   },
 
@@ -155,6 +166,51 @@ Page({
   onShow() {
     this.applyTheme();
     this.refreshAuth(false);
+    void this.refreshUnread();
+    void this.refreshBilling();
+  },
+
+  async refreshBilling() {
+    const state = authStore.get();
+    if (state.mode !== 'authenticated' && state.mode !== 'dev') {
+      return;
+    }
+    const access = await probeBillingAccess();
+    const nextGroups = MINE_GROUPS.map((group) => ({
+      ...group,
+      items: group.items.map((item) => {
+        if (item.key !== 'member' && item.key !== 'credits' && item.key !== 'checkin') {
+          return item;
+        }
+        if (!access.available) {
+          return { ...item, status: '暂未开通' };
+        }
+        if (item.key === 'credits' && access.balance) {
+          return {
+            ...item,
+            status: '',
+            desc: `可用积分 ${formatCredits(access.balance.available_micro)} · 充值 / 订单 / 明细`,
+          };
+        }
+        return { ...item, status: '' };
+      }),
+    }));
+    this.setData({ groups: nextGroups });
+  },
+
+  async refreshUnread() {
+    const state = authStore.get();
+    if (state.mode !== 'authenticated' && state.mode !== 'dev') {
+      this.setData({ messagesUnread: 0 });
+      return;
+    }
+    try {
+      const result = await getUnreadCount('miniapp');
+      this.setData({ messagesUnread: Number(result.total_unread || 0) });
+    } catch (error) {
+      // 未读数不可用时不展示假徽标
+      this.setData({ messagesUnread: 0 });
+    }
   },
 
   applyTheme() {
@@ -178,6 +234,7 @@ Page({
       userLabel: state.userLabel,
       userSubLabel: state.userSubLabel,
     });
+    void this.refreshUnread();
   },
 
   handleRetry() {
@@ -262,6 +319,26 @@ Page({
     }
     if (key === 'settings') {
       this.goPage(PAGES.MINE_SETTINGS);
+      return;
+    }
+    if (key === 'messages') {
+      this.goPage(PAGES.MORE_MESSAGES);
+      return;
+    }
+    if (key === 'schedules') {
+      this.goPage(PAGES.MORE_SCHEDULES);
+      return;
+    }
+    if (key === 'credits') {
+      this.goPage(PAGES.CREDITS);
+      return;
+    }
+    if (key === 'member') {
+      this.goPage(PAGES.CREDITS_MEMBER);
+      return;
+    }
+    if (key === 'checkin') {
+      this.goPage(PAGES.CREDITS_CHECKIN);
       return;
     }
     const allEntries = MINE_GROUPS.reduce<MineEntry[]>((list, group) => list.concat(group.items), []);

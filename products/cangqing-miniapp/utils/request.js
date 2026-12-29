@@ -158,6 +158,15 @@ function messageFromPayload(payload, statusCode) {
         if (typeof body.detail === 'string' && body.detail.trim()) {
             return body.detail.trim();
         }
+        if (body.detail && typeof body.detail === 'object' && !Array.isArray(body.detail)) {
+            const obj = body.detail;
+            if (typeof obj.message === 'string' && obj.message.trim()) {
+                return obj.message.trim();
+            }
+            if (typeof obj.detail === 'string' && obj.detail.trim()) {
+                return obj.detail.trim();
+            }
+        }
         if (Array.isArray(body.detail) && body.detail.length > 0) {
             const first = body.detail[0];
             if (first && typeof first.msg === 'string' && first.msg.trim()) {
@@ -190,7 +199,16 @@ function messageFromPayload(payload, statusCode) {
 }
 function payloadCode(payload) {
     const body = payload;
-    return body && typeof body.code === 'string' ? body.code : undefined;
+    if (body && typeof body.code === 'string' && body.code) {
+        return body.code;
+    }
+    if (body && body.detail && typeof body.detail === 'object' && !Array.isArray(body.detail)) {
+        const detail = body.detail;
+        if (typeof detail.code === 'string' && detail.code) {
+            return detail.code;
+        }
+    }
+    return undefined;
 }
 function request(path, options = {}) {
     const baseUrl = env_1.ENV_CONFIG.apiBaseUrl;

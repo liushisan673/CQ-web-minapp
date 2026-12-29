@@ -49,6 +49,20 @@ if (-not $env:CQ_MASTER_KEY) {
   }
 }
 
+# 产品服务签发 Core JWT 与 Core 验签共用同一密钥（本地自动生成并持久化到 .runtime，不入库）。
+$jwtSecretFile = Join-Path $runtime "aicore.jwt.secret"
+if (-not $env:AICORE_JWT_SECRET) {
+  if (Test-Path $jwtSecretFile) {
+    $env:AICORE_JWT_SECRET = (Get-Content $jwtSecretFile -Raw).Trim()
+  } else {
+    $bytes = New-Object byte[] 32
+    [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+    $env:AICORE_JWT_SECRET = ($bytes | ForEach-Object { $_.ToString("x2") }) -join ""
+    Set-Content -Path $jwtSecretFile -Value $env:AICORE_JWT_SECRET -Encoding ascii
+  }
+}
+if (-not $env:CQ_TENANT_KEY) { $env:CQ_TENANT_KEY = "default" }
+
 $env:PYTHONPATH = "$repo;$service"
 $env:CQ_LOCAL = "1"
 $env:PYTHONIOENCODING = "utf-8"
@@ -73,18 +87,22 @@ if (-not $env:CQ_LLM_REASONING_EFFORT) { $env:CQ_LLM_REASONING_EFFORT = "none" }
 $env:CQ_KERNEL_URL = "http://127.0.0.1:$($PortBase + 1)"
 $env:CQ_CHANNEL_URL = "http://127.0.0.1:$($PortBase + 2)"
 $env:CQ_PRODUCT_URL = "http://127.0.0.1:$($PortBase + 101)"
+if (-not $env:AICORE_URL) { $env:AICORE_URL = "http://127.0.0.1:$($PortBase + 100)" }
+if (-not $env:AICORE_PORT) { $env:AICORE_PORT = "$($PortBase + 100)" }
 # W9：产品服务进程内挂载 kernel/channel/gateway 认证，只启动 gateway + scheduler + product。
 if (-not $env:CQ_RUNTIME_INPROCESS) { $env:CQ_RUNTIME_INPROCESS = "1" }
 $inprocess = $env:CQ_RUNTIME_INPROCESS -ne "0"
 
 if ($inprocess) {
   $components = [ordered]@{
+    core = $PortBase + 100
     gateway = $PortBase
     scheduler = $PortBase + 4
     product = $PortBase + 101
   }
 } else {
   $components = [ordered]@{
+    core = $PortBase + 100
     gateway = $PortBase
     kernel = $PortBase + 1
     channel = $PortBase + 2
@@ -94,11 +112,13 @@ if ($inprocess) {
   }
 }
 
-# 产品服务模块名与 legacy 组件不同，健康检查路径也不同。
+# 产品服务 / Core 模块名与 legacy 组件不同，健康检查路径也不同。
 $modules = @{
+  core = "cangqing_product.runtime.services.core_server"
   product = "cangqing_product.bff"
 }
 $healthPaths = @{
+  core = "/v1/health"
   product = "/health"
 }
 
@@ -149,12 +169,18 @@ foreach ($name in $components.Keys) {
       continue
     }
   }
-  if ($modules.ContainsKey($name)) {
+  if ($name -eq "product") {
     # 产品服务：cangqing_product.bff，端口走 CANGQING_PRODUCT_PORT，工作目录为仓库根。
     $env:CANGQING_PRODUCT_HOST = "127.0.0.1"
     $env:CANGQING_PRODUCT_PORT = "$($components[$name])"
     $module = $modules[$name]
     $workDir = $repo
+  } elseif ($name -eq "core") {
+    # AI Core 组合根：cangqing_product.runtime.services.core_server，端口走 AICORE_PORT。
+    $env:AICORE_HOST = "127.0.0.1"
+    $env:AICORE_PORT = "$($components[$name])"
+    $module = $modules[$name]
+    $workDir = $service
   } else {
     $env:CQ_PORT = "$($components[$name])"
     $module = "cangqing_product.runtime.services"

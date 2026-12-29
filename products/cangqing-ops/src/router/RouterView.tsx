@@ -5,12 +5,26 @@ import AppShell from '../layout/AppShell'
 import AgentDetailPage from '../pages/agents/AgentDetailPage'
 import AgentsPage from '../pages/agents/AgentsPage'
 import AuditCenterPage from '../pages/audit/AuditCenterPage'
+import AnnouncementsPage from '../pages/content/AnnouncementsPage'
+import BackgroundJobsPage from '../pages/content/BackgroundJobsPage'
+import EndConfigPage from '../pages/content/EndConfigPage'
+import NotificationsPage from '../pages/content/NotificationsPage'
+import PrivacyPage from '../pages/content/PrivacyPage'
+import BillingAccountsPage, { BillingAccountDetailPage } from '../pages/billing/BillingAccountsPage'
+import BillingChannelsPage from '../pages/billing/BillingChannelsPage'
+import BillingOrdersPage, { BillingOrderDetailPage } from '../pages/billing/BillingOrdersPage'
+import BillingPackagesPage from '../pages/billing/BillingPackagesPage'
+import BillingReconciliationPage from '../pages/billing/BillingReconciliationPage'
+import BillingRefundsPage from '../pages/billing/BillingRefundsPage'
+import BillingRulesPage from '../pages/billing/BillingRulesPage'
+import BillingSimulatorPage from '../pages/billing/BillingSimulatorPage'
 import DashboardPage from '../pages/DashboardPage'
 import ForbiddenPage from '../pages/ForbiddenPage'
 import ForcePasswordChangePage from '../pages/ForcePasswordChangePage'
 import LoginPage from '../pages/LoginPage'
 import ModuleSkeletonPage from '../pages/ModuleSkeletonPage'
 import NotFoundPage from '../pages/NotFoundPage'
+import ModelsPage from '../pages/models/ModelsPage'
 import OpsAccountsPage from '../pages/ops-accounts/OpsAccountsPage'
 import SettingsPage from '../pages/SettingsPage'
 import { navigate, useHashLocation } from './hash'
@@ -99,6 +113,38 @@ export default function RouterView({ themeMode, onToggleTheme }: Props) {
     content = <AuditCenterPage />
   } else if (route.kind === 'ops-accounts') {
     content = <OpsAccountsPage />
+  } else if (route.kind === 'announcements') {
+    content = <AnnouncementsPage />
+  } else if (route.kind === 'notifications') {
+    content = <NotificationsPage />
+  } else if (route.kind === 'end-config') {
+    content = <EndConfigPage />
+  } else if (route.kind === 'privacy') {
+    content = <PrivacyPage />
+  } else if (route.kind === 'background-jobs') {
+    content = <BackgroundJobsPage />
+  } else if (route.kind === 'models') {
+    content = <ModelsPage />
+  } else if (route.kind === 'billing-packages') {
+    content = <BillingPackagesPage />
+  } else if (route.kind === 'billing-rules') {
+    content = <BillingRulesPage />
+  } else if (route.kind === 'billing-channels') {
+    content = <BillingChannelsPage />
+  } else if (route.kind === 'billing-simulator') {
+    content = <BillingSimulatorPage />
+  } else if (route.kind === 'billing-accounts') {
+    content = <BillingAccountsPage />
+  } else if (route.kind === 'billing-account-detail') {
+    content = <BillingAccountDetailPage accountId={params.accountId ?? ''} />
+  } else if (route.kind === 'billing-orders') {
+    content = <BillingOrdersPage />
+  } else if (route.kind === 'billing-order-detail') {
+    content = <BillingOrderDetailPage orderId={params.orderId ?? ''} />
+  } else if (route.kind === 'billing-refunds') {
+    content = <BillingRefundsPage />
+  } else if (route.kind === 'billing-reconciliation') {
+    content = <BillingReconciliationPage />
   } else {
     content = <ModuleSkeletonPage route={route} />
   }

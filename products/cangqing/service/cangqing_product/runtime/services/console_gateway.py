@@ -64,7 +64,8 @@ _CONSUMER_PUBLIC_PATH_RE = re.compile(
     r"|auth/password/(?:login|reset)"
     r"|auth/miniapp/(?:session|refresh|phone/(?:login|register|complete))"
     r"|auth/wechat/(?:status|providers|login|callback)"
-    r"|privacy/documents/[a-z_]+/(?:current|versions/[^/]+))$"
+    r"|privacy/documents/[a-z_]+/(?:current|versions/[^/]+)"
+    r"|billing/payments/callback/(?:mock|wechat_web|alipay_web|wechat_miniapp))$"
 )
 
 #: 运营端独立会话路径：使用 cq_ops_session Cookie，不经消费端/租户鉴权，

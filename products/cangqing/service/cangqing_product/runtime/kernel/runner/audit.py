@@ -482,6 +482,16 @@ class AuditedTool:
             )
 
             record_tool_call(failed=error is not None and not interrupted)
+            # W4/B5-2 Phase 2a：主链路工具写 TOOL/RESOURCE 计量（D9 第一版 0 价，仅计量）
+            try:
+                from cangqing_product.billing_metering import record_resource_usage
+
+                record_resource_usage(
+                    self.name, duration_ms=duration_ms,
+                    failed=error is not None and not interrupted,
+                )
+            except Exception:  # noqa: BLE001 - 计量失败不影响工具执行/审计
+                pass
             payload: dict[str, Any] = {
                 "tool": self.name,
                 "call_id": call_id,

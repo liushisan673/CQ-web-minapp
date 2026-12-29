@@ -13,6 +13,7 @@ import json
 import logging
 import os
 import time
+import uuid
 from typing import Any, Literal
 
 import httpx
@@ -30,6 +31,7 @@ from cangqing_product.knowledge import create_knowledge_router
 from cangqing_product.ops import create_ops_router
 from cangqing_product.ops_agents import create_ops_agents_router
 from cangqing_product.ops_center import create_ops_center_router
+from cangqing_product.ops_models import create_ops_models_router
 from cangqing_product.packs import create_packs_router
 from cangqing_product.projects import create_projects_router
 from cangqing_product.runs import ChatRunRequest, core_event_to_web
@@ -391,7 +393,7 @@ def create_app(
 
     app.include_router(create_consumer_auth_router())
     # 消费端隐私协议与设备管理（B9-1 · migration 075；含运营端协议版本管理接口）
-    from cangqing_product.consumer_privacy import create_consumer_privacy_router
+    from cangqing_product.consumer_privacy import create_consumer_privacy_router  # pyright: ignore[reportImplicitRelativeImport]
 
     app.include_router(create_consumer_privacy_router())
     # W3/B4 通知公告统一服务 + B3-2 端配置/内部智能体治理 + B7-2 任务治理（migration 076）
@@ -407,6 +409,14 @@ def create_app(
             kernel_transport=kernel_transport,
         )
     )
+    # W4/B5-1 个人账户账务底座（migration 077；须在 ops_center 计费占位兜底路由之前注册）
+    from cangqing_product.billing import create_billing_router
+
+    app.include_router(create_billing_router())
+    # W4/B5-3 交易闭环（migration 079：套餐/订单/支付/退款/对账/渠道/会员/签到）
+    from cangqing_product.billing_commerce import create_billing_commerce_router
+
+    app.include_router(create_billing_commerce_router())
     # 运营端独立身份/会话/权限（B3-1 最小闭环；见 migration 070）
     app.include_router(create_ops_router())
     # 运营端 O9 操作审计与运营账号/角色管理（复用 migration 070 ops_* 表）
@@ -414,6 +424,14 @@ def create_app(
     # 运营端内部智能体模块（复用 kernel 员工/技能实现；只接受运营会话）
     app.include_router(
         create_ops_agents_router(
+            kernel_base_url=kernel_url,
+            kernel_transport=kernel_transport,
+            tenant_key=default_tenant,
+        )
+    )
+    # 运营端模型管理（受控复用 kernel 模型配置实现；只接受运营会话）
+    app.include_router(
+        create_ops_models_router(
             kernel_base_url=kernel_url,
             kernel_transport=kernel_transport,
             tenant_key=default_tenant,
@@ -487,12 +505,41 @@ def create_app(
             metadata = core_request.setdefault("metadata", {})
             metadata["_perf"] = perf
         idempotency_key = request.headers.get("Idempotency-Key")
+        # W4/B5-2：幂等检查 → Run 准入（authorize_session）→ Session 租约 → 计费预检/预扣 → Core 创建。
+        # off 不写计费表；shadow 只建上下文；enforce 才真实冻结，额度不足不创建 Core Run。
+        from cangqing_product import billing_metering as metering
+        from cangqing_product.consumer import profile_user_id
+        from cangqing_product.runtime.storage.db import Database
+
+        billing_db = Database(tenant_id=tenant or default_tenant)
+        billing_state = metering.open_run_billing(
+            billing_db,
+            user_id=profile_user_id(tenant or default_tenant, actor),
+            client_type=str(request.headers.get("x-cq-client", "web") or "web").strip().lower() or "web",
+            idempotency_key=str(idempotency_key or f"run:{uuid.uuid4().hex}"),
+            input_text=body.message,
+            session_id=body.session_id or "",
+        )
+        if billing_state.get("status") == "quota_exhausted":
+            raise HTTPException(
+                status_code=409,
+                detail={"code": "quota_exhausted", "message": "可用积分不足，请充值后重试"},
+            )
+        if billing_state.get("context_id"):
+            core_request.setdefault("metadata", {})["billing_context_id"] = billing_state["context_id"]
         async with core_for(actor, role, tenant) as core:
             try:
                 result = await core.create_run(
                     core_request, idempotency_key=idempotency_key
                 )
             except CoreAPIError as exc:
+                # Core 创建明确失败：释放预授权（不确定失败不在此释放）
+                try:
+                    metering.on_core_create_failed(
+                        billing_db, str(billing_state.get("context_id") or ""), exc.message,
+                    )
+                except Exception:  # noqa: BLE001 - 账务补偿失败由 outbox 恢复
+                    logger.exception("billing release after core failure failed")
                 raise HTTPException(
                     status_code=exc.status_code, detail=exc.message
                 ) from exc
@@ -501,6 +548,14 @@ def create_app(
                 str(result.get("run_id") or result.get("id") or ""),
                 str(core_request.get("conversation_id") or body.session_id),
             )
+            # 拿到 run_id 后幂等绑定 Root Context（同一请求重放不重复预扣）
+            try:
+                metering.bind_run_id(
+                    billing_db, str(billing_state.get("context_id") or ""),
+                    str(result.get("run_id") or result.get("id") or ""),
+                )
+            except Exception:  # noqa: BLE001
+                logger.exception("bind_run_id failed")
             # B2/T-09：Run 版本绑定与执行快照（幂等；失败不阻断主链路）
             try:
                 from cangqing_product.consumer import profile_user_id

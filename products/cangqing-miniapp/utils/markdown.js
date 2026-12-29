@@ -2,7 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.parseInline = parseInline;
 exports.parseMarkdown = parseMarkdown;
-const INLINE_TOKEN_RE = /(`[^`]+`|\*\*[^*]+\*\*|__[^_]+__|\[[^\]]+\]\([^)]+\))/g;
+const INLINE_TOKEN_SOURCE = '(`[^`]+`|\\*\\*[^*]+\\*\\*|__[^_]+__|\\[[^\\]]+\\]\\([^)]+\\))';
 function textNode(text) {
     return { type: 'text', text };
 }
@@ -19,8 +19,9 @@ function parseInline(source) {
     const text = String(source || '');
     const nodes = [];
     let cursor = 0;
-    INLINE_TOKEN_RE.lastIndex = 0;
-    let match = INLINE_TOKEN_RE.exec(text);
+    // 每次调用独立正则实例：parseInline 递归解析粗体时不会污染外层匹配游标。
+    const pattern = new RegExp(INLINE_TOKEN_SOURCE, 'g');
+    let match = pattern.exec(text);
     while (match) {
         if (match.index > cursor) {
             nodes.push(textNode(text.slice(cursor, match.index)));
@@ -53,7 +54,7 @@ function parseInline(source) {
             nodes.push(textNode(token));
         }
         cursor = match.index + token.length;
-        match = INLINE_TOKEN_RE.exec(text);
+        match = pattern.exec(text);
     }
     if (cursor < text.length) {
         nodes.push(textNode(text.slice(cursor)));

@@ -28,7 +28,7 @@ import { useAuth } from '../../auth/AuthContext'
 import DiffSummary, { type DiffItem } from '../../components/sensitive/DiffSummary'
 import EmptyState from '../../components/common/EmptyState'
 import ErrorState from '../../components/common/ErrorState'
-import ModuleUnavailableNotice from '../../components/common/ModuleUnavailableNotice'
+import { billingOpsApi, type BillingAuditItem } from '../../api/billingOps'
 import { navigate } from '../../router/hash'
 import { formatDateTime } from '../../utils/format'
 
@@ -108,6 +108,7 @@ export default function AuditCenterPage() {
           <h2>审计中心</h2>
           <p className="cq-ops-page-desc">
             运营操作审计、计费审计与登录记录只读可检索；审计记录 append-only，不提供修改/删除/还原入口。
+            计费审计已接入真实 /api/billing/ops/audit（只读，含字段级 before/after）。
           </p>
         </div>
       </div>
@@ -727,19 +728,179 @@ function LoginAuditTab() {
 }
 
 function BillingAuditTab() {
+  const [items, setItems] = useState<BillingAuditItem[]>([])
+  const [total, setTotal] = useState(0)
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
+  const [actionFilter, setActionFilter] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [listError, setListError] = useState<string | null>(null)
+  const [selected, setSelected] = useState<BillingAuditItem | null>(null)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    setListError(null)
+    try {
+      const res = await billingOpsApi.listAudit({
+        action: actionFilter.trim() || undefined,
+        page,
+        page_size: pageSize,
+      })
+      setItems(res.items ?? [])
+      setTotal(res.total ?? 0)
+    } catch (err) {
+      setListError(errorMessage(err, '计费审计加载失败'))
+      setItems([])
+      setTotal(0)
+    } finally {
+      setLoading(false)
+    }
+  }, [actionFilter, page, pageSize])
+
+  useEffect(() => { void load() }, [load])
+
+  const columns: ColumnsType<BillingAuditItem> = [
+    {
+      title: '时间',
+      dataIndex: 'created_at',
+      key: 'created_at',
+      width: 170,
+      render: (value: string) => formatDateTime(value),
+    },
+    {
+      title: '动作',
+      key: 'action',
+      width: 230,
+      render: (_, record) => (
+        <div className="cq-ops-stack-tight">
+          <span className="cq-ops-code">{record.action}</span>
+          <span className="cq-ops-inline-muted">
+            {record.target_type || '—'}
+            {record.target_id ? ` · ${record.target_id}` : ''}
+          </span>
+        </div>
+      ),
+    },
+    {
+      title: '操作人',
+      dataIndex: 'actor_name',
+      key: 'actor_name',
+      width: 130,
+      render: (value: string) => value || '—',
+    },
+    {
+      title: '原因',
+      dataIndex: 'reason',
+      key: 'reason',
+      width: 220,
+      render: (value: string) => value || '—',
+    },
+    {
+      title: '结果',
+      key: 'result',
+      width: 90,
+      render: (_, record) => (
+        <Tag color={record.result === 'success' ? 'green' : 'orange'}>{record.result || '—'}</Tag>
+      ),
+    },
+    {
+      title: '操作',
+      key: 'actions',
+      width: 90,
+      fixed: 'right',
+      render: (_, record) => (
+        <Button size="small" onClick={() => setSelected(record)}>查看详情</Button>
+      ),
+    },
+  ]
+
   return (
-    <ModuleUnavailableNotice
-      title="计费审计暂未开通（依赖 B5-1 计费账务底座）"
-      description="计费审计依赖 billing_audit_log 与 B5-1 账务流水/支付/退款/对账数据；在计费后端就绪前不展示也不伪造任何计费审计记录。"
-      apiDeps={[
-        'GET /api/billing/ops/audit',
-        'GET /api/billing/ops/audit/{id}',
-      ]}
-      migrationDeps={['B5-1 billing_audit_log / 账务事实表']}
-      notes={[
-        '计费后端就绪后本页签将复用 O3 计费审计字段：筛选/分页/字段级 diff/敏感脱敏/只读/导出留审计。',
-        '当前操作审计与登录记录已接入真实 /api/ops/audit 与 /api/ops/auth/login-attempts 接口。',
-      ]}
-    />
+    <div className="cq-ops-stack">
+      <Alert
+        type="info"
+        showIcon
+        title="计费审计只读（append-only）"
+        description="记录计费账户调整、规则修改、套餐/渠道变更、订单处置、退款审核、对账与差异处置等敏感操作；不提供修改/删除/还原入口，不记录密钥明文。"
+      />
+      <div className="cq-ops-filter-bar">
+        <div className="cq-ops-filter-item cq-ops-filter-item-grow">
+          <Input.Search
+            allowClear
+            placeholder="按动作精确筛选，如 billing.refund.approve / billing.account.grant"
+            enterButton="搜索"
+            value={actionFilter}
+            onChange={(event) => setActionFilter(event.target.value)}
+            onSearch={() => { setPage(1); void load() }}
+          />
+        </div>
+        <div className="cq-ops-filter-item">
+          <Button icon={<ReloadOutlined />} onClick={() => void load()}>刷新</Button>
+        </div>
+      </div>
+      {listError && <Alert type="error" showIcon title={listError} />}
+      {!listError && !loading && items.length === 0 ? (
+        <EmptyState title="暂无计费审计记录" description="计费敏感写操作发生后将在此展示，记录只读不可改删。" />
+      ) : (
+        <Table<BillingAuditItem>
+          rowKey="audit_id"
+          loading={loading}
+          columns={columns}
+          dataSource={items}
+          scroll={{ x: 1000 }}
+          pagination={{
+            current: page,
+            pageSize,
+            total,
+            showSizeChanger: true,
+            showTotal: (count) => `共 ${count} 条计费审计记录`,
+            onChange: (nextPage, nextSize) => {
+              setPage(nextPage)
+              if (nextSize !== pageSize) {
+                setPageSize(nextSize)
+                setPage(1)
+              }
+            },
+          }}
+        />
+      )}
+      <Drawer
+        open={Boolean(selected)}
+        title="计费审计详情（只读）"
+        width={620}
+        onClose={() => setSelected(null)}
+        destroyOnHidden
+      >
+        {selected && (
+          <div className="cq-ops-stack">
+            <Descriptions
+              bordered
+              size="small"
+              column={1}
+              items={[
+                { key: 'audit_id', label: '审计 ID', children: <span className="cq-ops-code">{selected.audit_id}</span> },
+                { key: 'action', label: '动作', children: <span className="cq-ops-code">{selected.action}</span> },
+                {
+                  key: 'target',
+                  label: '对象',
+                  children: `${selected.target_type || '—'} · ${selected.target_id || '—'}`,
+                },
+                { key: 'actor', label: '操作人', children: selected.actor_name || '—' },
+                { key: 'reason', label: '原因', children: selected.reason || '—' },
+                { key: 'result', label: '结果', children: selected.result || '—' },
+                { key: 'created_at', label: '时间', children: formatDateTime(selected.created_at) },
+              ]}
+            />
+            <div>
+              <div className="cq-ops-muted">变更前（before）</div>
+              <pre className="cq-ops-code">{JSON.stringify(selected.before ?? {}, null, 2)}</pre>
+            </div>
+            <div>
+              <div className="cq-ops-muted">变更后（after）</div>
+              <pre className="cq-ops-code">{JSON.stringify(selected.after ?? {}, null, 2)}</pre>
+            </div>
+          </div>
+        )}
+      </Drawer>
+    </div>
   )
 }

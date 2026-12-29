@@ -167,6 +167,17 @@ def _from_database(db: Any | None = None, tenant_id: str | None = None) -> ChatM
 
 
 def get_model(db: Any | None = None, tenant_id: str | None = None) -> ChatModel:
+    """按“当前租户控制台默认模型 → 环境变量兜底 → 报错”的顺序装配。
+
+    W4/B5-2：主链路已绑定计费上下文时统一包 ``MeteredModel``（幂等包装），
+    ``off`` 或系统内部调用不包装；不改变 ``ChatModel`` 公共协议。
+    """
+    from cangqing_product.billing_metering import meter_model
+
+    return meter_model(_get_model_raw(db=db, tenant_id=tenant_id))
+
+
+def _get_model_raw(db: Any | None = None, tenant_id: str | None = None) -> ChatModel:
     """按“当前租户控制台默认模型 → 环境变量兜底 → 报错”的顺序装配。"""
     _register_builtin()
     provider = current_provider()

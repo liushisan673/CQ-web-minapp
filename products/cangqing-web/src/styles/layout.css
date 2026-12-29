@@ -390,6 +390,30 @@
   display: none;
 }
 
+.cq-nav-item {
+  position: relative;
+}
+
+.cq-nav-badge {
+  position: absolute;
+  top: 2px;
+  right: 6px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: var(--cq-radius-pill);
+  background: var(--cq-color-error);
+  color: var(--cq-color-on-primary);
+  font-size: 10px;
+  line-height: 16px;
+  text-align: center;
+}
+
+.cq-sidebar.is-collapsed .cq-nav-badge {
+  top: 0;
+  right: 2px;
+}
+
 .cq-sidebar-account {
   display: flex;
   align-items: center;

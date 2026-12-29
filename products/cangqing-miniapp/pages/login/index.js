@@ -328,8 +328,9 @@ Page({
         }
     },
     finishLogin() {
-        if (this._redirect && this._redirect.startsWith('/pages/')) {
-            wx.reLaunch({ url: this._redirect });
+        const redirect = (0, auth_flow_1.safeRedirectPath)(this._redirect);
+        if (redirect) {
+            wx.reLaunch({ url: redirect });
             return;
         }
         const pages = getCurrentPages();
