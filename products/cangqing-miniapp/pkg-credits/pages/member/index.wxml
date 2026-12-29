@@ -13,8 +13,10 @@
         <empty-state title="会员暂未开通" description="{{unavailableText}}" />
       </block>
       <block wx:else>
-        <view class="credits-card cq-mini-card">
-          <view class="credits-card__title">会员状态</view>
+        <view class="credits-card credits-card--hero">
+          <view class="credits-hero__glow credits-hero__glow--one"></view>
+          <view class="credits-hero__glow credits-hero__glow--two"></view>
+          <view class="credits-card__title">MEMBERSHIP STATUS</view>
           <view class="credits-big">{{isMember ? '会员生效中' : '普通用户'}}</view>
           <view class="credits-sub">{{isMember ? '到期时间：' + expiresLabel : '购买会员套餐后生效；会员套餐手动续费，不自动续费'}}</view>
           <view wx:if="{{packageCode && isMember}}" class="credits-hint">当前套餐：{{packageCode}}</view>
@@ -29,11 +31,12 @@
           </view>
         </view>
 
-        <view class="credits-card cq-mini-card">
-          <view class="credits-card__title">会员套餐（手动续费 / 购买）</view>
+        <view class="credits-card credits-card--catalogue cq-mini-card">
+          <view class="credits-card__title">会员套餐</view>
+          <view class="credits-catalogue__subtitle">手动续费 · 按需购买 · 无自动扣费</view>
           <view class="credits-hint" style="margin-bottom: 16rpx;">以下套餐名称、价格、周期与兑换积分全部来自运营端配置；会员每日签到积分高于普通用户（以签到页展示为准）。下单后走真实支付流程，支付成功与积分到账分开展示。</view>
           <block wx:if="{{packages.length === 0}}">
-            <empty-state title="暂无可购买会员套餐" description="运营端上架会员套餐后会展示在这里" />
+            <view class="credits-empty-panel"><view class="credits-empty-panel__icon">◇</view><view class="credits-empty-panel__title">暂无可购买会员套餐</view><view class="credits-empty-panel__desc">运营端上架会员套餐后会展示在这里</view></view>
           </block>
           <view wx:else class="credits-grid">
             <package-card
