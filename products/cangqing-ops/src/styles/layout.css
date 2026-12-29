@@ -130,3 +130,58 @@
 .cq-ops-billing-rules-page .ant-modal-body{padding:22px 24px 26px}
 @media(max-width:1180px){.cq-ops-agent-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.cq-ops-model-overview{grid-template-columns:repeat(3,minmax(0,1fr))}.cq-ops-model-overview-note{grid-column:1/-1}}
 @media(max-width:760px){.cq-ops-agent-grid{grid-template-columns:1fr}.cq-ops-model-overview{grid-template-columns:1fr 1fr}.cq-ops-model-overview-note{grid-column:1/-1}.cq-ops-rule-section{padding:15px 12px}.cq-ops-rule-section-head{flex-direction:column;gap:8px}.cq-ops-agent-card{padding:17px}}
+
+/* Final page-level refinement. Use structural selectors to keep existing route components and API logic intact. */
+.cq-ops-page:not(.cq-ops-dashboard){gap:22px}
+.cq-ops-page:not(.cq-ops-dashboard)>.cq-ops-page-header{padding:3px 2px 17px;border-bottom:1px solid var(--cq-color-border-secondary);align-items:flex-end}
+.cq-ops-page:not(.cq-ops-dashboard)>.cq-ops-page-header h2{font-size:23px;letter-spacing:-.55px;font-weight:720}
+.cq-ops-page:not(.cq-ops-dashboard)>.cq-ops-page-header .cq-ops-page-desc{max-width:900px;font-size:12px;line-height:1.8;color:var(--cq-color-text-tertiary)}
+.cq-ops-page .cq-ops-filter-bar{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;padding:15px 17px;border:1px solid var(--cq-color-border-secondary);border-radius:15px;background:var(--cq-color-bg-elevated);box-shadow:var(--cq-shadow-sm)}
+.cq-ops-page .cq-ops-filter-item{gap:7px}
+.cq-ops-page .cq-ops-filter-item>span{font-size:11px;font-weight:600;color:var(--cq-color-text-tertiary)}
+.cq-ops-page>.ant-table-wrapper,.cq-ops-page .ant-table-wrapper{overflow:hidden;border:1px solid var(--cq-color-border-secondary);border-radius:16px;background:var(--cq-color-bg-elevated);box-shadow:var(--cq-shadow-sm)}
+.cq-ops-page .ant-table{background:transparent}
+.cq-ops-page .ant-table-thead>tr>th{padding:14px 15px;background:var(--cq-color-bg-subtle);font-size:11px;font-weight:680;color:var(--cq-color-text-secondary);border-bottom:1px solid var(--cq-color-border-secondary)}
+.cq-ops-page .ant-table-tbody>tr>td{padding:14px 15px;font-size:12px;vertical-align:middle;border-bottom-color:var(--cq-color-border-secondary)}
+.cq-ops-page .ant-table-tbody>tr:hover>td{background:var(--cq-color-bg-hover)}
+.cq-ops-page .ant-pagination{padding:9px 15px}
+.cq-ops-page .ant-alert{border-radius:14px}
+.cq-ops-page .ant-tabs-nav{margin-bottom:18px}
+.cq-ops-page .ant-tabs-tab{padding:12px 5px;font-weight:580}
+.cq-ops-page .ant-tabs-ink-bar{height:3px;border-radius:4px}
+.cq-ops-page .cq-ops-provider-card{border:1px solid var(--cq-color-border-secondary);border-radius:18px;background:var(--cq-color-bg-elevated);box-shadow:var(--cq-shadow-sm);overflow:hidden}
+.cq-ops-page .cq-ops-provider-card-body{padding:21px}
+.cq-ops-page .cq-ops-section-title{font-size:14px;font-weight:680;color:var(--cq-color-text)}
+.cq-ops-page .ant-descriptions-bordered .ant-descriptions-view{border-color:var(--cq-color-border-secondary);border-radius:12px;overflow:hidden}
+.cq-ops-page .ant-descriptions .ant-descriptions-item-label{background:var(--cq-color-bg-subtle);color:var(--cq-color-text-secondary);font-size:11px}
+.cq-ops-page .ant-descriptions .ant-descriptions-item-content{font-size:12px;color:var(--cq-color-text)}
+.cq-ops-page .ant-modal .ant-modal-content,.cq-ops-page .ant-drawer .ant-drawer-content{border:1px solid var(--cq-color-border-secondary);border-radius:20px;box-shadow:var(--cq-shadow-lg)}
+.cq-ops-page .ant-modal .ant-modal-header,.cq-ops-page .ant-drawer .ant-drawer-header{background:transparent}
+.cq-ops-page .ant-modal .ant-modal-title,.cq-ops-page .ant-drawer .ant-drawer-title{font-size:16px;font-weight:700}
+.cq-ops-page .ant-form-item-label>label{font-size:12px;font-weight:600;color:var(--cq-color-text-secondary)}
+.cq-ops-page .ant-input,.cq-ops-page .ant-input-affix-wrapper,.cq-ops-page .ant-select-selector,.cq-ops-page .ant-input-number{border-radius:10px!important}
+.cq-ops-page .ant-btn{border-radius:10px;font-weight:560}
+/* Payment/order lifecycle */
+.cq-ops-page:has(.ant-steps) .cq-ops-provider-card:first-of-type{background:linear-gradient(125deg,var(--cq-color-bg-notice),var(--cq-color-bg-elevated))}
+.cq-ops-page:has(.ant-steps) .ant-steps{padding:8px 3px}
+.cq-ops-page:has(.ant-steps) .ant-steps-item-title{font-size:11px;font-weight:620}
+.cq-ops-page:has(.ant-steps) .ant-steps-item-description{font-size:10px}
+/* Financial account detail */
+.cq-ops-page:has(.ant-descriptions) .cq-ops-provider-card:first-of-type{background:linear-gradient(125deg,var(--cq-color-bg-notice),var(--cq-color-bg-elevated))}
+.cq-ops-page:has(.ant-descriptions) .ant-descriptions{margin-top:8px}
+/* Filter-led catalogues and operations queues */
+.cq-ops-page:has(.cq-ops-filter-bar)>.ant-table-wrapper{margin-top:0}
+.cq-ops-page:has(.cq-ops-filter-bar) .ant-table-tbody>tr>td:first-child{font-weight:620}
+.cq-ops-page:has(.cq-ops-filter-bar) .ant-table-tbody>tr>td .ant-tag{border-radius:7px;font-weight:560}
+/* Config and release workspaces */
+.cq-ops-page:has(.cq-ops-permission-group) .cq-ops-permission-group{padding:21px;border:1px solid var(--cq-color-border-secondary);border-radius:17px;background:var(--cq-color-bg-elevated);box-shadow:var(--cq-shadow-sm)}
+.cq-ops-page:has(.cq-ops-permission-group) .cq-ops-permission-group>h3{margin-bottom:18px}
+.cq-ops-page:has(.cq-ops-permission-group) .ant-form-item{margin-bottom:17px}
+.cq-ops-page:has(.ant-segmented)>.cq-ops-page-header .ant-segmented{padding:4px;border-radius:12px;background:var(--cq-color-bg-subtle)}
+/* Privacy / audit evidence */
+.cq-ops-page:has(.ant-descriptions) pre.cq-ops-code,.cq-ops-page pre.cq-ops-code{display:block;max-height:320px;overflow:auto;padding:14px 16px;border:1px solid var(--cq-color-border-secondary);border-radius:12px;background:var(--cq-color-bg-subtle);font-size:11px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+/* Modal and drawer ergonomics */
+.cq-ops-page .ant-modal .ant-modal-body{padding:22px 24px 26px}
+.cq-ops-page .ant-drawer .ant-drawer-body{padding:20px}
+@media(max-width:900px){.cq-ops-page:not(.cq-ops-dashboard)>.cq-ops-page-header{align-items:flex-start;flex-direction:column}.cq-ops-page-actions{flex-wrap:wrap}.cq-ops-page .cq-ops-filter-bar{align-items:stretch}.cq-ops-page .cq-ops-filter-item{flex:1 1 180px}}
+@media(max-width:640px){.cq-ops-page:not(.cq-ops-dashboard)>.cq-ops-page-header h2{font-size:20px}.cq-ops-page .cq-ops-provider-card-body{padding:15px}.cq-ops-page .ant-modal .ant-modal-body{padding:16px}.cq-ops-page .ant-pagination{padding:8px}.cq-ops-page .cq-ops-filter-bar{padding:12px}}
