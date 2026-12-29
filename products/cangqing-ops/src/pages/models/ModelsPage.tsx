@@ -551,7 +551,7 @@ export default function ModelsPage() {
   }
 
   return (
-    <div className="cq-ops-page">
+    <div className="cq-ops-page cq-ops-models-page">
       <div className="cq-ops-page-header">
         <div className="cq-ops-page-header-left">
           <h2>模型与供应商</h2>
@@ -573,6 +573,15 @@ export default function ModelsPage() {
         </div>
       </div>
 
+      {!error && (
+        <section className="cq-ops-model-overview">
+          <div className="cq-ops-model-overview-card"><span>供应商</span><strong>{providers.length}</strong><small>已接入的模型服务</small></div>
+          <div className="cq-ops-model-overview-card"><span>已启用供应商</span><strong>{providers.filter((item) => item.enabled).length}</strong><small>当前可参与模型调用</small></div>
+          <div className="cq-ops-model-overview-card"><span>模型总数</span><strong>{modelRows.length}</strong><small>供应商提供的模型条目</small></div>
+          <div className="cq-ops-model-overview-note"><strong>模型治理</strong><span>统一管理模型来源、可用状态与默认模型。密钥仅写入，不在页面回显。</span></div>
+        </section>
+      )}
+
       {error ? (
         <ErrorState
           title="模型配置加载失败"
@@ -580,7 +589,7 @@ export default function ModelsPage() {
           onRetry={() => void load()}
         />
       ) : (
-        <Tabs
+        <div className="cq-ops-model-tabs-surface"><Tabs
           items={[
             {
               key: 'providers',
@@ -643,7 +652,7 @@ export default function ModelsPage() {
               ),
             },
           ]}
-        />
+        /></div>
       )}
 
       <Modal

@@ -223,7 +223,7 @@ export default function AgentsPage() {
   ]
 
   return (
-    <div className="cq-ops-page">
+    <div className="cq-ops-page cq-ops-agents-page">
       <div className="cq-ops-page-header">
         <div className="cq-ops-page-header-left">
           <h2>内部智能体</h2>
@@ -265,22 +265,39 @@ export default function AgentsPage() {
           onRetry={() => void load()}
         />
       ) : (
-        <Card>
-          <Table<OpsAgent>
-            rowKey="employee_id"
-            size="middle"
-            loading={loading}
-            columns={columns}
-            dataSource={items}
-            scroll={{ x: 980 }}
-            pagination={{ pageSize: 10, hideOnSinglePage: true }}
-            locale={{
-              emptyText: canManage
-                ? '暂无智能体，可点击右上角「上传场景包」或「新建智能体」'
-                : '暂无智能体',
-            }}
-          />
-        </Card>
+        <section className="cq-ops-agent-library">
+          <div className="cq-ops-agent-library-head">
+            <div><strong>智能体库</strong><span>按业务角色浏览与管理内部 AI 能力</span></div>
+            <Tag color="blue">{items.length} 个智能体</Tag>
+          </div>
+          {items.length ? (
+            <div className="cq-ops-agent-grid">
+              {items.map((agent) => (
+                <article className="cq-ops-agent-card" key={agent.employee_id}>
+                  <div className="cq-ops-agent-card-top">
+                    <div className="cq-ops-agent-symbol">{(agent.display_name || agent.name || 'AI').slice(0, 1)}</div>
+                    {agentStatusTag(agent.status)}
+                  </div>
+                  <div className="cq-ops-agent-card-title">{agent.display_name || agent.name}</div>
+                  <div className="cq-ops-agent-card-id">{agent.employee_id}</div>
+                  <div className="cq-ops-agent-card-capability">{agent.capability || '尚未填写能力描述'}</div>
+                  <div className="cq-ops-agent-card-meta">
+                    <span><small>行业</small>{agent.industry || '—'}</span>
+                    <span><small>场景包</small>{agent.pack_id ? `${agent.pack_id}${agent.pack_version ? `@${agent.pack_version}` : ''}` : '自建'}</span>
+                  </div>
+                  <div className="cq-ops-agent-card-foot">
+                    <span>更新于 {formatDateTime(agent.updated_at)}</span>
+                    <Button type="primary" ghost size="small" onClick={() => navigate(`/agents/${encodeURIComponent(agent.employee_id)}`)}>
+                      {canManage ? '管理配置' : '查看详情'}
+                    </Button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <Card><Empty description={canManage ? '还没有智能体，上传场景包或新建一个智能体开始' : '还没有智能体'} /></Card>
+          )}
+        </section>
       )}
 
       <Modal

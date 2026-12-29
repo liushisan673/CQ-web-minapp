@@ -78,3 +78,55 @@
 .cq-ops-dashboard-account-foot strong{color:var(--cq-color-text);font-size:13px}
 @media(max-width:900px){.cq-ops-dashboard-columns{grid-template-columns:1fr}}
 @media(max-width:760px){.cq-ops-dashboard-welcome{align-items:flex-start;flex-direction:column;padding:22px}.cq-ops-dashboard-welcome h2{font-size:23px}.cq-ops-dashboard-section-heading{align-items:flex-start;flex-direction:column}}
+
+/* ── Page-specific UX compositions ─────────────────────────────── */
+/* Agent library: visual catalogue rather than a generic data grid. */
+.cq-ops-agents-page .cq-ops-page-header{align-items:center}
+.cq-ops-agent-library{display:flex;flex-direction:column;gap:16px}
+.cq-ops-agent-library-head{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 2px}
+.cq-ops-agent-library-head>div{display:flex;flex-direction:column;gap:4px}
+.cq-ops-agent-library-head strong{font-size:16px;color:var(--cq-color-text)}
+.cq-ops-agent-library-head span{font-size:12px;color:var(--cq-color-text-tertiary)}
+.cq-ops-agent-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.cq-ops-agent-card{min-width:0;display:flex;flex-direction:column;padding:21px;border:1px solid var(--cq-color-border-secondary);border-radius:19px;background:var(--cq-color-bg-elevated);box-shadow:var(--cq-shadow-sm);transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
+.cq-ops-agent-card:hover{transform:translateY(-2px);box-shadow:var(--cq-shadow-md);border-color:color-mix(in srgb,var(--cq-color-primary) 26%,var(--cq-color-border-secondary))}
+.cq-ops-agent-card-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.cq-ops-agent-symbol{width:46px;height:46px;display:grid;place-items:center;border-radius:15px;background:linear-gradient(145deg,var(--cq-color-primary-soft),var(--cq-color-bg-notice));color:var(--cq-color-primary);font-size:20px;font-weight:700}
+.cq-ops-agent-card-title{margin-top:18px;font-size:16px;font-weight:680;color:var(--cq-color-text)}
+.cq-ops-agent-card-id{margin-top:5px;color:var(--cq-color-text-tertiary);font:11px ui-monospace,SFMono-Regular,Menlo,monospace}
+.cq-ops-agent-card-capability{min-height:58px;margin-top:14px;color:var(--cq-color-text-secondary);font-size:12px;line-height:1.75;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.cq-ops-agent-card-meta{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px;padding:13px 0;border-top:1px solid var(--cq-color-border-secondary);border-bottom:1px solid var(--cq-color-border-secondary)}
+.cq-ops-agent-card-meta span{min-width:0;display:flex;flex-direction:column;gap:5px;color:var(--cq-color-text);font-size:12px;overflow-wrap:anywhere}
+.cq-ops-agent-card-meta small{color:var(--cq-color-text-tertiary);font-size:10px}
+.cq-ops-agent-card-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:15px}
+.cq-ops-agent-card-foot>span{min-width:0;color:var(--cq-color-text-tertiary);font-size:10px}
+.cq-ops-agent-card-foot .ant-btn{flex:0 0 auto}
+/* Models: management summary + contained tab workspace. */
+.cq-ops-model-overview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(220px,1.35fr);gap:13px}
+.cq-ops-model-overview-card,.cq-ops-model-overview-note{display:flex;flex-direction:column;gap:5px;padding:17px 19px;border:1px solid var(--cq-color-border-secondary);border-radius:16px;background:var(--cq-color-bg-elevated);box-shadow:var(--cq-shadow-sm)}
+.cq-ops-model-overview-card>span{font-size:11px;color:var(--cq-color-text-secondary)}
+.cq-ops-model-overview-card strong{font-size:27px;line-height:1.25;letter-spacing:-.8px;color:var(--cq-color-text);font-variant-numeric:tabular-nums}
+.cq-ops-model-overview-card small{font-size:10px;color:var(--cq-color-text-tertiary)}
+.cq-ops-model-overview-note{justify-content:center;background:linear-gradient(120deg,var(--cq-color-bg-notice),var(--cq-color-bg-elevated))}
+.cq-ops-model-overview-note strong{font-size:13px;color:var(--cq-color-primary)}
+.cq-ops-model-overview-note span{font-size:11px;line-height:1.65;color:var(--cq-color-text-secondary)}
+.cq-ops-model-tabs-surface{padding:8px 20px 20px;border:1px solid var(--cq-color-border-secondary);border-radius:18px;background:var(--cq-color-bg-elevated);box-shadow:var(--cq-shadow-sm)}
+.cq-ops-model-tabs-surface>.ant-tabs>.ant-tabs-nav{margin-bottom:18px}
+.cq-ops-model-tabs-surface .ant-tabs-tab{padding:13px 5px;font-weight:600}
+/* Billing rules: configuration sections become distinct work areas. */
+.cq-ops-billing-rules-page>.ant-alert{border-radius:16px;padding:16px 19px}
+.cq-ops-billing-rules-page>.cq-ops-provider-card{border-radius:18px;background:linear-gradient(120deg,var(--cq-color-bg-notice),var(--cq-color-bg-elevated))}
+.cq-ops-rule-section{display:flex;flex-direction:column;gap:14px;padding:20px 21px;border:1px solid var(--cq-color-border-secondary);border-radius:18px;background:var(--cq-color-bg-elevated);box-shadow:var(--cq-shadow-sm)}
+.cq-ops-rule-section-head{display:flex;align-items:flex-start;justify-content:space-between;gap:20px}
+.cq-ops-rule-section-kicker{margin-bottom:5px;color:var(--cq-color-primary);font-size:9px;font-weight:750;letter-spacing:1.2px}
+.cq-ops-rule-section-head h3{margin:0 0 5px;font-size:16px;font-weight:680;color:var(--cq-color-text)}
+.cq-ops-rule-section-head p{max-width:900px;margin:0;color:var(--cq-color-text-tertiary);font-size:11px;line-height:1.65}
+.cq-ops-rule-section .ant-table-wrapper{border:1px solid var(--cq-color-border-secondary);border-radius:12px;overflow:hidden}
+.cq-ops-rule-section .ant-table-thead>tr>th:first-child{padding-left:18px}
+.cq-ops-rule-section .ant-table-tbody>tr>td:first-child{padding-left:18px}
+.cq-ops-rule-section .ant-table-tbody>tr>td{padding-top:17px;padding-bottom:17px}
+.cq-ops-rule-section .ant-table-tbody>tr>td:nth-child(2){font-weight:600;font-variant-numeric:tabular-nums}
+.cq-ops-billing-rules-page .ant-modal-content{border-radius:20px}
+.cq-ops-billing-rules-page .ant-modal-body{padding:22px 24px 26px}
+@media(max-width:1180px){.cq-ops-agent-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.cq-ops-model-overview{grid-template-columns:repeat(3,minmax(0,1fr))}.cq-ops-model-overview-note{grid-column:1/-1}}
+@media(max-width:760px){.cq-ops-agent-grid{grid-template-columns:1fr}.cq-ops-model-overview{grid-template-columns:1fr 1fr}.cq-ops-model-overview-note{grid-column:1/-1}.cq-ops-rule-section{padding:15px 12px}.cq-ops-rule-section-head{flex-direction:column;gap:8px}.cq-ops-agent-card{padding:17px}}

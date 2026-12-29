@@ -348,7 +348,7 @@ export default function BillingRulesPage() {
   ].filter((section) => section.keys.length > 0)
 
   return (
-    <div className="cq-ops-page">
+    <div className="cq-ops-page cq-ops-billing-rules-page">
       <div className="cq-ops-page-header">
         <div className="cq-ops-page-header-left">
           <h2>计费规则</h2>
@@ -440,9 +440,11 @@ export default function BillingRulesPage() {
       {error && <Alert type="error" showIcon title={error} />}
 
       {sections.map((section) => (
-        <div key={section.key} className="cq-ops-stack">
-          <div className="cq-ops-section-title">{section.title}</div>
-          <div className="cq-ops-muted">{section.desc}</div>
+        <section key={section.key} className={`cq-ops-rule-section cq-ops-rule-section--${section.key}`}>
+          <div className="cq-ops-rule-section-head">
+            <div><div className="cq-ops-rule-section-kicker">BILLING CONFIGURATION</div><h3>{section.title}</h3><p>{section.desc}</p></div>
+            <Tag>{section.keys.length} 项规则</Tag>
+          </div>
           <Table
             rowKey={(key) => key}
             loading={loading}
@@ -451,7 +453,7 @@ export default function BillingRulesPage() {
             columns={buildColumns(section.keys)}
             dataSource={section.keys}
           />
-        </div>
+        </section>
       ))}
 
       {!loading && !error && sections.length === 0 && (
