@@ -1,127 +1,37 @@
-/*
- * 知题 AI 运营管理端设计 token（唯一色值来源）。
- * 组件与布局样式只允许引用变量，不写死颜色、字号、圆角、间距与阴影。
- */
+/* 知题 AI 运营端：Art Design Pro-inspired design tokens */
 :root {
-  /* 字体栈（全站唯一） */
-  --cq-font-family: "MiSans", "Source Han Sans SC", "Noto Sans SC", "PingFang SC",
-    "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
-  --cq-font-size-xs: 12px;
-  --cq-font-size-sm: 13px;
-  --cq-font-size-base: 14px;
-  --cq-font-size-md: 15px;
-  --cq-font-size-lg: 18px;
-  --cq-font-size-xl: 22px;
+  --cq-font-family: "MiSans", "Source Han Sans SC", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --cq-font-size-xs: 12px; --cq-font-size-sm: 13px; --cq-font-size-base: 14px;
+  --cq-font-size-md: 15px; --cq-font-size-lg: 18px; --cq-font-size-xl: 22px; --cq-font-size-2xl: 28px;
   --cq-line-height-base: 1.6;
-
-  /* 品牌与语义色 */
-  --cq-color-primary: #2c61b6;
-  --cq-color-primary-hover: #214d93;
-  --cq-color-primary-active: #173a70;
-  --cq-color-primary-soft: rgba(44, 97, 182, 0.10);
-  --cq-color-primary-softer: rgba(44, 97, 182, 0.06);
-  --cq-color-success: #389e0d;
-  --cq-color-warning: #d48806;
-  --cq-color-danger: #d4380d;
-  --cq-color-info: #2c61b6;
-
-  /* 文本 */
-  --cq-color-text: #151517;
-  --cq-color-text-secondary: #5c6270;
-  --cq-color-text-tertiary: #8a8f9c;
-  --cq-color-text-disabled: #b5b8c0;
-  --cq-color-text-inverse: #ffffff;
-
-  /* 背景与边框 */
-  --cq-color-bg: #ffffff;
-  --cq-color-bg-elevated: #ffffff;
-  --cq-color-bg-layout: #f5f6f8;
-  --cq-color-bg-sider: #ffffff;
-  --cq-color-bg-hover: #f4f5f7;
-  --cq-color-bg-subtle: #fafafa;
-  --cq-color-bg-notice: #fff9ed;
-  --cq-color-border: #e8e8ea;
-  --cq-color-border-secondary: #f0f0f2;
-  --cq-color-border-strong: #d9dbe1;
-
-  /* 图表配色（O5 图表使用） */
-  --cq-chart-1: #2c61b6;
-  --cq-chart-2: #5b8def;
-  --cq-chart-3: #6fbf4a;
-  --cq-chart-4: #e0a83c;
-  --cq-chart-5: #9b6bdf;
-  --cq-chart-6: #4bb8b8;
-
-  /* 圆角 */
-  --cq-radius-xs: 4px;
-  --cq-radius-sm: 8px;
-  --cq-radius-md: 10px;
-  --cq-radius-lg: 14px;
-  --cq-radius-pill: 999px;
-
-  /* 间距 */
-  --cq-space-1: 4px;
-  --cq-space-2: 8px;
-  --cq-space-3: 12px;
-  --cq-space-4: 16px;
-  --cq-space-5: 20px;
-  --cq-space-6: 24px;
-  --cq-space-7: 28px;
-  --cq-space-8: 32px;
-  --cq-space-9: 40px;
-  --cq-space-10: 48px;
-
-  /* 阴影与焦点 */
-  --cq-shadow-sm: 0 1px 2px rgba(21, 21, 23, 0.04);
-  --cq-shadow-md: 0 6px 20px rgba(21, 21, 23, 0.08);
-  --cq-focus-ring: 0 0 0 2px rgba(44, 97, 182, 0.25);
-
-  /* 布局尺寸 */
-  --cq-sider-width: 232px;
-  --cq-sider-width-collapsed: 64px;
-  --cq-topbar-height: 56px;
-  --cq-content-padding: 24px;
-  --cq-content-max-width: 1440px;
-  --cq-layout-transition: 0.2s ease;
-  --cq-z-top: 10;
+  --cq-color-primary: #3976d7; --cq-color-primary-hover: #2f65bc; --cq-color-primary-active: #28549e;
+  --cq-color-primary-soft: rgba(57,118,215,.10); --cq-color-primary-softer: rgba(57,118,215,.055);
+  --cq-color-success: #26966b; --cq-color-warning: #c88a32; --cq-color-danger: #d65353; --cq-color-info: #3976d7;
+  --cq-color-text: #202939; --cq-color-text-secondary: #667388; --cq-color-text-tertiary: #929daf;
+  --cq-color-text-disabled: #b8c0cc; --cq-color-text-inverse: #fff;
+  --cq-color-bg: #fff; --cq-color-bg-elevated: #fff; --cq-color-bg-layout: #f5f7fb;
+  --cq-color-bg-sider: #fff; --cq-color-bg-hover: #f2f5fa; --cq-color-bg-subtle: #f8fafd; --cq-color-bg-notice: #f1f6ff;
+  --cq-color-border: #e6ebf2; --cq-color-border-secondary: #eef1f5; --cq-color-border-strong: #d8e0eb;
+  --cq-chart-1: #3976d7; --cq-chart-2: #61a3d9; --cq-chart-3: #38a886; --cq-chart-4: #e2ad55; --cq-chart-5: #8e7bd0; --cq-chart-6: #d77f9d;
+  --cq-radius-xs: 5px; --cq-radius-sm: 8px; --cq-radius-md: 12px; --cq-radius-lg: 16px; --cq-radius-pill: 999px;
+  --cq-space-1: 4px; --cq-space-2: 8px; --cq-space-3: 12px; --cq-space-4: 16px; --cq-space-5: 20px;
+  --cq-space-6: 24px; --cq-space-7: 28px; --cq-space-8: 32px; --cq-space-9: 40px; --cq-space-10: 48px;
+  --cq-shadow-sm: 0 1px 3px rgba(31,48,76,.035); --cq-shadow-md: 0 12px 32px rgba(31,48,76,.085);
+  --cq-focus-ring: 0 0 0 3px rgba(57,118,215,.18);
+  --cq-sider-width: 248px; --cq-sider-width-collapsed: 68px; --cq-topbar-height: 64px;
+  --cq-content-padding: 30px; --cq-content-max-width: 1680px;
+  --cq-layout-transition: .22s cubic-bezier(.2,.75,.25,1); --cq-z-top: 10;
 }
-
 :root[data-theme="dark"] {
-  --cq-color-primary: #6e9be8;
-  --cq-color-primary-hover: #8cb0ef;
-  --cq-color-primary-active: #a9c5f5;
-  --cq-color-primary-soft: rgba(110, 155, 232, 0.16);
-  --cq-color-primary-softer: rgba(110, 155, 232, 0.08);
-  --cq-color-success: #6fbf4a;
-  --cq-color-warning: #e0a83c;
-  --cq-color-danger: #f06a4a;
-  --cq-color-info: #6e9be8;
-
-  --cq-color-text: #f5f5f7;
-  --cq-color-text-secondary: #c3c4ca;
-  --cq-color-text-tertiary: #9b9ba1;
-  --cq-color-text-disabled: #6b6b70;
-  --cq-color-text-inverse: #151517;
-
-  --cq-color-bg: #1b1b1f;
-  --cq-color-bg-elevated: #232327;
-  --cq-color-bg-layout: #151517;
-  --cq-color-bg-sider: #1b1b1f;
-  --cq-color-bg-hover: #26262b;
-  --cq-color-bg-subtle: #1f1f23;
-  --cq-color-bg-notice: #2b2418;
-  --cq-color-border: #2a2a2e;
-  --cq-color-border-secondary: #232327;
-  --cq-color-border-strong: #3a3a40;
-
-  --cq-chart-1: #6e9be8;
-  --cq-chart-2: #8cb0ef;
-  --cq-chart-3: #6fbf4a;
-  --cq-chart-4: #e0a83c;
-  --cq-chart-5: #b58ce8;
-  --cq-chart-6: #5cc9c9;
-
-  --cq-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
-  --cq-shadow-md: 0 6px 20px rgba(0, 0, 0, 0.4);
-  --cq-focus-ring: 0 0 0 2px rgba(110, 155, 232, 0.3);
+  --cq-color-primary: #82a9f2; --cq-color-primary-hover: #a0bdf7; --cq-color-primary-active: #bfd1fa;
+  --cq-color-primary-soft: rgba(130,169,242,.16); --cq-color-primary-softer: rgba(130,169,242,.08);
+  --cq-color-success: #59bd91; --cq-color-warning: #e3b45f; --cq-color-danger: #ef8585; --cq-color-info: #82a9f2;
+  --cq-color-text: #e8edf6; --cq-color-text-secondary: #aab5c7; --cq-color-text-tertiary: #8490a4;
+  --cq-color-text-disabled: #647086; --cq-color-text-inverse: #182131;
+  --cq-color-bg: #1c2431; --cq-color-bg-elevated: #232d3c; --cq-color-bg-layout: #151c27;
+  --cq-color-bg-sider: #1b2431; --cq-color-bg-hover: #293547; --cq-color-bg-subtle: #202a39; --cq-color-bg-notice: #202f47;
+  --cq-color-border: #303d50; --cq-color-border-secondary: #293548; --cq-color-border-strong: #405069;
+  --cq-chart-1: #82a9f2; --cq-chart-2: #65b5df; --cq-chart-3: #59bd91; --cq-chart-4: #e3b45f; --cq-chart-5: #aa98e8; --cq-chart-6: #e58eae;
+  --cq-shadow-sm: 0 1px 3px rgba(0,0,0,.18); --cq-shadow-md: 0 12px 32px rgba(0,0,0,.25);
+  --cq-focus-ring: 0 0 0 3px rgba(130,169,242,.22);
 }

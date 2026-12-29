@@ -194,3 +194,26 @@
     display: none;
   }
 }
+
+/* Dashboard composition */
+.cq-ops-dashboard{gap:26px}
+.cq-ops-dashboard-welcome{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:28px 30px;border:1px solid var(--cq-color-border-secondary);border-radius:16px;background:linear-gradient(115deg,var(--cq-color-bg-elevated),var(--cq-color-bg-notice));box-shadow:var(--cq-shadow-sm)}
+.cq-ops-dashboard-kicker{margin-bottom:8px;color:var(--cq-color-primary);font-size:10px;font-weight:700;letter-spacing:1.4px}
+.cq-ops-dashboard-welcome h2{margin:0 0 7px;font-size:26px;letter-spacing:-.5px;color:var(--cq-color-text)}
+.cq-ops-dashboard-welcome p{margin:0;color:var(--cq-color-text-secondary);font-size:13px}
+.cq-ops-dashboard-welcome-meta{display:flex;gap:8px;flex-wrap:wrap}
+.cq-ops-dashboard-section{display:flex;flex-direction:column;gap:14px}
+.cq-ops-dashboard-section-heading{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.cq-ops-dashboard-section-heading h3{margin:0 0 4px;font-size:16px;font-weight:650;color:var(--cq-color-text)}
+.cq-ops-dashboard-section-heading p{margin:0;font-size:12px;color:var(--cq-color-text-tertiary)}
+.cq-ops-dashboard-caption{font-size:10px;font-weight:650;letter-spacing:.8px;color:var(--cq-color-text-tertiary)}
+.cq-ops-dashboard-columns{display:grid;grid-template-columns:minmax(260px,.8fr) minmax(0,1.2fr);gap:18px}
+.cq-ops-dashboard-account{display:flex;align-items:center;gap:13px;padding:4px 0 18px}
+.cq-ops-dashboard-avatar{width:44px;height:44px;border-radius:14px;display:flex;align-items:center;justify-content:center;background:var(--cq-color-primary-soft);color:var(--cq-color-primary);font-size:18px;font-weight:700}
+.cq-ops-dashboard-account>div:last-child{display:flex;flex-direction:column;gap:4px}
+.cq-ops-dashboard-account strong{font-size:15px;color:var(--cq-color-text)}
+.cq-ops-dashboard-account span{font-size:12px;color:var(--cq-color-text-tertiary)}
+.cq-ops-dashboard-account-foot{display:flex;justify-content:space-between;padding:13px 0;margin-bottom:10px;border-top:1px solid var(--cq-color-border-secondary);font-size:12px;color:var(--cq-color-text-secondary)}
+.cq-ops-dashboard-account-foot strong{color:var(--cq-color-text);font-size:13px}
+@media(max-width:900px){.cq-ops-dashboard-columns{grid-template-columns:1fr}}
+@media(max-width:760px){.cq-ops-dashboard-welcome{align-items:flex-start;flex-direction:column;padding:22px}.cq-ops-dashboard-welcome h2{font-size:22px}.cq-ops-dashboard-section-heading{align-items:flex-start;flex-direction:column}}
