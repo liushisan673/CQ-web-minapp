@@ -1,0 +1,7 @@
+.notfound-body {
+  padding: var(--cq-space-md);
+}
+
+.notfound-card {
+  overflow: hidden;
+}

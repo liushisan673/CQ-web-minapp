@@ -1,0 +1,8 @@
+<view class="cq-mini-error {{compact ? 'cq-mini-error--compact' : ''}}">
+  <view class="cq-mini-error__mark">!</view>
+  <view class="cq-mini-error__content">
+    <view class="cq-mini-error__title">{{title}}</view>
+    <view wx:if="{{message}}" class="cq-mini-error__message">{{message}}</view>
+  </view>
+  <view wx:if="{{actionText}}" class="cq-mini-error__action" hover-class="cq-mini-pressed" bindtap="handleRetry">{{actionText}}</view>
+</view>

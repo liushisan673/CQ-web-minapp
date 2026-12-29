@@ -1,0 +1,38 @@
+<view class="cq-mini-page home-page {{themeClass}}">
+  <chat-header showNew="{{false}}" bind:history="handleHistory" />
+
+  <scroll-view class="home-scroll" scroll-y enhanced show-scrollbar="{{false}}">
+    <view class="home-inner">
+      <view class="home-hero">
+        <welcome-panel />
+        <chat-composer
+          hero="{{true}}"
+          disabled="{{creating || uploading}}"
+          attachments="{{attachments}}"
+          stageHint="{{uploading ? '正在上传附件…' : ''}}"
+          bind:send="handleSend"
+          bind:upload="handleUpload"
+          bind:remove="handleRemoveAttachment"
+        />
+      </view>
+
+      <view wx:if="{{recent.length > 0}}" class="home-recent">
+        <view class="home-recent__title">最近对话</view>
+        <view class="home-recent__list">
+          <view
+            wx:for="{{recent}}"
+            wx:key="sessionId"
+            class="home-recent__item"
+            hover-class="cq-mini-pressed"
+            data-session-id="{{item.sessionId}}"
+            data-project-id="{{item.projectId}}"
+            bindtap="handleRecentTap"
+          >
+            <text class="home-recent__name">{{item.title}}</text>
+            <text class="home-recent__time">{{item.timeLabel}}</text>
+          </view>
+        </view>
+      </view>
+    </view>
+  </scroll-view>
+</view>

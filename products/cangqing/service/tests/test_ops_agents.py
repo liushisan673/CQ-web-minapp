@@ -1,0 +1,349 @@
+"""运营端内部智能体模块：独立会话/权限校验 + 复用 kernel 员工/技能能力转发。"""
+
+from __future__ import annotations
+
+import json
+
+import httpx
+import pytest
+from fastapi import FastAPI, Request
+
+from cangqing_product.bff import create_app
+from cangqing_product.ops import create_ops_account
+from cangqing_product.runtime.storage.db import Database
+
+
+@pytest.fixture
+def ops_db(tmp_path, monkeypatch):
+    monkeypatch.setenv("CQ_DB_URL", f"sqlite:///{tmp_path / 'ops_agents.db'}")
+    monkeypatch.setenv("CQ_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("CQ_OPS_SESSION_TTL", "3600")
+    monkeypatch.delenv("CQ_TRUST_GATEWAY_HEADERS", raising=False)
+    db = Database()
+    db.init()
+    create_ops_account(
+        db,
+        username="opsadmin",
+        password="OpsPass123",
+        display_name="运营管理员",
+        must_change_password=False,
+    )
+    now = "2026-12-28T00:00:00+00:00"
+    db.execute(
+        "INSERT INTO ops_role (role_id, name, description, permissions_json, is_builtin, created_at, updated_at) "
+        "VALUES ('agent_reader', '智能体只读', '', ?, 0, ?, ?)",
+        (json.dumps(["ops.agent.read"]), now, now),
+    )
+    create_ops_account(
+        db,
+        username="reader",
+        password="ReaderPass123",
+        role_id="agent_reader",
+        must_change_password=False,
+    )
+    yield db
+    db.close()
+
+
+def _kernel_app() -> tuple[FastAPI, list[dict]]:
+    calls: list[dict] = []
+    app = FastAPI()
+
+    @app.get("/employees")
+    async def list_employees(request: Request):
+        calls.append({"method": "GET", "path": "/employees", "headers": dict(request.headers)})
+        return {"items": [{"employee_id": "e1", "name": "学科助手", "status": "active"}], "total": 1}
+
+    @app.post("/employees/import")
+    async def import_employee(request: Request):
+        body = await request.body()
+        calls.append(
+            {
+                "method": "POST",
+                "path": "/employees/import",
+                "headers": dict(request.headers),
+                "body_len": len(body),
+            }
+        )
+        return {
+            "employee": {"employee_id": "uploaded-agent", "name": "上传的智能体", "status": "active"},
+            "official_keys": ["persona.system_prompt"],
+        }
+
+    @app.put("/employees/{employee_id}/prompt")
+    async def update_prompt(employee_id: str, request: Request):
+        payload = json.loads(await request.body() or b"{}")
+        calls.append(
+            {
+                "method": "PUT",
+                "path": f"/employees/{employee_id}/prompt",
+                "headers": dict(request.headers),
+                "payload": payload,
+            }
+        )
+        return {
+            "employee": {"employee_id": employee_id, "name": "更新后的智能体", "status": "active"},
+            "official": {"persona.system_prompt": payload.get("system_prompt")},
+        }
+
+    @app.get("/employees/{employee_id}/skills")
+    async def list_skills(employee_id: str):
+        calls.append({"method": "GET", "path": f"/employees/{employee_id}/skills"})
+        return {"items": [{"id": "s1", "name": "组题规范", "instruction": "x", "enabled": True}], "total": 1}
+
+    return app, calls
+
+
+async def _client():
+    kernel_app, calls = _kernel_app()
+    app = create_app(
+        kernel_base_url="http://kernel.internal",
+        kernel_transport=httpx.ASGITransport(app=kernel_app),
+    )
+    client = httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://ops.local"
+    )
+    return client, calls
+
+
+async def test_agents_requires_ops_session(ops_db):
+    client, calls = await _client()
+    async with client:
+        response = await client.get("/api/ops/agents")
+    assert response.status_code == 401
+    assert calls == []
+
+
+async def test_agents_forward_with_ops_identity_and_audit(ops_db):
+    client, calls = await _client()
+    async with client:
+        login = await client.post(
+            "/api/ops/auth/login",
+            json={"username": "opsadmin", "password": "OpsPass123"},
+        )
+        assert login.status_code == 200
+
+        listed = await client.get("/api/ops/agents")
+        assert listed.status_code == 200
+        assert listed.json()["items"][0]["employee_id"] == "e1"
+        headers = calls[-1]["headers"]
+        assert headers["x-cq-user"] == "opsadmin"
+        assert headers["x-cq-role"] == "admin"
+        assert headers["x-cq-tenant-id"] == "default"
+
+        uploaded = await client.post(
+            "/api/ops/agents/import",
+            files={"file": ("pack.zip", b"PK-test-zip-bytes", "application/zip")},
+            data={"employee_id": "uploaded-agent"},
+        )
+        assert uploaded.status_code == 200
+        assert uploaded.json()["employee"]["employee_id"] == "uploaded-agent"
+        import_call = next(c for c in calls if c["path"] == "/employees/import")
+        assert import_call["body_len"] > 0
+        assert "multipart/form-data" in import_call["headers"]["content-type"]
+
+        prompt = await client.put(
+            "/api/ops/agents/uploaded-agent/prompt",
+            json={"system_prompt": "你是学科助手", "onboarding": "上岗知识"},
+            headers={"X-Ops-Reason": "%E8%B0%83%E6%95%B4%E6%8F%90%E7%A4%BA%E8%AF%8D"},
+        )
+        assert prompt.status_code == 200
+        prompt_call = next(c for c in calls if c["path"].endswith("/prompt"))
+        assert prompt_call["payload"]["system_prompt"] == "你是学科助手"
+
+        skills = await client.get("/api/ops/agents/uploaded-agent/skills")
+        assert skills.status_code == 200
+        assert skills.json()["items"][0]["name"] == "组题规范"
+
+    audit_rows = ops_db.query(
+        "SELECT action, target_id, reason, result FROM ops_audit_log "
+        "WHERE action IN ('ops.agent.import_pack', 'ops.agent.prompt_update') ORDER BY created_at"
+    )
+    actions = {str(row[0]) for row in audit_rows}
+    assert "ops.agent.import_pack" in actions
+    assert "ops.agent.prompt_update" in actions
+    prompt_audit = next(row for row in audit_rows if row[0] == "ops.agent.prompt_update")
+    assert prompt_audit[2] == "调整提示词"
+    assert prompt_audit[3] == "success"
+
+
+def test_ops_agents_reuses_real_kernel_employee_and_skill_flow(ops_db):
+    """端到端（ASGI 进程内）：创建智能体 → 改提示词 → 上下岗 → 技能 CRUD。"""
+    import asyncio
+
+    from cangqing_product.runtime.services.app import build_component_app
+
+    kernel_app = build_component_app("kernel")
+    app = create_app(
+        kernel_base_url="http://kernel.internal",
+        kernel_transport=httpx.ASGITransport(app=kernel_app),
+    )
+
+    async def run():
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://ops.local"
+        ) as client:
+            login = await client.post(
+                "/api/ops/auth/login",
+                json={"username": "opsadmin", "password": "OpsPass123"},
+            )
+            assert login.status_code == 200
+
+            created = await client.post(
+                "/api/ops/agents",
+                json={
+                    "employee_id": "smoke-agent",
+                    "name": "冒烟测试智能体",
+                    "industry": "通用",
+                    "capability": "用于验证运营端智能体管理链路",
+                    "system_prompt": "你是冒烟测试智能体",
+                    "onboarding": "初始上岗知识",
+                    "taboos": ["不得编造"],
+                },
+            )
+            assert created.status_code == 200, created.text
+            assert created.json()["employee"]["employee_id"] == "smoke-agent"
+
+            detail = await client.get("/api/ops/agents/smoke-agent")
+            assert detail.status_code == 200
+            assert "persona.system_prompt" in detail.json()["official"]
+
+            prompt = await client.put(
+                "/api/ops/agents/smoke-agent/prompt",
+                json={"system_prompt": "更新后的提示词", "onboarding": "更新后的上岗知识"},
+            )
+            assert prompt.status_code == 200
+
+            offboarded = await client.post(
+                "/api/ops/agents/smoke-agent/status", json={"status": "offboarded"}
+            )
+            assert offboarded.status_code == 200
+            assert offboarded.json()["employee"]["status"] == "offboarded"
+
+            skill = await client.post(
+                "/api/ops/agents/smoke-agent/skills",
+                json={
+                    "name": "组题规范",
+                    "description": "测试技能",
+                    "instruction": "按学段与题型组织题目",
+                    "scope": "custom",
+                    "execution_type": "instruction",
+                },
+            )
+            assert skill.status_code == 200, skill.text
+            skill_id = skill.json()["skill"]["id"]
+
+            listed = await client.get("/api/ops/agents/smoke-agent/skills")
+            assert listed.status_code == 200
+            assert any(item["id"] == skill_id for item in listed.json()["items"])
+
+            updated = await client.put(
+                f"/api/ops/agents/smoke-agent/skills/{skill_id}",
+                json={"name": "组题规范 V2", "instruction": "更新后的技能指令"},
+            )
+            assert updated.status_code == 200
+
+            disabled = await client.post(
+                f"/api/ops/agents/smoke-agent/skills/{skill_id}/disable"
+            )
+            assert disabled.status_code == 200
+
+            revisions = await client.get(
+                f"/api/ops/agents/smoke-agent/skills/{skill_id}/revisions"
+            )
+            assert revisions.status_code == 200
+            assert len(revisions.json()["items"]) >= 1
+
+            deleted = await client.delete(
+                f"/api/ops/agents/smoke-agent/skills/{skill_id}"
+            )
+            assert deleted.status_code == 200
+
+    asyncio.run(run())
+
+
+def test_ops_agents_real_upload_import_pack(ops_db):
+    """端到端（ASGI 进程内）：上传 zip 场景包并进入详情/提示词修改。"""
+    import asyncio
+    import io
+    import zipfile
+    from pathlib import Path
+
+    from cangqing_product.runtime.services.app import build_component_app
+
+    pack_dir = Path(__file__).resolve().parents[4] / "examples" / "packs" / "general-assistant"
+    assert (pack_dir / "pack.yaml").is_file()
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        for file_path in sorted(pack_dir.rglob("*")):
+            if file_path.is_file():
+                archive.write(file_path, file_path.relative_to(pack_dir).as_posix())
+    zip_bytes = buffer.getvalue()
+
+    kernel_app = build_component_app("kernel")
+    app = create_app(
+        kernel_base_url="http://kernel.internal",
+        kernel_transport=httpx.ASGITransport(app=kernel_app),
+    )
+
+    async def run():
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://ops.local"
+        ) as client:
+            login = await client.post(
+                "/api/ops/auth/login",
+                json={"username": "opsadmin", "password": "OpsPass123"},
+            )
+            assert login.status_code == 200
+
+            uploaded = await client.post(
+                "/api/ops/agents/import",
+                files={"file": ("general-assistant.zip", zip_bytes, "application/zip")},
+            )
+            assert uploaded.status_code == 200, uploaded.text
+            employee_id = uploaded.json()["employee"]["employee_id"]
+            assert employee_id
+
+            detail = await client.get(f"/api/ops/agents/{employee_id}")
+            assert detail.status_code == 200
+            assert "persona.system_prompt" in detail.json()["official"]
+
+            prompt = await client.put(
+                f"/api/ops/agents/{employee_id}/prompt",
+                json={"system_prompt": "上传后修改的提示词", "onboarding": "上传后修改的上岗知识"},
+            )
+            assert prompt.status_code == 200
+
+            skills = await client.get(f"/api/ops/agents/{employee_id}/skills")
+            assert skills.status_code == 200
+            assert isinstance(skills.json()["items"], list)
+
+    asyncio.run(run())
+
+
+async def test_read_only_ops_role_cannot_write_agents(ops_db):
+    client, calls = await _client()
+    async with client:
+        login = await client.post(
+            "/api/ops/auth/login",
+            json={"username": "reader", "password": "ReaderPass123"},
+        )
+        assert login.status_code == 200
+
+        listed = await client.get("/api/ops/agents")
+        assert listed.status_code == 200
+
+        denied = await client.post(
+            "/api/ops/agents/import",
+            files={"file": ("pack.zip", b"PK-test", "application/zip")},
+        )
+        assert denied.status_code == 403
+        assert "ops.agent.manage" in denied.json()["detail"]
+        assert not any(c["path"] == "/employees/import" for c in calls)
+
+        denied_prompt = await client.put(
+            "/api/ops/agents/e1/prompt",
+            json={"system_prompt": "x", "onboarding": ""},
+        )
+        assert denied_prompt.status_code == 403
+        assert not any(c["path"].endswith("/prompt") for c in calls)

@@ -1,0 +1,4 @@
+<view class="cq-mini-skeleton">
+  <view wx:if="{{title}}" class="cq-mini-skeleton__title">{{title}}</view>
+  <view wx:for="{{rowList}}" wx:key="*this" class="cq-mini-skeleton__line {{index === 0 ? 'cq-mini-skeleton__line--strong' : ''}}"></view>
+</view>

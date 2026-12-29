@@ -57,6 +57,29 @@ from cangqing_product.runtime.services.auth import (
 _PROXY_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
 #: 渠道回调匿名放行路径：``/api/channels/<channel>/callback``（docs/85 §17）
 _CALLBACK_PATH_RE = re.compile(r"^channels/[a-z0-9_-]+/callback$")
+#: 消费端匿名放行路径：登录/注册页在未登录时就要调用（验证码/限流保护在端点内）
+_CONSUMER_PUBLIC_PATH_RE = re.compile(
+    r"^(?:consumer/grade-options"
+    r"|auth/phone/(?:send-code|register|login)"
+    r"|auth/password/(?:login|reset)"
+    r"|auth/miniapp/(?:session|refresh|phone/(?:login|register|complete))"
+    r"|auth/wechat/(?:status|providers|login|callback)"
+    r"|privacy/documents/[a-z_]+/(?:current|versions/[^/]+))$"
+)
+
+#: 运营端独立会话路径：使用 cq_ops_session Cookie，不经消费端/租户鉴权，
+#: 也不注入 x-cq-* 消费身份；由产品服务运营路由校验会话与权限码。
+_OPS_SESSION_PATH_RE = re.compile(r"^(?:ops(?:/.*)?|billing/ops(?:/.*)?)$")
+_OPS_SESSION_COOKIE = "cq_ops_session"
+_OPS_ANONYMOUS_PATHS = frozenset({"ops/auth/login", "ops/auth/me", "ops/auth/logout"})
+
+#: 注销冷静期内仍允许的账号安全/撤销类操作（其余写操作一律拒绝）
+_ACCOUNT_DELETION_ALLOWED_PREFIXES = (
+    "auth/me", "auth/logout", "auth/sessions", "auth/reauth", "auth/password",
+    "auth/identities", "auth/phone/change", "auth/account/delete",
+    "auth/miniapp/logout", "auth/miniapp/bind",
+    "privacy/", "devices", "consumer/profile", "consumer/grade-options",
+)
 
 
 class _AssetGZipMiddleware:
@@ -132,11 +155,16 @@ async def _proxy(
     actor: str | None = None,
     role: str | None = None,
     tenant_id: str | None = None,
+    session_id: str | None = None,
 ) -> Response:
     base = _upstream(component)
     url = f"{base}/{path}" if path else base
     headers = {
-        k: v for k, v in request.headers.items() if k.lower() not in ("host", "content-length")
+        k: v for k, v in request.headers.items()
+        if k.lower() not in (
+            "host", "content-length",
+            "x-cq-user", "x-cq-role", "x-cq-tenant-id", "x-cq-session-id",
+        )
     }
     if actor is not None:
         headers["x-cq-user"] = actor
@@ -145,6 +173,8 @@ async def _proxy(
     if tenant_id is not None:
         # 租户来自签名会话，必须覆盖浏览器原始头，防止跨租户伪造。
         headers["x-cq-tenant-id"] = tenant_id
+    if session_id is not None:
+        headers["x-cq-session-id"] = session_id
     body = await request.body()
     if request.method == "GET" and path.endswith(("/stream", "/events")):
         return await _stream_proxy(url, request.query_params, headers)
@@ -169,7 +199,7 @@ async def _proxy(
     _FORWARD_HEADERS = (
         "content-type", "content-disposition", "content-length",
         "cache-control", "etag", "last-modified",
-        "accept-ranges", "content-range",
+        "accept-ranges", "content-range", "retry-after",
     )
     response_headers = {
         name: upstream.headers[name]
@@ -177,11 +207,16 @@ async def _proxy(
         if name in upstream.headers
     }
     response_headers.setdefault("content-type", "application/json")
-    return Response(
+    response = Response(
         content=upstream.content,
         status_code=upstream.status_code,
         headers=response_headers,
     )
+    # 登录/注销等 BFF 响应通过 Set-Cookie 下发/清除会话 Cookie，必须逐条透传
+    # （字典会丢失同名多值，使用 get_list + headers.append）。
+    for cookie_value in upstream.headers.get_list("set-cookie"):
+        response.headers.append("set-cookie", cookie_value)
+    return response
 
 
 def _admin_required(method: str, path: str) -> bool:
@@ -290,6 +325,27 @@ def _guard(request: Request, component: str, path: str) -> tuple[Response | None
             ),
             user,
         )
+    # 注销冷静期：禁止新业务写操作（对话/项目/上传等），仅保留撤销注销与账号安全操作。
+    if request.method.upper() not in ("GET", "HEAD", "OPTIONS"):
+        normalized = path.strip("/")
+        if not normalized.startswith(_ACCOUNT_DELETION_ALLOWED_PREFIXES):
+            try:
+                from cangqing_product.consumer_auth import consumer_deletion_pending
+
+                pending_deletion = consumer_deletion_pending(user.tenant_id, user.username)
+            except Exception:  # noqa: BLE001 - 状态查询失败不阻断普通业务
+                pending_deletion = False
+            if pending_deletion:
+                return (
+                    JSONResponse(
+                        {
+                            "detail": "账号处于注销冷静期，仅可撤销注销或查看账号状态",
+                            "code": "account_pending_deletion",
+                        },
+                        status_code=403,
+                    ),
+                    user,
+                )
     return None, user
 
 
@@ -297,6 +353,48 @@ class LoginIn(BaseModel):
     username: str = Field(min_length=1, max_length=64)
     password: str = Field(min_length=1, max_length=256)
     tenant_id: str | None = Field(default=None, max_length=80)
+    # 消费端首次登录选择年级：仅在尚无绑定年级时生效，可在「我的」页修改。
+    grade: str | None = Field(default=None, max_length=32)
+
+
+class RegisterIn(BaseModel):
+    """消费端自助注册（统一用户注册使用；不设账号角色体系）。"""
+
+    username: str = Field(min_length=2, max_length=32)
+    password: str = Field(min_length=6, max_length=128)
+    grade: str = Field(min_length=1, max_length=32)
+    display_name: str | None = Field(default=None, max_length=64)
+
+
+def _consumer_grade(user: ConsoleUser) -> str:
+    try:
+        from cangqing_product.consumer import get_consumer_grade
+
+        return get_consumer_grade(user.tenant_id, user.user_id or user.username)
+    except Exception:  # noqa: BLE001 - 资料读取失败不阻断认证
+        return ""
+
+
+def _public_user(user: ConsoleUser) -> dict:
+    data = user.public()
+    grade = _consumer_grade(user)
+    data["grade"] = grade
+    data["grade_label"] = ""
+    if grade:
+        try:
+            from cangqing_product.consumer import grade_label
+
+            data["grade_label"] = grade_label(grade)
+        except Exception:  # noqa: BLE001
+            data["grade_label"] = ""
+    data["grade_bound"] = bool(grade)
+    try:
+        from cangqing_product.consumer_auth import account_public_fields
+
+        data.update(account_public_fields(user.tenant_id, user.username))
+    except Exception:  # noqa: BLE001 - 身份扩展字段读取失败不阻断 me
+        pass
+    return data
 
 
 def _mount_static(app: FastAPI) -> None:
@@ -355,11 +453,13 @@ def build_console_gateway(app: FastAPI) -> None:
             if block_reason(user.tenant_id) is not None:
                 # 租户停用/注销后前端应回到登录页，而不是继续展示半可用控制台。
                 user = None
+        public_user = _public_user(user) if user else None
         return JSONResponse(
             {
                 "auth_enabled": auth_enabled(),
                 "authenticated": user is not None,
-                "user": user.public() if user else None,
+                "user": public_user,
+                "needs_grade": bool(public_user and not public_user.get("grade")),
             }
         )
 
@@ -479,20 +579,156 @@ def build_console_gateway(app: FastAPI) -> None:
                     )
             except Exception:  # noqa: BLE001 - 不因此阻止已通过密码验证的登录
                 pass
+        # 消费端年级绑定：已有年级保持；首次登录未提供时由前端引导补选。
+        grade = _consumer_grade(user)
+        if not grade and body.grade:
+            try:
+                from cangqing_product.consumer import grade_is_valid, set_consumer_grade
+
+                if not grade_is_valid(body.grade):
+                    return JSONResponse({"detail": "请选择有效的年级"}, status_code=400)
+                grade = set_consumer_grade(
+                    user.tenant_id, user.user_id or user.username, body.grade,
+                )
+            except ValueError as exc:
+                return JSONResponse({"detail": str(exc)}, status_code=400)
+            except Exception:  # noqa: BLE001 - 表未迁移/存储不可用
+                return JSONResponse(
+                    {"detail": "个人资料存储不可用，请确认已执行 migration 069"},
+                    status_code=503,
+                )
         session_id = create_session(
             user, source_key=source_key,
             user_agent=request.headers.get("user-agent", ""),
+            device_key=request.headers.get("x-device-key", ""),
         )
         if session_id is None and session_store_required():
             return JSONResponse(
                 {"detail": "会话存储不可用，请联系管理员（需执行 migration 042）"},
                 status_code=503,
             )
-        response = JSONResponse({"detail": "ok", "user": user.public()})
+        public_user = _public_user(user)
+        response = JSONResponse({
+            "detail": "ok",
+            "user": public_user,
+            "needs_grade": not bool(public_user.get("grade")),
+        })
         set_session_cookie(response, user, session_id)
         record_auth_event(
             user.username, "login", tenant_id=user.tenant_id,
             detail={"session": (session_id or "")[:8], "session_store": bool(session_id)},
+        )
+        return response
+
+    @app.post("/api/auth/register")
+    async def auth_register(body: RegisterIn, request: Request) -> JSONResponse:
+        """消费端自助注册：用户名 + 密码 + 年级必选，注册后直接建立登录会话。"""
+        if not auth_enabled():
+            return JSONResponse(
+                {"detail": "认证未启用（CQ_AUTH_ENABLED=0）"}, status_code=400,
+            )
+        username = body.username.strip()
+        if not re.fullmatch(r"[A-Za-z0-9_\-.@\u4e00-\u9fa5]{2,32}", username):
+            return JSONResponse(
+                {"detail": "用户名仅支持 2-32 位中文、字母、数字及 ._ - @"},
+                status_code=400,
+            )
+        from cangqing_product.consumer import grade_is_valid, set_consumer_grade
+        from cangqing_product.runtime.services.auth import (
+            _load_users,
+            authenticate,
+            hash_password,
+        )
+        from cangqing_product.runtime.storage.db import Database
+        from cangqing_product.runtime.storage.tenancy import block_reason
+        from cangqing_product.runtime.storage.tenant import normalize_tenant_id
+
+        if not grade_is_valid(body.grade):
+            return JSONResponse({"detail": "请选择有效的年级"}, status_code=400)
+        try:
+            from cangqing_product.consumer_auth import consumer_tenant
+
+            tenant = normalize_tenant_id(consumer_tenant())
+        except ValueError:
+            tenant = "default"
+        blocked = block_reason(tenant)
+        if blocked is not None:
+            return JSONResponse(
+                {
+                    "detail": "该租户已停用，请联系管理员" if blocked == "suspended"
+                    else "该租户已注销",
+                    "code": f"tenant_{blocked}",
+                },
+                status_code=403,
+            )
+        try:
+            static_users = _load_users()
+        except Exception:  # noqa: BLE001
+            static_users = {}
+        if username in static_users:
+            return JSONResponse({"detail": "该用户名不可用，请更换"}, status_code=409)
+        from cangqing_product.runtime.storage.org import new_user_id
+        from datetime import datetime, timezone
+
+        db = Database(tenant_id=tenant)
+        try:
+            existing = db.query(
+                "SELECT 1 FROM auth_user WHERE tenant_id = ? AND username = ?",
+                (db.tenant_id, username),
+            )
+        except Exception:  # noqa: BLE001 - 用户目录未迁移
+            return JSONResponse(
+                {"detail": "用户目录不可用，请确认已执行 migration 038/053"},
+                status_code=503,
+            )
+        if existing:
+            return JSONResponse({"detail": "用户名已存在，请直接登录"}, status_code=409)
+        user_id = new_user_id()
+        display_name = str(body.display_name or "").strip() or username
+        now = datetime.now(timezone.utc).isoformat()
+        try:
+            db.execute(
+                "INSERT INTO auth_user (tenant_id, username, password_hash, role, status, "
+                "created_at, updated_at, user_id, display_name, email, mobile, title, source) "
+                "VALUES (?,?,?,?, 'active', ?,?,?,?,?,?,?,?)",
+                (
+                    db.tenant_id, username, hash_password(body.password), "member",
+                    now, now, user_id, display_name, "", "", "", "local",
+                ),
+            )
+            set_consumer_grade(db.tenant_id, user_id, body.grade, db=db)
+        except Exception as exc:  # noqa: BLE001
+            message = str(exc)
+            if "UNIQUE" in message.upper() or "duplicate" in message.lower():
+                return JSONResponse({"detail": "用户名已存在，请直接登录"}, status_code=409)
+            return JSONResponse(
+                {"detail": "注册失败：用户目录或个人资料存储不可用"},
+                status_code=503,
+            )
+        user = authenticate(username, body.password, db.tenant_id)
+        if user is None:
+            return JSONResponse({"detail": "注册成功但自动登录失败，请手动登录"}, status_code=503)
+        source_key = login_source_key(request)
+        session_id = create_session(
+            user, source_key=source_key,
+            user_agent=request.headers.get("user-agent", ""),
+            device_key=request.headers.get("x-device-key", ""),
+        )
+        if session_id is None and session_store_required():
+            return JSONResponse(
+                {"detail": "会话存储不可用，请联系管理员（需执行 migration 042）"},
+                status_code=503,
+            )
+        public_user = _public_user(user)
+        response = JSONResponse({
+            "detail": "ok",
+            "user": public_user,
+            "needs_grade": not bool(public_user.get("grade")),
+        })
+        set_session_cookie(response, user, session_id)
+        record_auth_event(
+            user.username, "register", tenant_id=user.tenant_id,
+            detail={"session": (session_id or "")[:8], "grade": body.grade},
         )
         return response
 
@@ -527,7 +763,7 @@ def build_console_gateway(app: FastAPI) -> None:
         current = current_session_id(request)
         revoked = revoke_session(
             session_id, tenant_id=user.tenant_id, username=user.username,
-            revoked_by=user.username, reason="user_revoke",
+            revoked_by=user.username, reason="user_revoke", include_device_group=True,
         )
         if not revoked:
             return JSONResponse({"detail": "会话不存在或已失效"}, status_code=404)
@@ -565,6 +801,7 @@ def build_console_gateway(app: FastAPI) -> None:
             revoke_session(
                 token_user.session_id, username=token_user.username,
                 revoked_by=token_user.username, reason="logout",
+                include_device_group=True,
             )
         response = JSONResponse({"detail": "ok"})
         clear_session_cookie(response)
@@ -580,7 +817,7 @@ def build_console_gateway(app: FastAPI) -> None:
             return error
         return await _proxy(
             request, "product", f"api/{path}", actor=user.username, role=user.role,
-            tenant_id=user.tenant_id,
+            tenant_id=user.tenant_id, session_id=current_session_id(request),
         )
 
     @app.api_route("/api/channel/{path:path}", methods=_PROXY_METHODS)
@@ -599,7 +836,7 @@ def build_console_gateway(app: FastAPI) -> None:
             target = f"api/{path}"
         return await _proxy(
             request, "product", target, actor=user.username, role=user.role,
-            tenant_id=user.tenant_id,
+            tenant_id=user.tenant_id, session_id=current_session_id(request),
         )
 
     @app.api_route("/api/{path:path}", methods=_PROXY_METHODS)
@@ -614,12 +851,29 @@ def build_console_gateway(app: FastAPI) -> None:
         # 安全由渠道自身的签名校验（验签 + 加解密）兜底。
         if _CALLBACK_PATH_RE.match(path):
             return await _proxy(request, "product", f"api/{path}")
+        # 消费端登录/注册页在未登录时调用的公开端点（年级选项、手机验证码
+        # 注册/登录、微信扫码 OAuth）：匿名转发，安全由端点内限流/验证码/state
+        # 校验兜底。
+        if _CONSUMER_PUBLIC_PATH_RE.match(path):
+            return await _proxy(request, "product", f"api/{path}")
+        # 运营端独立会话（/api/ops/*、/api/billing/ops/*）：跳过消费端/租户鉴权，
+        # 不注入 x-cq-* 消费身份；仅放行运营登录/探活/退出匿名转发，其余要求
+        # 携带 cq_ops_session Cookie 后由产品服务运营路由校验（无效仍 401）。
+        if _OPS_SESSION_PATH_RE.match(path):
+            if path not in _OPS_ANONYMOUS_PATHS and not request.cookies.get(
+                _OPS_SESSION_COOKIE
+            ):
+                return JSONResponse(
+                    {"detail": "未登录或会话已过期，请重新登录", "code": "unauthorized"},
+                    status_code=401,
+                )
+            return await _proxy(request, "product", f"api/{path}")
         error, user = _guard(request, "product", path)
         if error is not None:
             return error
         return await _proxy(
             request, "product", f"api/{path}", actor=user.username, role=user.role,
-            tenant_id=user.tenant_id,
+            tenant_id=user.tenant_id, session_id=current_session_id(request),
         )
 
     _mount_static(app)

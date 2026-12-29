@@ -1,0 +1,9 @@
+{
+  "usingComponents": {
+    "nav-bar": "/components/nav-bar/index",
+    "skeleton": "/components/skeleton/index",
+    "error-state": "/components/error-state/index",
+    "empty-state": "/components/empty-state/index"
+  },
+  "disableScroll": true
+}

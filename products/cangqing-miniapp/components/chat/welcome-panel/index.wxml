@@ -1,0 +1,5 @@
+<view class="cq-mini-welcome">
+  <view wx:if="{{showBotAvatar}}" class="cq-mini-welcome__mark" aria-hidden="true">知</view>
+  <view class="cq-mini-welcome__title">{{title}}</view>
+  <view class="cq-mini-welcome__desc">{{description}}</view>
+</view>

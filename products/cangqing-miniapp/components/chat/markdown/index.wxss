@@ -1,0 +1,121 @@
+.cq-md {
+  width: 100%;
+  font-size: 30rpx;
+  line-height: 1.75;
+  color: var(--cq-color-text);
+  word-break: break-word;
+}
+
+.cq-md-block {
+  margin: 0 0 14rpx;
+}
+
+.cq-md-block:last-child {
+  margin-bottom: 0;
+}
+
+.cq-md-heading {
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.cq-md-h1 {
+  font-size: 38rpx;
+}
+
+.cq-md-h2 {
+  font-size: 34rpx;
+}
+
+.cq-md-h3 {
+  font-size: 32rpx;
+}
+
+.cq-md-h4 {
+  font-size: 30rpx;
+}
+
+.cq-md-quote {
+  padding: 8rpx 0 8rpx 20rpx;
+  border-left: 6rpx solid var(--cq-color-border);
+  color: var(--cq-color-text-secondary);
+}
+
+.cq-md-list-wrap {
+  padding-left: 8rpx;
+}
+
+.cq-md-code {
+  margin: 0 0 16rpx;
+  border: 1rpx solid var(--cq-color-border);
+  border-radius: var(--cq-radius-control);
+  background: var(--cq-color-surface-muted);
+  overflow: hidden;
+}
+
+.cq-md-code__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10rpx 20rpx;
+  border-bottom: 1rpx solid var(--cq-color-border);
+}
+
+.cq-md-code__lang {
+  font-size: 22rpx;
+  color: var(--cq-color-text-tertiary);
+}
+
+.cq-md-code__copy {
+  min-height: 56rpx;
+  padding: 0 18rpx;
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--cq-radius-pill);
+  background: var(--cq-color-surface);
+  color: var(--cq-color-primary);
+  font-size: 22rpx;
+}
+
+.cq-md-code__body {
+  display: block;
+  padding: 16rpx 20rpx;
+  font-size: 24rpx;
+  line-height: 1.65;
+  color: var(--cq-color-text);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.cq-md-table {
+  margin: 0 0 16rpx;
+  border: 1rpx solid var(--cq-color-border);
+  border-radius: var(--cq-radius-control);
+  overflow-x: auto;
+}
+
+.cq-md-table__row {
+  display: flex;
+  border-bottom: 1rpx solid var(--cq-color-border-subtle);
+}
+
+.cq-md-table__row:last-child {
+  border-bottom: none;
+}
+
+.cq-md-table__row--head {
+  background: var(--cq-color-surface-muted);
+  font-weight: 600;
+}
+
+.cq-md-table__cell {
+  flex: 1 0 160rpx;
+  padding: 12rpx 16rpx;
+  font-size: 24rpx;
+  line-height: 1.55;
+  border-right: 1rpx solid var(--cq-color-border-subtle);
+}
+
+.cq-md-table__cell:last-child {
+  border-right: none;
+}

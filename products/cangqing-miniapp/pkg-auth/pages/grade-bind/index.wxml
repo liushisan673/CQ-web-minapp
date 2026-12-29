@@ -1,0 +1,30 @@
+<view class="cq-mini-page auth-page {{themeClass}}">
+  <nav-bar title="选择年级" subtitle="首次登录需绑定年级" showBack="{{true}}" />
+
+  <scroll-view class="auth-scroll" scroll-y enhanced show-scrollbar="{{false}}">
+    <view class="auth-content">
+      <view class="cq-mini-card auth-card">
+        <view class="auth-title">先选择你的年级</view>
+        <view class="auth-desc">年级用于匹配对应的学习内容、题目难度与讲解方式；绑定后可在「我的」页面随时修改。</view>
+
+        <view wx:if="{{loading}}" class="auth-loading">正在加载年级选项…</view>
+        <block wx:else>
+          <view class="auth-field">
+            <text class="auth-label">当前年级</text>
+            <picker mode="selector" range="{{labels}}" value="{{index}}" bindchange="onPickerChange">
+              <view class="auth-picker">
+                <text>{{gradeLabel || '请选择年级'}}</text>
+                <text class="auth-picker__arrow">▾</text>
+              </view>
+            </picker>
+          </view>
+          <view wx:if="{{error}}" class="auth-error">{{error}}</view>
+          <view class="cq-mini-btn cq-mini-btn--primary auth-submit {{saving ? 'cq-mini-btn--disabled' : ''}}" bindtap="handleSave">
+            {{saving ? '保存中…' : '保存并进入'}}
+          </view>
+          <view class="auth-link" bindtap="handleBackHome">先回首页</view>
+        </block>
+      </view>
+    </view>
+  </scroll-view>
+</view>

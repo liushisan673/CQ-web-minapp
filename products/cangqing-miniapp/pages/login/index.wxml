@@ -1,0 +1,121 @@
+<view class="cq-mini-page login-page {{themeClass}}">
+  <nav-bar title="" showBack="{{true}}" />
+
+  <scroll-view class="login-scroll" scroll-y enhanced show-scrollbar="{{false}}">
+    <view class="login-content">
+      <view class="login-brand">
+        <view class="login-brand__logo">知</view>
+        <view class="login-brand__title">欢迎使用知题 AI</view>
+        <view class="login-brand__desc">登录后同步你的对话、文稿与学习记录</view>
+      </view>
+
+      <view class="cq-mini-card login-card">
+        <view class="login-row">
+          <text class="login-row__label">头像</text>
+          <button
+            class="login-row__btn login-avatar-btn"
+            open-type="chooseAvatar"
+            hover-class="cq-mini-pressed"
+            bindchooseavatar="onChooseAvatar"
+          >
+            <image wx:if="{{avatarUrl}}" class="login-avatar-img" src="{{avatarUrl}}" mode="aspectFill" />
+            <text class="login-row__value">{{avatarUrl ? '更换头像' : '选择微信头像'}}</text>
+            <view class="login-chevron"></view>
+          </button>
+        </view>
+
+        <view class="login-row">
+          <text class="login-row__label">昵称</text>
+          <input
+            class="login-row__input"
+            type="nickname"
+            value="{{nickname}}"
+            placeholder="点击获取微信昵称"
+            placeholder-class="login-placeholder"
+            maxlength="32"
+            bindinput="onNicknameInput"
+            bindblur="onNicknameBlur"
+          />
+        </view>
+
+        <view class="login-row {{isDevelop ? '' : 'login-row--last'}}">
+          <text class="login-row__label">手机号</text>
+          <button
+            class="login-row__btn login-phone-btn"
+            open-type="getPhoneNumber"
+            hover-class="cq-mini-pressed"
+            bindgetphonenumber="onGetPhoneNumber"
+          >
+            <text class="login-row__value {{phoneAuthorized ? 'login-row__value--done' : ''}}">{{phoneAuthorized ? '已授权' : '待授权'}}</text>
+            <view class="login-chevron"></view>
+          </button>
+        </view>
+
+        <view wx:if="{{isDevelop}}" class="login-row login-row--last">
+          <text class="login-row__label">联调手机号</text>
+          <input
+            class="login-row__input"
+            type="number"
+            value="{{devPhone}}"
+            placeholder="仅开发环境：未配置微信凭据时使用"
+            placeholder-class="login-placeholder"
+            maxlength="11"
+            bindinput="onDevPhoneInput"
+          />
+        </view>
+      </view>
+
+      <view class="login-tip">点击昵称输入框，在键盘上方选择微信昵称即可填入；登录后手机号会绑定到你的账号（用户 UUID）</view>
+
+      <view wx:if="{{error}}" class="login-error">{{error}}</view>
+
+      <view class="login-submit {{loading ? 'login-submit--loading' : ''}}" hover-class="cq-mini-pressed" bindtap="handleLogin">
+        {{loading ? '登录中…' : '微信一键登录 / 注册'}}
+      </view>
+
+      <view class="login-otp-toggle" bindtap="toggleOtp">{{showOtp ? '收起手机号验证码登录' : '使用手机号验证码登录 / 注册'}}</view>
+
+      <view wx:if="{{showOtp}}" class="cq-mini-card login-otp-card">
+        <view class="login-otp-tabs">
+          <view class="login-otp-tab {{otpMode === 'login' ? 'login-otp-tab--active' : ''}}" data-mode="login" bindtap="setOtpMode">验证码登录</view>
+          <view class="login-otp-tab {{otpMode === 'register' ? 'login-otp-tab--active' : ''}}" data-mode="register" bindtap="setOtpMode">注册</view>
+          <view class="login-otp-tab {{otpMode === 'password' ? 'login-otp-tab--active' : ''}}" data-mode="password" bindtap="setOtpMode">密码登录</view>
+          <view class="login-otp-tab {{otpMode === 'reset' ? 'login-otp-tab--active' : ''}}" data-mode="reset" bindtap="setOtpMode">找回密码</view>
+        </view>
+        <view class="login-otp-field">
+          <input class="login-otp-input" type="number" maxlength="11" value="{{otpPhone}}" placeholder="请输入手机号" bindinput="onOtpPhoneInput" />
+        </view>
+        <view wx:if="{{otpMode === 'login' || otpMode === 'register' || otpMode === 'reset'}}" class="login-otp-field">
+          <view class="login-otp-code-row">
+            <input class="login-otp-input login-otp-input--code" type="number" maxlength="6" value="{{otpCode}}" placeholder="6 位短信验证码" bindinput="onOtpCodeInput" />
+            <view class="cq-mini-btn login-otp-send {{otpSending || otpCooldown > 0 ? 'cq-mini-btn--disabled' : ''}}" bindtap="handleOtpSendCode">
+              {{otpSending ? '发送中…' : (otpCooldown > 0 ? otpCooldown + 's' : '获取验证码')}}
+            </view>
+          </view>
+          <view wx:if="{{otpDevCode}}" class="login-otp-dev">开发模式回显验证码：{{otpDevCode}}</view>
+        </view>
+        <view wx:if="{{otpMode === 'password' || otpMode === 'reset'}}" class="login-otp-field">
+          <input class="login-otp-input" password="{{true}}" value="{{otpPassword}}" placeholder="{{otpMode === 'reset' ? '新密码（至少 6 位）' : '请输入登录密码'}}" bindinput="onOtpPasswordInput" />
+        </view>
+        <view wx:if="{{otpMode === 'reset'}}" class="login-otp-field">
+          <input class="login-otp-input" password="{{true}}" value="{{otpConfirmPassword}}" placeholder="再次输入新密码" bindinput="onOtpConfirmPasswordInput" />
+        </view>
+        <view class="cq-mini-btn cq-mini-btn--primary login-otp-submit {{otpSubmitting ? 'cq-mini-btn--disabled' : ''}}" bindtap="handleOtpSubmit">
+          {{otpSubmitting ? '提交中…' : (otpMode === 'register' ? '注册并登录' : (otpMode === 'password' ? '密码登录' : (otpMode === 'reset' ? '重置密码' : '验证码登录')))}}
+        </view>
+      </view>
+
+      <view class="login-agreement" bindtap="toggleAgree">
+        <view class="login-checkbox {{agreed ? 'login-checkbox--checked' : ''}}">
+          <view wx:if="{{agreed}}" class="login-checkbox__tick"></view>
+        </view>
+        <view class="login-agreement__text">
+          <text>我已认真阅读、理解并同意</text>
+          <text class="login-agreement__link" catchtap="openAgreement" data-type="terms">《用户使用协议》</text>
+          <text>及</text>
+          <text class="login-agreement__link" catchtap="openAgreement" data-type="privacy">《用户隐私政策》</text>
+        </view>
+      </view>
+    </view>
+  </scroll-view>
+</view>

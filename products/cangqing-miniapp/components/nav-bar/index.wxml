@@ -1,0 +1,17 @@
+<view class="cq-mini-nav" style="padding-top: {{metrics.statusBarHeight}}px;">
+  <view class="cq-mini-nav__inner" style="height: {{metrics.navBarHeight}}px; padding-right: {{metrics.rightPadding}}px;">
+    <view class="cq-mini-nav__left">
+      <view wx:if="{{showBack}}" class="cq-mini-nav__back" hover-class="cq-mini-pressed" bindtap="handleBack">
+        <view class="cq-mini-nav__back-arrow"></view>
+      </view>
+    </view>
+    <view class="cq-mini-nav__center">
+      <view class="cq-mini-nav__title">{{title}}</view>
+      <view wx:if="{{subtitle}}" class="cq-mini-nav__subtitle">{{subtitle}}</view>
+    </view>
+    <view class="cq-mini-nav__right">
+      <slot name="right"></slot>
+      <view wx:if="{{rightText}}" class="cq-mini-nav__action" hover-class="cq-mini-pressed" bindtap="handleRight">{{rightText}}</view>
+    </view>
+  </view>
+</view>

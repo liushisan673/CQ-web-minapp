@@ -1,0 +1,8 @@
+{
+  "usingComponents": {
+    "chat-header": "/components/chat/chat-header/index",
+    "welcome-panel": "/components/chat/welcome-panel/index",
+    "chat-composer": "/components/chat/chat-composer/index"
+  },
+  "disableScroll": true
+}

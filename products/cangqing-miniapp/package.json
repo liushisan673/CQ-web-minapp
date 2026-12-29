@@ -1,0 +1,15 @@
+{
+  "name": "cangqing-miniapp",
+  "private": true,
+  "version": "0.1.0",
+  "description": "知题 AI 微信小程序端",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsc -p tsconfig.build.json --watch"
+  },
+  "devDependencies": {
+    "miniprogram-api-typings": "^4.1.0",
+    "typescript": "^5.9.3"
+  }
+}

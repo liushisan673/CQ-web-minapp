@@ -1,0 +1,78 @@
+{
+  "pages": [
+    "pages/home/index",
+    "pages/mine/index",
+    "pages/login/index",
+    "pages/not-found/index"
+  ],
+  "subPackages": [
+    {
+      "root": "pkg-chat",
+      "pages": [
+        "pages/chat/index",
+        "pages/sessions/index"
+      ]
+    },
+    {
+      "root": "pkg-space",
+      "pages": [
+        "pages/projects/index",
+        "pages/project/index",
+        "pages/file-preview/index",
+        "pages/file-versions/index",
+        "pages/trash/index"
+      ]
+    },
+    {
+      "root": "pkg-auth",
+      "pages": [
+        "pages/phone-bind/index",
+        "pages/grade-bind/index"
+      ]
+    },
+    {
+      "root": "pkg-mine",
+      "pages": [
+        "pages/account-security/index",
+        "pages/privacy/index",
+        "pages/settings/index",
+        "pages/minor-mode/index",
+        "pages/delete-account/index"
+      ]
+    }
+  ],
+  "window": {
+    "navigationStyle": "custom",
+    "backgroundTextStyle": "@bgTextStyle",
+    "navigationBarBackgroundColor": "@navBgColor",
+    "navigationBarTextStyle": "@navTxtStyle",
+    "backgroundColor": "@bgColor",
+    "backgroundColorTop": "@bgColor",
+    "backgroundColorBottom": "@bgColor"
+  },
+  "darkmode": true,
+  "themeLocation": "theme.json",
+  "tabBar": {
+    "color": "#5c6270",
+    "selectedColor": "#2c61b6",
+    "backgroundColor": "#ffffff",
+    "borderStyle": "white",
+    "list": [
+      {
+        "pagePath": "pages/home/index",
+        "text": "对话",
+        "iconPath": "assets/tabbar/chat.png",
+        "selectedIconPath": "assets/tabbar/chat-active.png"
+      },
+      {
+        "pagePath": "pages/mine/index",
+        "text": "我的",
+        "iconPath": "assets/tabbar/mine.png",
+        "selectedIconPath": "assets/tabbar/mine-active.png"
+      }
+    ]
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json",
+  "lazyCodeLoading": "requiredComponents"
+}

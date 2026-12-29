@@ -1,0 +1,41 @@
+<view class="cq-mini-page space-page {{themeClass}}">
+  <nav-bar title="历史版本" showBack="{{true}}" bind:back="handleBack" />
+  <scroll-view class="space-scroll" scroll-y enhanced show-scrollbar="{{false}}">
+    <view class="space-content">
+      <view class="space-note cq-mini-text-tertiary">仅智能体生成的输出文件支持查看历史版本并回退；不做版本间 Diff 对比。</view>
+
+      <view wx:if="{{loading}}" class="cq-mini-card space-card">
+        <skeleton rows="{{4}}" title="正在加载版本" />
+      </view>
+      <view wx:elif="{{error}}" class="space-error">
+        <error-state title="版本列表加载失败" message="{{error}}" bind:retry="handleRetry" />
+      </view>
+      <view wx:elif="{{versions.length === 0}}" class="cq-mini-card space-card">
+        <empty-state title="暂无历史版本" description="该文件还没有可查看的历史版本。" />
+      </view>
+      <view wx:else class="cq-mini-card space-card">
+        <view
+          wx:for="{{versions}}"
+          wx:key="versionId"
+          class="space-item {{index === versions.length - 1 ? 'space-item--last' : ''}}"
+        >
+          <view class="space-item__main">
+            <view class="space-item__title">
+              版本 {{item.revisionNo}}
+              <text wx:if="{{item.isCurrent}}" class="cq-mini-tag">当前</text>
+              <text wx:if="{{item.deleted}}" class="cq-mini-tag cq-mini-tag--muted">已清理</text>
+            </view>
+            <view class="space-item__meta cq-mini-text-tertiary">{{item.timeLabel}} · {{item.sizeLabel}} B</view>
+          </view>
+          <view
+            wx:if="{{!item.isCurrent && !item.deleted}}"
+            class="cq-mini-btn cq-mini-btn--ghost space-btn {{rollingBack === item.versionId ? 'cq-mini-btn--disabled' : ''}}"
+            hover-class="cq-mini-pressed"
+            data-version-id="{{item.versionId}}"
+            bindtap="handleRollback"
+          >回退</view>
+        </view>
+      </view>
+    </view>
+  </scroll-view>
+</view>

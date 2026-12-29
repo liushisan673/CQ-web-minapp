@@ -1,0 +1,10 @@
+<view class="cq-mini-empty">
+  <view class="cq-mini-empty__icon">
+    <view class="cq-mini-empty__icon-dot"></view>
+    <view class="cq-mini-empty__icon-line"></view>
+  </view>
+  <view class="cq-mini-empty__title">{{title}}</view>
+  <view wx:if="{{description}}" class="cq-mini-empty__desc">{{description}}</view>
+  <view wx:if="{{actionText}}" class="cq-mini-btn cq-mini-btn--primary cq-mini-empty__action" hover-class="cq-mini-pressed" bindtap="handleAction">{{actionText}}</view>
+  <slot></slot>
+</view>

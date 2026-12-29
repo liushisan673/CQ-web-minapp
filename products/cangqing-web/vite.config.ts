@@ -31,11 +31,17 @@ export default defineConfig({
     port: 5176,
     proxy: {
       '/api': {
-        target: process.env.CQ_PRODUCT_DEV_URL || 'http://127.0.0.1:8101',
+        // 两种 dev 形态：
+        // 1) 真实注册/登录（默认）：走控制台网关 8000，Cookie 会话由网关
+        //    验证后注入身份转发给产品服务（/api/{path} 通用代理）。
+        // 2) 免登录注入（设置 CQ_DEV_USER）：直连产品服务 8101，由 dev server
+        //    模拟网关身份头（后端需 CQ_TRUST_GATEWAY_HEADERS=1）。
+        target:
+          process.env.CQ_PRODUCT_DEV_URL
+          || (process.env.CQ_DEV_USER
+            ? 'http://127.0.0.1:8101'
+            : 'http://127.0.0.1:8000'),
         changeOrigin: true,
-        // 产品服务只接受网关注入的身份（CQ_TRUST_GATEWAY_HEADERS=1）。
-        // 本机绕过 gateway 直连 BFF 时，由 dev server 模拟网关身份；
-        // 未设置 CQ_DEV_USER 时不注入，保持与生产一致。
         configure: (proxy) => {
           const actor = process.env.CQ_DEV_USER
           if (!actor) return

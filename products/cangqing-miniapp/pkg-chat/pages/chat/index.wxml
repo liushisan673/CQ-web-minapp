@@ -1,0 +1,119 @@
+<view class="cq-mini-page chat-page {{themeClass}}">
+  <chat-header
+    title="{{sessionTitle}}"
+    subtitle=""
+    showBrandLogo="{{false}}"
+    showBack="{{true}}"
+    showHistory="{{false}}"
+    bind:back="handleBack"
+    bind:history="handleHistory"
+    bind:newchat="handleNewChat"
+  />
+
+  <scroll-view class="chat-scroll" scroll-y scroll-top="{{scrollTop}}" enhanced show-scrollbar="{{false}}">
+    <view class="chat-list">
+      <view wx:if="{{loadingMessages}}" class="chat-loading">
+        <skeleton rows="{{4}}" title="正在加载对话" />
+      </view>
+
+      <view wx:elif="{{sessionError}}" class="chat-error">
+        <error-state
+          title="无法加载对话"
+          message="{{sessionError}}"
+          actionText="重试"
+          bind:retry="handleRetry"
+        />
+        <view class="chat-error__home" hover-class="cq-mini-pressed" bindtap="handleNewChat">返回首页</view>
+      </view>
+
+      <view wx:elif="{{messages.length === 0 && !sending}}" class="chat-empty">
+        <view class="chat-empty__mark">知</view>
+        <view class="chat-empty__title">开始你的第一轮提问</view>
+        <view class="chat-empty__desc">在下方输入问题，知题 AI 会按你的年级匹配讲解方式。</view>
+      </view>
+
+      <block wx:for="{{messages}}" wx:key="id">
+        <view wx:if="{{item.role === 'notice'}}" class="chat-notice">{{item.content}}</view>
+
+        <view wx:elif="{{item.role === 'system'}}" class="chat-system">{{item.content}}</view>
+
+        <view wx:elif="{{item.role === 'user'}}" class="chat-row chat-row--user">
+          <view class="chat-bubble-user">{{item.content}}</view>
+          <view wx:if="{{item.attachments && item.attachments.length > 0}}" class="chat-user-attachments">
+            <view
+              wx:for="{{item.attachments}}"
+              wx:for-item="att"
+              wx:key="path"
+              class="chat-attachment-chip"
+              hover-class="cq-mini-pressed"
+              data-path="{{att.path}}"
+              bindtap="handleAttachmentTap"
+            >
+              <view class="chat-attachment-chip__icon">件</view>
+              <text class="chat-attachment-chip__name">{{att.name}}</text>
+            </view>
+          </view>
+        </view>
+
+        <view wx:else class="chat-row chat-row--assistant">
+          <view class="chat-assistant-head">
+            <view class="chat-assistant-avatar">知</view>
+            <view class="chat-assistant-name">知题 AI</view>
+          </view>
+
+          <process-block
+            wx:if="{{item.process && item.process.length > 0}}"
+            summary="处理过程"
+            items="{{item.process}}"
+          />
+
+          <view class="chat-assistant-body">
+            <view class="chat-assistant-content">
+              <markdown content="{{item.content}}" />
+              <view wx:if="{{item.streaming}}" class="chat-stream-cursor"></view>
+            </view>
+          </view>
+
+          <view wx:if="{{item.artifacts && item.artifacts.length > 0}}" class="chat-artifacts">
+            <view wx:for="{{item.artifacts}}" wx:for-item="file" wx:for-index="fileIndex" wx:key="path" class="chat-artifact-card">
+              <view class="chat-artifact-card__icon">件</view>
+              <text class="chat-artifact-card__name">{{file.name}}</text>
+            </view>
+          </view>
+
+          <view wx:if="{{!item.streaming && !sending && !actionBusy && item.content}}" class="chat-msg-actions">
+            <view
+              class="chat-msg-action"
+              hover-class="cq-mini-pressed"
+              data-id="{{item.id}}"
+              bindtap="handleRegenerate"
+            >重新生成</view>
+          </view>
+        </view>
+      </block>
+
+      <view wx:if="{{pendingInterrupt}}" class="chat-approval">
+        <view class="chat-approval__title">需要你的确认</view>
+        <view class="chat-approval__desc">{{pendingInterrupt.question}}</view>
+        <view class="chat-approval__actions">
+          <view class="cq-mini-btn chat-approval__btn" hover-class="cq-mini-pressed" bindtap="handleReject">取消</view>
+          <view class="cq-mini-btn cq-mini-btn--primary chat-approval__btn" hover-class="cq-mini-pressed" bindtap="handleApprove">确认</view>
+        </view>
+      </view>
+
+      <view id="chat-bottom" class="chat-bottom-anchor"></view>
+    </view>
+  </scroll-view>
+
+  <chat-composer
+    sending="{{sending}}"
+    disabled="{{uploading || actionBusy}}"
+    stageHint="{{uploading ? '正在上传附件…' : stageHint}}"
+    attachments="{{attachments}}"
+    bind:send="handleSend"
+    bind:steer="handleSteer"
+    bind:stop="handleStop"
+    bind:upload="handleUpload"
+    bind:remove="handleRemoveAttachment"
+  />
+</view>

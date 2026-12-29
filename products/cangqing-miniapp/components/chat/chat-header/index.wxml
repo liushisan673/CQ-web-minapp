@@ -1,0 +1,24 @@
+<view class="cq-mini-chat-header" style="padding-top: {{metrics.statusBarHeight}}px;">
+  <view class="cq-mini-chat-header__inner" style="height: {{metrics.navBarHeight}}px; padding-right: {{metrics.rightPadding}}px;">
+    <view class="cq-mini-chat-header__brand">
+      <view wx:if="{{showBack}}" class="cq-mini-chat-header__back" hover-class="cq-mini-pressed" bindtap="handleBack">
+        <view class="cq-mini-chat-header__back-arrow"></view>
+      </view>
+      <view wx:if="{{showBrandLogo && showBotAvatar}}" class="cq-mini-chat-header__logo">知</view>
+      <view wx:if="{{showBotName || title}}" class="cq-mini-chat-header__text">
+        <view class="cq-mini-chat-header__title">{{title}}</view>
+        <view wx:if="{{subtitle}}" class="cq-mini-chat-header__subtitle">{{subtitle}}</view>
+      </view>
+    </view>
+    <view wx:if="{{allowMultiConversation && (showHistory || showNew)}}" class="cq-mini-chat-header__actions">
+      <view wx:if="{{showHistory}}" class="cq-mini-chat-header__action" hover-class="cq-mini-pressed" bindtap="handleHistory">
+        <view class="cq-mini-chat-header__clock"></view>
+        <text>历史</text>
+      </view>
+      <view wx:if="{{showNew}}" class="cq-mini-chat-header__new" hover-class="cq-mini-pressed" bindtap="handleNewChat">
+        <text class="cq-mini-chat-header__new-plus">＋</text>
+        <text>新建</text>
+      </view>
+    </view>
+  </view>
+</view>

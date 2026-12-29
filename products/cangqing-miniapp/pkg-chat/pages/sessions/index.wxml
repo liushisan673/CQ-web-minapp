@@ -1,0 +1,43 @@
+<view class="cq-mini-page sessions-page {{themeClass}}">
+  <nav-bar title="历史对话" showBack="{{true}}" bind:back="handleBack" />
+
+  <scroll-view class="sessions-scroll" scroll-y enhanced show-scrollbar="{{false}}">
+    <view class="sessions-content">
+      <view wx:if="{{loading}}" class="sessions-card cq-mini-card">
+        <skeleton rows="{{4}}" title="正在加载历史对话" />
+      </view>
+
+      <view wx:elif="{{error}}" class="sessions-error">
+        <error-state title="历史对话加载失败" message="{{error}}" bind:retry="handleRetry" />
+      </view>
+
+      <view wx:elif="{{items.length === 0}}" class="sessions-empty cq-mini-card">
+        <empty-state
+          title="暂无历史对话"
+          description="发起一次提问后，对话会自动出现在这里。"
+          actionText="去对话"
+          bind:action="handleGoHome"
+        />
+      </view>
+
+      <view wx:else class="cq-mini-card sessions-group">
+        <view
+          wx:for="{{items}}"
+          wx:key="sessionId"
+          class="sessions-item {{index === items.length - 1 ? 'sessions-item--last' : ''}}"
+          hover-class="cq-mini-pressed"
+          data-session-id="{{item.sessionId}}"
+          data-project-id="{{item.projectId}}"
+          bindtap="handleTap"
+        >
+          <view class="sessions-item__icon">问</view>
+          <view class="sessions-item__main">
+            <view class="sessions-item__title">{{item.title}}</view>
+            <view class="sessions-item__meta">{{item.projectName}} · {{item.timeLabel}}</view>
+          </view>
+          <view class="sessions-item__chevron"></view>
+        </view>
+      </view>
+    </view>
+  </scroll-view>
+</view>

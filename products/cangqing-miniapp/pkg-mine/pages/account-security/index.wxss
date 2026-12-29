@@ -1,0 +1,3 @@
+.auth-page { height: 100vh; overflow: hidden; }
+.auth-scroll { flex: 1; min-height: 0; height: 0; }
+.auth-content { padding: var(--cq-space-md) var(--cq-space-md) calc(var(--cq-space-xl) + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: var(--cq-space-sm); }

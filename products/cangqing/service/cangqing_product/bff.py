@@ -22,10 +22,14 @@ from pydantic import BaseModel, Field
 
 from cangqing_product.admin import create_admin_router
 from cangqing_product.channels import create_channels_router
+from cangqing_product.consumer import create_consumer_router
 from cangqing_product.core_client import CoreAPIError, CoreClient
 from cangqing_product.governance import create_governance_router
 from cangqing_product.identity import CoreTokenIssuer, create_auth_router, gateway_actor
 from cangqing_product.knowledge import create_knowledge_router
+from cangqing_product.ops import create_ops_router
+from cangqing_product.ops_agents import create_ops_agents_router
+from cangqing_product.ops_center import create_ops_center_router
 from cangqing_product.packs import create_packs_router
 from cangqing_product.projects import create_projects_router
 from cangqing_product.runs import ChatRunRequest, core_event_to_web
@@ -46,7 +50,8 @@ class RunCreateIn(BaseModel):
     # 外部渠道会话可未绑定项目（P3a），由 session 鉴权返回其 project_id。
     project_id: str = Field(default="", max_length=128)
     session_id: str = Field(min_length=1, max_length=128)
-    employee_id: str = Field(min_length=1, max_length=128)
+    # 消费端不再选择智能体：缺省时由后端按项目默认员工/内置助手解析。
+    employee_id: str = Field(default="", max_length=128)
     message: str = Field(min_length=1)
     display_name: str | None = None
     mentions: list[str] = Field(default_factory=list)
@@ -170,6 +175,33 @@ def create_app(
             _run_sessions.pop(str(run_id), None)
             return ""
         return value
+
+    async def resolve_run_employee(
+        employee_id: str,
+        project_id: str,
+        *,
+        actor: str,
+        role: str,
+        tenant: str,
+    ) -> str:
+        """解析本轮执行者：显式值优先，其次项目默认员工，最后内置通用助手。"""
+        explicit = str(employee_id or "").strip()
+        if explicit:
+            return explicit
+        if project_id:
+            detail = await kernel_request(
+                "GET", f"/projects/{project_id}", actor=actor, role=role, tenant=tenant,
+            )
+            if detail.is_success:
+                try:
+                    payload = detail.json() or {}
+                    project = payload.get("project") or {}
+                    value = str(project.get("employee_id") or "").strip()
+                    if value:
+                        return value
+                except Exception:  # noqa: BLE001 - 解析失败走兜底
+                    pass
+        return os.environ.get("CQ_DEFAULT_EMPLOYEE_ID", "general-assistant")
 
     async def kernel_request(
         method: str,
@@ -352,6 +384,41 @@ def create_app(
         )
     )
     # W5：用户/审计、渠道/连接器、调度（含旧控制台路径别名）
+    # 消费端个人资料（年级绑定；见 migration 069）
+    app.include_router(create_consumer_router())
+    # 消费端手机号/微信登录（migration 071）
+    from cangqing_product.consumer_auth import create_consumer_auth_router
+
+    app.include_router(create_consumer_auth_router())
+    # 消费端隐私协议与设备管理（B9-1 · migration 075；含运营端协议版本管理接口）
+    from cangqing_product.consumer_privacy import create_consumer_privacy_router
+
+    app.include_router(create_consumer_privacy_router())
+    # W3/B4 通知公告统一服务 + B3-2 端配置/内部智能体治理 + B7-2 任务治理（migration 076）
+    from cangqing_product.notifications import create_notification_router
+
+    app.include_router(create_notification_router())
+    # 消费端个人工作区（B2 · migration 072：owner 隔离/默认项目/回收站/两阶段删除）
+    from cangqing_product.consumer_workspace import create_consumer_workspace_router
+
+    app.include_router(
+        create_consumer_workspace_router(
+            kernel_base_url=kernel_url,
+            kernel_transport=kernel_transport,
+        )
+    )
+    # 运营端独立身份/会话/权限（B3-1 最小闭环；见 migration 070）
+    app.include_router(create_ops_router())
+    # 运营端 O9 操作审计与运营账号/角色管理（复用 migration 070 ops_* 表）
+    app.include_router(create_ops_center_router())
+    # 运营端内部智能体模块（复用 kernel 员工/技能实现；只接受运营会话）
+    app.include_router(
+        create_ops_agents_router(
+            kernel_base_url=kernel_url,
+            kernel_transport=kernel_transport,
+            tenant_key=default_tenant,
+        )
+    )
     app.include_router(
         create_admin_router(
             kernel_base_url=kernel_url,
@@ -394,12 +461,20 @@ def create_app(
         )
         perf["auth_duration_ms"] = (time.perf_counter() - auth_started) * 1000.0
         mentions = [m for m in dict.fromkeys(body.mentions) if m]
+        target_project = body.project_id or allowed_project
+        resolved_employee = (
+            mentions[0] if len(mentions) == 1 else body.employee_id
+        )
+        if not str(resolved_employee or "").strip():
+            resolved_employee = await resolve_run_employee(
+                "", target_project, actor=actor, role=role, tenant=tenant,
+            )
         core_request = ChatRunRequest(
-            employee_id=mentions[0] if len(mentions) == 1 else body.employee_id,
+            employee_id=resolved_employee,
             message=body.message,
             actor_id=actor,
             display_name=body.display_name,
-            project_id=body.project_id or allowed_project,
+            project_id=target_project,
             session_id=body.session_id,
             tenant_key=tenant or default_tenant,
             roles=(role,),
@@ -426,6 +501,24 @@ def create_app(
                 str(result.get("run_id") or result.get("id") or ""),
                 str(core_request.get("conversation_id") or body.session_id),
             )
+            # B2/T-09：Run 版本绑定与执行快照（幂等；失败不阻断主链路）
+            try:
+                from cangqing_product.consumer import profile_user_id
+                from cangqing_product.consumer_workspace import record_run_binding
+
+                record_run_binding(
+                    tenant or default_tenant,
+                    run_id=str(result.get("run_id") or result.get("id") or ""),
+                    user_id=profile_user_id(tenant or default_tenant, actor),
+                    session_id=body.session_id,
+                    project_id=target_project,
+                    employee_id=resolved_employee,
+                    client_type=str(
+                        request.headers.get("x-cq-client", "web") or "web"
+                    ).strip().lower() or "web",
+                )
+            except Exception:  # noqa: BLE001
+                logger.exception("record_run_binding failed")
         response.status_code = 202
         response.headers["X-CQ-Request-Received-Ms"] = f"{request_received_ms:.3f}"
         return result

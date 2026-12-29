@@ -1,0 +1,40 @@
+<view class="cq-md">
+  <block wx:for="{{blocks}}" wx:key="index">
+    <view wx:if="{{item.type === 'code'}}" class="cq-md-code">
+      <view class="cq-md-code__head">
+        <text class="cq-md-code__lang">{{item.lang || '代码'}}</text>
+        <view class="cq-md-code__copy" hover-class="cq-mini-pressed" bindtap="handleCopyCode" data-code="{{item.code}}">复制</view>
+      </view>
+      <text class="cq-md-code__body" user-select>{{item.code}}</text>
+    </view>
+
+    <view wx:elif="{{item.type === 'table'}}" class="cq-md-table">
+      <view class="cq-md-table__row cq-md-table__row--head">
+        <view wx:for="{{item.headers}}" wx:for-item="cell" wx:for-index="cellIndex" wx:key="cellIndex" class="cq-md-table__cell">
+          <rich-text nodes="{{cell.nodes}}"></rich-text>
+        </view>
+      </view>
+      <view wx:for="{{item.rows}}" wx:for-item="row" wx:for-index="rowIndex" wx:key="rowIndex" class="cq-md-table__row">
+        <view wx:for="{{row}}" wx:for-item="cell" wx:for-index="cellIndex" wx:key="cellIndex" class="cq-md-table__cell">
+          <rich-text nodes="{{cell.nodes}}"></rich-text>
+        </view>
+      </view>
+    </view>
+
+    <view wx:elif="{{item.type === 'heading'}}" class="cq-md-block cq-md-heading cq-md-h{{item.level}}">
+      <rich-text nodes="{{item.nodes}}" user-select></rich-text>
+    </view>
+
+    <view wx:elif="{{item.type === 'list'}}" class="cq-md-block cq-md-list-wrap">
+      <rich-text nodes="{{item.listNodes}}" user-select></rich-text>
+    </view>
+
+    <view wx:elif="{{item.type === 'quote'}}" class="cq-md-block cq-md-quote">
+      <rich-text nodes="{{item.nodes}}" user-select></rich-text>
+    </view>
+
+    <view wx:else class="cq-md-block cq-md-paragraph">
+      <rich-text nodes="{{item.nodes}}" user-select></rich-text>
+    </view>
+  </block>
+</view>

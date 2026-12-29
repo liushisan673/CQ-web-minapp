@@ -22,6 +22,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import time
 import warnings
@@ -814,14 +815,107 @@ def _session_db(tenant_id: str):
     return Database(tenant_id=tenant_id)
 
 
+def _device_tag(device_key: str) -> str:
+    key = str(device_key or "").strip()
+    if not key:
+        return ""
+    return "dk:" + hashlib.sha256(key.encode("utf-8")).hexdigest()[:24]
+
+
+def describe_user_agent(user_agent: str, client_type: str = "web") -> dict[str, str]:
+    """把 User-Agent 归一为简洁设备标签（如 `Chrome 131 · Windows` / `微信小程序 · iOS 17`）。"""
+    ua = str(user_agent or "")
+    lower = ua.lower()
+    is_miniapp = client_type == "miniapp" or "miniprogram" in lower
+    os_name = ""
+    os_version = ""
+    device_type = "desktop"
+    if "windows nt" in lower:
+        os_name = "Windows"
+    elif "iphone" in lower or "ipad" in lower or "ipod" in lower:
+        os_name = "iOS"
+        device_type = "tablet" if "ipad" in lower else "mobile"
+        match = re.search(r"(?:iPhone OS|CPU OS) ([\d_]+)", ua, re.I)
+        if match:
+            os_version = match.group(1).replace("_", ".").split(".")[0]
+    elif "android" in lower:
+        os_name = "Android"
+        device_type = "mobile"
+        match = re.search(r"Android\s+([\d.]+)", ua, re.I)
+        if match:
+            os_version = match.group(1).split(".")[0]
+    elif "mac os x" in lower or "macintosh" in lower:
+        os_name = "macOS"
+    elif "linux" in lower:
+        os_name = "Linux"
+
+    browser_name = ""
+    browser_version = ""
+    if "micromessenger" in lower:
+        browser_name = "微信" if is_miniapp else "微信内置浏览器"
+        match = re.search(r"MicroMessenger/([\d.]+)", ua, re.I)
+        if match:
+            browser_version = match.group(1).split(".")[0]
+    elif "edg/" in lower:
+        browser_name = "Edge"
+        match = re.search(r"Edg/([\d.]+)", ua, re.I)
+        if match:
+            browser_version = match.group(1).split(".")[0]
+    elif "chrome/" in lower:
+        browser_name = "Chrome"
+        match = re.search(r"Chrome/([\d.]+)", ua, re.I)
+        if match:
+            browser_version = match.group(1).split(".")[0]
+    elif "firefox/" in lower:
+        browser_name = "Firefox"
+        match = re.search(r"Firefox/([\d.]+)", ua, re.I)
+        if match:
+            browser_version = match.group(1).split(".")[0]
+    elif "safari/" in lower and "version/" in lower:
+        browser_name = "Safari"
+        match = re.search(r"Version/([\d.]+)", ua, re.I)
+        if match:
+            browser_version = match.group(1).split(".")[0]
+
+    if is_miniapp:
+        parts = ["微信小程序"]
+        os_label = f"{os_name} {os_version}".strip()
+        if os_label:
+            parts.append(os_label)
+        device_label = " · ".join(parts)
+        browser_name = "微信"
+    else:
+        browser_label = f"{browser_name} {browser_version}".strip()
+        os_label = f"{os_name} {os_version}".strip()
+        device_label = " · ".join(p for p in (browser_label, os_label) if p) or "网页浏览器"
+        if os_name in ("Android", "iOS") or device_type == "mobile":
+            device_type = "mobile"
+    return {
+        "device_label": device_label,
+        "device_type": device_type,
+        "os_name": os_name,
+        "os_version": os_version,
+        "browser_name": browser_name,
+        "browser_version": browser_version,
+    }
+
+
 def create_session(
     user: ConsoleUser, *, source_key: str = "", user_agent: str = "",
-    ttl: int | None = None,
+    ttl: int | None = None, client_type: str = "web", device_info: str = "",
+    device_key: str = "",
 ) -> str | None:
-    """写入服务端会话并返回 jti；存储不可用时返回 None（由调用方决定降级/拒绝）。"""
+    """写入服务端会话并返回 jti；存储不可用时返回 None（由调用方决定降级/拒绝）。
+
+    同一账号同一客户端同一设备重新登录时，先吊销该设备旧的活跃会话，
+    避免“登录设备”列表重复累计同一设备。
+    """
     jti = secrets.token_urlsafe(32)
     now = datetime.now(timezone.utc)
     expires = now + timedelta(seconds=ttl or session_ttl())
+    ua = str(user_agent or "")[:200]
+    tag = _device_tag(device_key)
+    stored_device_info = (tag or str(device_info or "")[:200])
     try:
         db = _session_db(user.tenant_id)
         # 顺手清理过期超过保留期的历史会话，避免表无限增长。
@@ -829,13 +923,40 @@ def create_session(
             "DELETE FROM auth_session WHERE expires_at < ?",
             ((now - timedelta(days=SESSION_RETENTION_DAYS)).isoformat(),),
         )
-        db.execute(
-            "INSERT INTO auth_session "
-            "(id, tenant_id, username, source_key, user_agent, created_at, last_seen_at, expires_at) "
-            "VALUES (?,?,?,?,?,?,?,?)",
-            (jti, user.tenant_id, user.username, source_key[:64], user_agent[:200],
-             now.isoformat(), now.isoformat(), expires.isoformat()),
-        )
+        # 同设备旧会话吊销（仅客户端携带设备键时启用；无设备键的旧客户端/脚本调用保持兼容，
+        # 展示端仍会按 UA 聚合历史重复会话）
+        try:
+            if tag:
+                now_iso = now.isoformat()
+                db.execute(
+                    "UPDATE auth_session SET revoked_at = ?, revoked_by = ?, revoked_reason = ? "
+                    "WHERE tenant_id = ? AND username = ? AND client_type = ? AND revoked_at IS NULL "
+                    "AND (device_info = ? OR ((device_info IS NULL OR device_info NOT LIKE 'dk:%') "
+                    "AND ? <> '' AND user_agent = ?))",
+                    (now_iso, user.username[:64], "relogin_same_device",
+                     user.tenant_id, user.username, client_type, stored_device_info, ua, ua),
+                )
+        except Exception:  # noqa: BLE001 - 旧列/旧表兼容，不阻断登录
+            pass
+        try:
+            db.execute(
+                "INSERT INTO auth_session "
+                "(id, tenant_id, username, source_key, user_agent, created_at, last_seen_at, "
+                "expires_at, user_id, client_type, device_info) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                (jti, user.tenant_id, user.username, source_key[:64], ua,
+                 now.isoformat(), now.isoformat(), expires.isoformat(),
+                 user.user_id or "", client_type, stored_device_info),
+            )
+        except Exception:
+            # 074 尚未迁移时退回旧列写入，避免阻断既有认证链路。
+            db.execute(
+                "INSERT INTO auth_session "
+                "(id, tenant_id, username, source_key, user_agent, created_at, last_seen_at, expires_at) "
+                "VALUES (?,?,?,?,?,?,?,?)",
+                (jti, user.tenant_id, user.username, source_key[:64], ua,
+                 now.isoformat(), now.isoformat(), expires.isoformat()),
+            )
         return jti
     except Exception as exc:  # noqa: BLE001 - 存储不可用时由调用方降级/拒绝
         warnings.warn(f"服务端会话写入失败（{user.username}）: {exc}", stacklevel=2)
@@ -891,14 +1012,24 @@ def touch_session(jti: str, tenant_id: str, username: str) -> None:
 def list_sessions(tenant_id: str, username: str, current_jti: str | None = None) -> list[dict[str, Any]]:
     """当前账号的有效会话（不含已吊销/已过期）。"""
     db = _session_db(tenant_id)
-    rows = db.query(
-        "SELECT id, source_key, user_agent, created_at, last_seen_at, expires_at "
-        "FROM auth_session WHERE tenant_id = ? AND username = ? "
-        "AND revoked_at IS NULL AND expires_at > ? ORDER BY created_at DESC",
-        (tenant_id, username, datetime.now(timezone.utc).isoformat()),
-    )
-    return [
-        {
+    try:
+        rows = db.query(
+            "SELECT id, source_key, user_agent, created_at, last_seen_at, expires_at, "
+            "COALESCE(client_type, 'web'), COALESCE(device_info, '') "
+            "FROM auth_session WHERE tenant_id = ? AND username = ? "
+            "AND revoked_at IS NULL AND expires_at > ? ORDER BY created_at DESC",
+            (tenant_id, username, datetime.now(timezone.utc).isoformat()),
+        )
+    except Exception:  # noqa: BLE001 - 074 尚未迁移时退回旧列
+        rows = db.query(
+            "SELECT id, source_key, user_agent, created_at, last_seen_at, expires_at "
+            "FROM auth_session WHERE tenant_id = ? AND username = ? "
+            "AND revoked_at IS NULL AND expires_at > ? ORDER BY created_at DESC",
+            (tenant_id, username, datetime.now(timezone.utc).isoformat()),
+        )
+    raw_items: list[dict[str, Any]] = []
+    for row in rows:
+        item = {
             "id": str(row[0]),
             "source": str(row[1] or "")[:8],
             "user_agent": str(row[2] or ""),
@@ -907,19 +1038,65 @@ def list_sessions(tenant_id: str, username: str, current_jti: str | None = None)
             "expires_at": _as_datetime(row[5]).isoformat(),
             "current": current_jti is not None and str(row[0]) == current_jti,
         }
-        for row in rows
-    ]
+        if len(row) >= 8:
+            item["client_type"] = str(row[6] or "web")
+            item["device_info"] = str(row[7] or "")
+        else:
+            item["client_type"] = "web"
+            item["device_info"] = ""
+        raw_items.append(item)
+
+    # 按设备聚合（同账号同客户端同设备只展示一条；历史重复会话合并展示、退出时一并吊销）
+    groups: dict[str, list[dict[str, Any]]] = {}
+    order: list[str] = []
+    for item in raw_items:
+        client = item.get("client_type") or "web"
+        info = str(item.get("device_info") or "")
+        ua = str(item.get("user_agent") or "")
+        fingerprint = f"{client}:{info}" if info.startswith("dk:") else f"{client}:ua:{ua}"
+        if fingerprint not in groups:
+            groups[fingerprint] = []
+            order.append(fingerprint)
+        groups[fingerprint].append(item)
+
+    items: list[dict[str, Any]] = []
+    for fingerprint in order:
+        group = groups[fingerprint]
+        primary = next((entry for entry in group if entry["current"]), group[0])
+        merged = dict(primary)
+        merged["id"] = primary["id"]
+        merged["session_ids"] = [entry["id"] for entry in group]
+        merged["session_count"] = len(group)
+        merged["current"] = any(entry["current"] for entry in group)
+        merged["created_at"] = min(entry["created_at"] for entry in group)
+        merged["last_seen_at"] = max(entry["last_seen_at"] for entry in group)
+        merged["expires_at"] = max(entry["expires_at"] for entry in group)
+        # 不向前端暴露设备指纹/哈希，仅返回简洁展示字段
+        merged.pop("device_info", None)
+        merged.update(describe_user_agent(primary["user_agent"], primary.get("client_type") or "web"))
+        items.append(merged)
+    return items
 
 
 def revoke_session(
     jti: str, *, tenant_id: str | None = None, revoked_by: str = "", reason: str = "",
-    username: str | None = None,
+    username: str | None = None, include_device_group: bool = False,
 ) -> bool:
-    """吊销单个会话；tenant_id 为空时只按会话 id + username 校验（本人登出）。"""
+    """吊销会话；``include_device_group=True`` 时同时吊销同账号同设备的历史重复会话。"""
     if not jti:
         return False
     try:
         db = _session_db(tenant_id or "default")
+        target_rows: list[Any] = []
+        if include_device_group:
+            try:
+                target_rows = db.query(
+                    "SELECT tenant_id, username, client_type, COALESCE(device_info, ''), "
+                    "user_agent FROM auth_session WHERE id = ? LIMIT 1",
+                    (jti,),
+                )
+            except Exception:  # noqa: BLE001 - 旧表无新列时退回单会话吊销
+                target_rows = []
         sql = (
             "UPDATE auth_session SET revoked_at = ?, revoked_by = ?, revoked_reason = ? "
             "WHERE id = ? AND revoked_at IS NULL"
@@ -934,7 +1111,35 @@ def revoke_session(
             sql += " AND username = ?"
             params.append(username)
         cur = db.execute(sql, params)
-        return int(getattr(cur, "rowcount", 0) or 0) > 0
+        revoked = int(getattr(cur, "rowcount", 0) or 0) > 0
+        if include_device_group and target_rows:
+            row = target_rows[0]
+            target_tenant = str(row[0] or "")
+            target_user = str(row[1] or "")
+            target_client = str(row[2] or "web")
+            target_info = str(row[3] or "")
+            target_ua = str(row[4] or "")
+            now_iso = datetime.now(timezone.utc).isoformat()
+            if target_info.startswith("dk:"):
+                sibling = db.execute(
+                    "UPDATE auth_session SET revoked_at = ?, revoked_by = ?, revoked_reason = ? "
+                    "WHERE tenant_id = ? AND username = ? AND client_type = ? AND id <> ? "
+                    "AND revoked_at IS NULL AND (device_info = ? OR ((device_info IS NULL OR "
+                    "device_info NOT LIKE 'dk:%') AND user_agent = ?))",
+                    (now_iso, revoked_by[:64], reason[:120], target_tenant, target_user,
+                     target_client, jti, target_info, target_ua),
+                )
+            else:
+                sibling = db.execute(
+                    "UPDATE auth_session SET revoked_at = ?, revoked_by = ?, revoked_reason = ? "
+                    "WHERE tenant_id = ? AND username = ? AND client_type = ? AND id <> ? "
+                    "AND revoked_at IS NULL AND (device_info IS NULL OR device_info NOT LIKE 'dk:%') "
+                    "AND user_agent = ?",
+                    (now_iso, revoked_by[:64], reason[:120], target_tenant, target_user,
+                     target_client, jti, target_ua),
+                )
+            revoked = revoked or int(getattr(sibling, "rowcount", 0) or 0) > 0
+        return revoked
     except Exception:  # noqa: BLE001 - 吊销失败由调用方转为可读错误
         return False
 
@@ -1038,12 +1243,16 @@ def _unb64(text: str) -> bytes:
 
 def issue_token(
     user: ConsoleUser, ttl: int | None = None, session_id: str | None = None,
+    *, token_type: str = "access",
 ) -> str:
     ttl = ttl or session_ttl()
     now = int(time.time())
     payload = {
         "sub": user.username, "role": user.role, "tenant_id": user.tenant_id,
-        "iat": now, "exp": now + ttl,
+        "iat": now, "exp": now + ttl, "typ": token_type,
+        # 随机 nonce：确保同一秒内重复签发（如 refresh 轮换）得到不同令牌，
+        # 旧 refresh 才能被轮换哈希检测拒绝。
+        "nonce": secrets.token_urlsafe(8),
     }
     if session_id:
         # jti 指向服务端会话；吊销以 auth_session 为准，令牌只做签名与过期校验。
@@ -1053,7 +1262,7 @@ def issue_token(
     return f"{body}.{_b64(signature)}"
 
 
-def verify_token(token: str | None) -> ConsoleUser | None:
+def _decode_token(token: str | None, *, expected_type: str) -> ConsoleUser | None:
     if not token or "." not in token:
         return None
     body, signature = token.rsplit(".", 1)
@@ -1063,6 +1272,8 @@ def verify_token(token: str | None) -> ConsoleUser | None:
             return None
         data = json.loads(_unb64(body))
     except (ValueError, TypeError, binascii.Error, json.JSONDecodeError):
+        return None
+    if str(data.get("typ") or "access") != expected_type:
         return None
     if int(data.get("exp") or 0) < int(time.time()):
         return None
@@ -1080,6 +1291,28 @@ def verify_token(token: str | None) -> ConsoleUser | None:
     )
 
 
+def verify_token(token: str | None) -> ConsoleUser | None:
+    """校验访问令牌（Cookie / 小程序 Bearer）；刷新令牌不可当访问令牌用。"""
+    return _decode_token(token, expected_type="access")
+
+
+def verify_refresh_token(token: str | None) -> ConsoleUser | None:
+    """校验刷新令牌（仅 /api/auth/miniapp/refresh 使用）。"""
+    return _decode_token(token, expected_type="refresh")
+
+
+def _request_token(request: Request) -> str | None:
+    """优先 Cookie 会话；无 Cookie 时接受 ``Authorization: Bearer <token>``（小程序）。"""
+    cookie_token = request.cookies.get(SESSION_COOKIE)
+    if cookie_token:
+        return cookie_token
+    header = request.headers.get("authorization") or ""
+    if header.lower().startswith("bearer "):
+        value = header[7:].strip()
+        return value or None
+    return None
+
+
 # ------------------------------------------------------------------ FastAPI
 def current_user(request: Request) -> ConsoleUser | None:
     """当前会话用户；auth 关闭时返回开发管理员（前端免登录）。
@@ -1089,7 +1322,7 @@ def current_user(request: Request) -> ConsoleUser | None:
     """
     if not auth_enabled():
         return _attach_profile(ConsoleUser(username="dev", role=ROLE_ADMIN))
-    token_user = verify_token(request.cookies.get(SESSION_COOKIE))
+    token_user = verify_token(_request_token(request))
     if token_user is None:
         return None
     if token_user.session_id:
@@ -1110,7 +1343,7 @@ def current_user(request: Request) -> ConsoleUser | None:
 
 
 def current_session_id(request: Request) -> str | None:
-    token_user = verify_token(request.cookies.get(SESSION_COOKIE))
+    token_user = verify_token(_request_token(request))
     return token_user.session_id if token_user else None
 
 

@@ -1,0 +1,17 @@
+/* 项目文件页（M3） */
+.space-page { display: flex; flex-direction: column; height: 100vh; }
+.space-scroll { flex: 1; min-height: 0; }
+.space-content { padding: 24rpx; }
+.space-toolbar { display: flex; flex-direction: column; gap: 16rpx; margin-bottom: 20rpx; }
+.space-toolbar__note { font-size: 24rpx; line-height: 1.5; }
+.space-btn { padding: 12rpx 24rpx; font-size: 26rpx; text-align: center; }
+.space-card { padding: 8rpx 24rpx; }
+.space-item { display: flex; align-items: center; gap: 16rpx; padding: 24rpx 0; border-bottom: 1rpx solid var(--cq-border, rgba(0,0,0,0.08)); }
+.space-item--last { border-bottom: none; }
+.space-item__main { flex: 1; min-width: 0; }
+.space-item__title { font-size: 28rpx; word-break: break-all; }
+.space-item__meta { margin-top: 6rpx; font-size: 24rpx; }
+.space-item__actions { display: flex; gap: 8rpx; flex-shrink: 0; }
+.space-action { padding: 10rpx 18rpx; font-size: 24rpx; border-radius: 10rpx; border: 1rpx solid var(--cq-border, rgba(0,0,0,0.14)); }
+.space-action--danger { color: #d4380d; border-color: rgba(212, 56, 13, 0.4); }
+.space-error { margin-top: 24rpx; }

@@ -1,0 +1,14 @@
+<view class="cq-mini-process">
+  <view class="cq-mini-process__head" hover-class="cq-mini-pressed" bindtap="handleToggle">
+    <view class="cq-mini-process__dot"></view>
+    <view class="cq-mini-process__summary">{{summary}}</view>
+    <view class="cq-mini-process__arrow {{expanded ? 'cq-mini-process__arrow--up' : ''}}"></view>
+  </view>
+  <view wx:if="{{expanded}}" class="cq-mini-process__body">
+    <view wx:for="{{items}}" wx:key="id" class="cq-mini-process__item">
+      <view class="cq-mini-process__item-label">{{item.label}}</view>
+      <view wx:if="{{item.detail}}" class="cq-mini-process__item-detail">{{item.detail}}</view>
+    </view>
+    <view wx:if="{{!items.length}}" class="cq-mini-process__empty">暂无过程信息</view>
+  </view>
+</view>

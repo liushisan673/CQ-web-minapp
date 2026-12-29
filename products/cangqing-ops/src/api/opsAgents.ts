@@ -1,0 +1,264 @@
+import { request } from './client'
+
+export type AgentStatus = 'active' | 'offboarded' | 'suspended' | string
+
+export type OpsAgent = {
+  employee_id: string
+  name: string
+  display_name?: string
+  pack_id?: string
+  pack_version?: string
+  status: AgentStatus
+  capability?: string
+  industry?: string
+  tiers?: string[]
+  created_at?: string | null
+  updated_at?: string | null
+}
+
+export type OpsAgentListResponse = {
+  items: OpsAgent[]
+  total?: number
+}
+
+export type OpsAgentDetail = {
+  employee: OpsAgent
+  pack?: Record<string, unknown>
+  graph_def?: Record<string, unknown>
+  official?: Record<string, unknown>
+  official_keys?: string[]
+}
+
+export type OpsSkill = {
+  id: string
+  employee_id?: string
+  name: string
+  description?: string
+  instruction: string
+  enabled: boolean
+  scope?: string
+  version?: string
+  source?: string
+  token_estimate?: number
+  created_at?: string
+  updated_at?: string
+  execution_type?: string
+  execution_code?: string
+  skill_dir?: string
+  entrypoint?: string
+  requirements?: string
+  trust_level?: string
+  install_status?: string
+  installed_at?: string
+}
+
+export type OpsSkillRevision = {
+  id: string
+  version?: string
+  name?: string
+  description?: string
+  instruction?: string
+  created_by?: string
+  created_at?: string
+}
+
+export type OpsSkillTestRun = {
+  id?: string
+  skill_id?: string
+  input?: string
+  output?: string
+  status?: string
+  error?: string
+  duration_ms?: number
+  created_at?: string
+}
+
+export type OpsSkillImportResult = {
+  detail?: string
+  created?: OpsSkill[]
+  skipped?: string[]
+  errors?: string[]
+}
+
+export type CreateAgentPayload = {
+  employee_id: string
+  name: string
+  industry?: string
+  capability?: string
+  system_prompt: string
+  onboarding?: string
+  taboos?: string[]
+}
+
+export type SkillPayload = {
+  name: string
+  description?: string
+  instruction: string
+  scope?: string
+  execution_type?: string
+  execution_code?: string
+}
+
+function reasonHeaders(reason?: string): HeadersInit | undefined {
+  if (!reason) return undefined
+  // HTTP 头只允许 ASCII：原因先 URL 编码，后端审计时解码
+  return { 'X-Ops-Reason': encodeURIComponent(reason) }
+}
+
+function enc(value: string): string {
+  return encodeURIComponent(value)
+}
+
+/** 运营端内部智能体（复用 kernel 员工/技能能力）。 */
+export const opsAgentsApi = {
+  list: (signal?: AbortSignal) =>
+    request<OpsAgentListResponse>('/api/ops/agents', { signal }),
+
+  detail: (employeeId: string, signal?: AbortSignal) =>
+    request<OpsAgentDetail>(`/api/ops/agents/${enc(employeeId)}`, { signal }),
+
+  create: (payload: CreateAgentPayload, reason?: string) =>
+    request<{ employee: OpsAgent; official_keys?: string[] }>('/api/ops/agents', {
+      method: 'POST',
+      json: payload,
+      headers: reasonHeaders(reason),
+    }),
+
+  importPack: (file: File, employeeId?: string, reason?: string) => {
+    const form = new FormData()
+    form.append('file', file)
+    if (employeeId?.trim()) form.append('employee_id', employeeId.trim())
+    return request<{ employee: OpsAgent; official_keys?: string[] }>(
+      '/api/ops/agents/import',
+      {
+        method: 'POST',
+        body: form,
+        headers: reasonHeaders(reason),
+      },
+    )
+  },
+
+  updateCapability: (employeeId: string, capability: string, reason?: string) =>
+    request<{ employee: OpsAgent }>(`/api/ops/agents/${enc(employeeId)}`, {
+      method: 'PATCH',
+      json: { capability },
+      headers: reasonHeaders(reason),
+    }),
+
+  updatePrompt: (
+    employeeId: string,
+    payload: { system_prompt: string; onboarding: string },
+    reason?: string,
+  ) =>
+    request<{ employee: OpsAgent; official?: Record<string, unknown> }>(
+      `/api/ops/agents/${enc(employeeId)}/prompt`,
+      {
+        method: 'PUT',
+        json: payload,
+        headers: reasonHeaders(reason),
+      },
+    ),
+
+  updateStatus: (employeeId: string, status: string, reason?: string) =>
+    request<{ employee: OpsAgent }>(`/api/ops/agents/${enc(employeeId)}/status`, {
+      method: 'POST',
+      json: { status },
+      headers: reasonHeaders(reason),
+    }),
+
+  listSkills: (employeeId: string, signal?: AbortSignal) =>
+    request<{ items: OpsSkill[] }>(`/api/ops/agents/${enc(employeeId)}/skills`, { signal }),
+
+  createSkill: (employeeId: string, payload: SkillPayload, reason?: string) =>
+    request<{ detail?: string; skill: OpsSkill }>(
+      `/api/ops/agents/${enc(employeeId)}/skills`,
+      {
+        method: 'POST',
+        json: payload,
+        headers: reasonHeaders(reason),
+      },
+    ),
+
+  updateSkill: (
+    employeeId: string,
+    skillId: string,
+    payload: SkillPayload,
+    reason?: string,
+  ) =>
+    request<{ detail?: string; skill: OpsSkill }>(
+      `/api/ops/agents/${enc(employeeId)}/skills/${enc(skillId)}`,
+      {
+        method: 'PUT',
+        json: payload,
+        headers: reasonHeaders(reason),
+      },
+    ),
+
+  deleteSkill: (employeeId: string, skillId: string, reason?: string) =>
+    request<{ detail?: string }>(
+      `/api/ops/agents/${enc(employeeId)}/skills/${enc(skillId)}`,
+      { method: 'DELETE', headers: reasonHeaders(reason) },
+    ),
+
+  enableSkill: (employeeId: string, skillId: string, reason?: string) =>
+    request<{ detail?: string; skill: OpsSkill }>(
+      `/api/ops/agents/${enc(employeeId)}/skills/${enc(skillId)}/enable`,
+      { method: 'POST', headers: reasonHeaders(reason) },
+    ),
+
+  disableSkill: (employeeId: string, skillId: string, reason?: string) =>
+    request<{ detail?: string; skill: OpsSkill }>(
+      `/api/ops/agents/${enc(employeeId)}/skills/${enc(skillId)}/disable`,
+      { method: 'POST', headers: reasonHeaders(reason) },
+    ),
+
+  revisions: (employeeId: string, skillId: string, signal?: AbortSignal) =>
+    request<{ items: OpsSkillRevision[] }>(
+      `/api/ops/agents/${enc(employeeId)}/skills/${enc(skillId)}/revisions`,
+      { signal },
+    ),
+
+  rollbackSkill: (
+    employeeId: string,
+    skillId: string,
+    revisionId: string,
+    reason?: string,
+  ) =>
+    request<{ detail?: string; skill: OpsSkill }>(
+      `/api/ops/agents/${enc(employeeId)}/skills/${enc(skillId)}/rollback`,
+      {
+        method: 'POST',
+        json: { revision_id: revisionId },
+        headers: reasonHeaders(reason),
+      },
+    ),
+
+  testSkill: (employeeId: string, skillId: string, input: string, reason?: string) =>
+    request<{ detail?: string; run: OpsSkillTestRun }>(
+      `/api/ops/agents/${enc(employeeId)}/skills/${enc(skillId)}/test`,
+      {
+        method: 'POST',
+        json: { input },
+        headers: reasonHeaders(reason),
+      },
+    ),
+
+  testRuns: (employeeId: string, skillId: string, signal?: AbortSignal) =>
+    request<{ items: OpsSkillTestRun[] }>(
+      `/api/ops/agents/${enc(employeeId)}/skills/${enc(skillId)}/test-runs`,
+      { signal },
+    ),
+
+  importSkills: (employeeId: string, file: File, reason?: string) => {
+    const form = new FormData()
+    form.append('file', file)
+    return request<OpsSkillImportResult>(
+      `/api/ops/agents/${enc(employeeId)}/skills/import`,
+      {
+        method: 'POST',
+        body: form,
+        headers: reasonHeaders(reason),
+      },
+    )
+  },
+}

@@ -1,0 +1,63 @@
+<view class="cq-mini-page space-page {{themeClass}}">
+  <nav-bar title="项目文件" showBack="{{true}}" bind:back="handleBack" />
+
+  <scroll-view class="space-scroll" scroll-y enhanced show-scrollbar="{{false}}">
+    <view class="space-content">
+      <view class="space-toolbar">
+        <view class="space-toolbar__note cq-mini-text-tertiary">{{uploading ? '正在上传…' : '上传/预览/下载/删除（删除进入回收站）；' + '仅输出文件支持历史版本回退'}}</view>
+        <view
+          class="cq-mini-btn cq-mini-btn--primary space-btn {{uploading ? 'cq-mini-btn--disabled' : ''}}"
+          hover-class="cq-mini-pressed"
+          bindtap="handleUpload"
+        >上传文件</view>
+      </view>
+
+      <view wx:if="{{loading}}" class="cq-mini-card space-card">
+        <skeleton rows="{{4}}" title="正在加载文件" />
+      </view>
+
+      <view wx:elif="{{error}}" class="space-error">
+        <error-state title="文件列表加载失败" message="{{error}}" bind:retry="handleRetry" />
+      </view>
+
+      <view wx:elif="{{files.length === 0}}" class="cq-mini-card space-card">
+        <empty-state
+          title="暂无文件"
+          description="上传学习资料，或在对话中让 AI 生成文档。"
+        />
+      </view>
+
+      <view wx:else class="cq-mini-card space-card">
+        <view
+          wx:for="{{files}}"
+          wx:key="path"
+          class="space-item {{index === files.length - 1 ? 'space-item--last' : ''}}"
+        >
+          <view class="space-item__main" data-path="{{item.path}}" data-ext="{{item.ext}}" bindtap="handlePreview">
+            <view class="space-item__title">{{item.path}}</view>
+            <view class="space-item__meta cq-mini-text-tertiary">{{item.sizeLabel}} · {{item.timeLabel}}</view>
+          </view>
+          <view class="space-item__actions">
+            <view
+              wx:if="{{item.fileId}}"
+              class="space-action"
+              data-file-id="{{item.fileId}}"
+              data-path="{{item.path}}"
+              catchtap="handleVersions"
+            >版本</view>
+            <view
+              class="space-action"
+              data-path="{{item.path}}"
+              catchtap="handleDownload"
+            >下载</view>
+            <view
+              class="space-action space-action--danger"
+              data-path="{{item.path}}"
+              catchtap="handleDelete"
+            >删除</view>
+          </view>
+        </view>
+      </view>
+    </view>
+  </scroll-view>
+</view>

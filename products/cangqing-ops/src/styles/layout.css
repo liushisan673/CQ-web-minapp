@@ -1,0 +1,196 @@
+/* 运营端 AppShell 布局 */
+.cq-ops-shell {
+  display: flex;
+  min-height: 100vh;
+  background: var(--cq-color-bg-layout);
+}
+
+.cq-ops-sider {
+  width: var(--cq-sider-width);
+  flex: 0 0 var(--cq-sider-width);
+  height: 100vh;
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--cq-color-bg-sider);
+  border-right: 1px solid var(--cq-color-border);
+  transition: width var(--cq-layout-transition), flex-basis var(--cq-layout-transition);
+  overflow: hidden;
+}
+
+.cq-ops-sider.is-collapsed {
+  width: var(--cq-sider-width-collapsed);
+  flex-basis: var(--cq-sider-width-collapsed);
+}
+
+.cq-ops-brand {
+  height: var(--cq-topbar-height);
+  display: flex;
+  align-items: center;
+  gap: var(--cq-space-3);
+  padding: 0 var(--cq-space-4);
+  border-bottom: 1px solid var(--cq-color-border-secondary);
+  flex: 0 0 auto;
+}
+
+.cq-ops-sider.is-collapsed .cq-ops-brand {
+  justify-content: center;
+  padding: 0;
+}
+
+.cq-ops-brand-mark {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  border-radius: var(--cq-radius-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--cq-color-primary);
+  color: var(--cq-color-text-inverse);
+  font-weight: 600;
+  font-size: var(--cq-font-size-md);
+}
+
+.cq-ops-brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.cq-ops-brand-text strong {
+  font-size: var(--cq-font-size-md);
+  color: var(--cq-color-text);
+}
+
+.cq-ops-brand-text small {
+  font-size: var(--cq-font-size-xs);
+  color: var(--cq-color-text-tertiary);
+}
+
+.cq-ops-menu-wrap {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: var(--cq-space-2) 0;
+}
+
+.cq-ops-menu-wrap .ant-menu {
+  border-inline-end: none;
+  background: transparent;
+  font-family: var(--cq-font-family);
+}
+
+.cq-ops-menu-group-label {
+  padding: var(--cq-space-3) var(--cq-space-4) var(--cq-space-1);
+  font-size: var(--cq-font-size-xs);
+  color: var(--cq-color-text-tertiary);
+  letter-spacing: 0.5px;
+}
+
+.cq-ops-sider-footer {
+  flex: 0 0 auto;
+  border-top: 1px solid var(--cq-color-border-secondary);
+  padding: var(--cq-space-2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cq-ops-sider-footer.is-collapsed {
+  justify-content: center;
+}
+
+.cq-ops-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.cq-ops-topbar {
+  height: var(--cq-topbar-height);
+  flex: 0 0 var(--cq-topbar-height);
+  position: sticky;
+  top: 0;
+  z-index: var(--cq-z-top);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cq-space-4);
+  padding: 0 var(--cq-content-padding);
+  background: var(--cq-color-bg);
+  border-bottom: 1px solid var(--cq-color-border);
+}
+
+.cq-ops-heading {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+}
+
+.cq-ops-eyebrow {
+  font-size: var(--cq-font-size-xs);
+  color: var(--cq-color-text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cq-ops-heading h1 {
+  margin: 0;
+  font-size: var(--cq-font-size-md);
+  font-weight: 600;
+  color: var(--cq-color-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cq-ops-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--cq-space-2);
+  flex-wrap: nowrap;
+}
+
+.cq-ops-scroll {
+  flex: 1 1 auto;
+  overflow-y: auto;
+}
+
+.cq-ops-inner {
+  width: 100%;
+  max-width: var(--cq-content-max-width);
+  margin: 0 auto;
+  padding: var(--cq-content-padding);
+}
+
+.cq-ops-dev-banner {
+  margin-bottom: var(--cq-space-4);
+}
+
+/* 响应式：窄屏为抽屉式/折叠，只保证只读查询可用 */
+@media (max-width: 1199px) {
+  .cq-ops-sider:not(.is-collapsed) {
+    position: fixed;
+    z-index: calc(var(--cq-z-top) + 1);
+    box-shadow: var(--cq-shadow-md);
+  }
+
+  .cq-ops-inner {
+    padding: var(--cq-space-4);
+  }
+}
+
+@media (max-width: 760px) {
+  .cq-ops-topbar {
+    padding: 0 var(--cq-space-3);
+  }
+
+  .cq-ops-eyebrow {
+    display: none;
+  }
+}

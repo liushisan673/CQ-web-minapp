@@ -1,0 +1,52 @@
+<view class="cq-mini-page auth-page {{themeClass}}">
+  <nav-bar title="注销账号" subtitle="冷静期与撤销" showBack="{{true}}" />
+
+  <scroll-view class="auth-scroll" scroll-y enhanced show-scrollbar="{{false}}">
+    <view class="auth-content">
+      <view wx:if="{{loading}}" class="mine-empty">正在加载账号状态…</view>
+      <block wx:elif="{{error}}">
+        <view class="mine-error">{{error}}</view>
+        <view class="cq-mini-btn cq-mini-btn--primary" bindtap="load">重试</view>
+      </block>
+      <block wx:elif="{{pending}}">
+        <view class="cq-mini-card mine-section">
+          <view class="mine-item__title">注销申请冷静期</view>
+          <view class="mine-item__desc">申请时间：{{requestedLabel}}</view>
+          <view class="mine-item__desc">预计期满时间：{{effectiveLabel}}</view>
+          <view class="mine-hint">
+            冷静期内禁止新消费/新充值/新订单/新 Run/新项目/上传；可撤销申请并沿用原账号，不重复建户。
+            冷静期满后消费端个人数据按规则清理；Core 执行数据与财务/订单/退款/积分流水/必要审计按现有机制保留，不承诺彻底删除。
+          </view>
+          <view class="mine-btn-row">
+            <view class="cq-mini-btn cq-mini-btn--primary mine-btn-sm {{withdrawing ? 'cq-mini-btn--disabled' : ''}}" bindtap="handleWithdraw">{{withdrawing ? '撤销中…' : '撤销注销申请'}}</view>
+          </view>
+        </view>
+      </block>
+      <block wx:else>
+        <view class="cq-mini-card mine-section">
+          <view class="mine-item__title">注销账号前请了解</view>
+          <view class="mine-hint">
+            注销申请需二次验证；提交后进入 30 天冷静期（具体天数以服务端配置为准），全部会话立即失效。
+            冷静期内可重新登录并在此撤销申请；冷静期满后不可登录、不可找回、不可撤销，重新注册为新账号且不自动合并。
+          </view>
+          <view class="mine-hint">
+            数据保留边界：消费端仅清理自身数据（项目/会话/文件/设备关联等按规则处理），
+            Core 执行记录与财务/审计必要数据按现有机制保留，不承诺“彻底删除/全链路清除”。
+          </view>
+          <view class="mine-btn-row">
+            <view class="cq-mini-btn mine-btn-sm" style="flex: 1; color: var(--cq-color-error);" bindtap="startDelete">申请注销账号</view>
+          </view>
+        </view>
+      </block>
+    </view>
+  </scroll-view>
+
+  <reauth-sheet
+    show="{{reauthShow}}"
+    title="注销账号 · 安全验证"
+    phoneBound="{{phoneBound}}"
+    passwordUsable="{{passwordUsable}}"
+    bind:success="onReauthSuccess"
+    bind:cancel="onReauthCancel"
+  />
+</view>

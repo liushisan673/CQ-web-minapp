@@ -41,11 +41,16 @@ def _client(monkeypatch, **env: str) -> TestClient:
     return TestClient(build_component_app("gateway"))
 
 
-def _login(client: TestClient, username: str = "admin", password: str = "admin-pass") -> dict:
+def _login(
+    client: TestClient,
+    username: str = "admin",
+    password: str = "admin-pass",
+    user_agent: str = "pytest-device",
+) -> dict:
     response = client.post(
         "/api/auth/login",
         json={"username": username, "password": password},
-        headers={"User-Agent": "pytest-device"},
+        headers={"User-Agent": user_agent},
     )
     assert response.status_code == 200, response.text
     return response.json()
@@ -74,7 +79,8 @@ class TestServerSessions:
         first = _client(monkeypatch)
         second = TestClient(first.app)
         _login(first)
-        _login(second)
+        # 同一 UA 无设备键会被设备聚合为同一设备；用不同 UA 模拟两台设备
+        _login(second, user_agent="pytest-device-2")
 
         first_items = _sessions(first)
         assert len(first_items) == 2
@@ -90,7 +96,7 @@ class TestServerSessions:
         first = _client(monkeypatch)
         second = TestClient(first.app)
         _login(first)
-        _login(second)
+        _login(second, user_agent="pytest-device-2")
 
         response = first.post("/api/auth/sessions/revoke-others")
         assert response.status_code == 200, response.text

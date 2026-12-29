@@ -1,0 +1,48 @@
+<view class="cq-mini-page space-page {{themeClass}}">
+  <nav-bar title="回收站" showBack="{{true}}" bind:back="handleBack" />
+  <scroll-view class="space-scroll" scroll-y enhanced show-scrollbar="{{false}}">
+    <view class="space-content">
+      <view class="space-note cq-mini-text-tertiary">
+        已删除的项目、对话与文件在此保留{{retentionLabel ? '（' + retentionLabel + '）' : ''}}，可恢复到原位置；到期后系统自动清理消费端数据，Core 执行记录按现有机制保留。
+      </view>
+
+      <view wx:if="{{loading}}" class="cq-mini-card space-card">
+        <skeleton rows="{{4}}" title="正在加载回收站" />
+      </view>
+      <view wx:elif="{{error}}" class="space-error">
+        <error-state title="回收站加载失败" message="{{error}}" bind:retry="handleRetry" />
+      </view>
+      <view wx:elif="{{items.length === 0}}" class="cq-mini-card space-card">
+        <empty-state
+          title="回收站是空的"
+          description="删除的项目、对话与文件会先进入这里，保留期内可恢复。"
+          actionText="去工作区"
+          bind:action="handleGoProjects"
+        />
+      </view>
+      <view wx:else class="cq-mini-card space-card">
+        <view
+          wx:for="{{items}}"
+          wx:key="id"
+          class="space-item {{index === items.length - 1 ? 'space-item--last' : ''}}"
+        >
+          <view class="space-item__main">
+            <view class="space-item__title">
+              <text class="cq-mini-tag">{{item.typeLabel}}</text>
+              {{item.title}}
+            </view>
+            <view class="space-item__meta cq-mini-text-tertiary">
+              删除于 {{item.deletedLabel}} · 剩余保留 {{item.remaining}}
+            </view>
+          </view>
+          <view
+            class="cq-mini-btn cq-mini-btn--ghost space-btn {{restoring === item.id ? 'cq-mini-btn--disabled' : ''}}"
+            hover-class="cq-mini-pressed"
+            data-id="{{item.id}}"
+            bindtap="handleRestore"
+          >恢复</view>
+        </view>
+      </view>
+    </view>
+  </scroll-view>
+</view>

@@ -1,0 +1,121 @@
+<view class="cq-mini-page space-page {{themeClass}}">
+  <nav-bar title="工作区" showBack="{{true}}" bind:back="handleBack" />
+
+  <scroll-view class="space-scroll" scroll-y enhanced show-scrollbar="{{false}}">
+    <view class="space-content">
+      <view class="space-toolbar">
+        <view class="space-toolbar__note cq-mini-text-tertiary">仅自己可见的个人工作区</view>
+        <view class="space-toolbar__actions">
+          <view
+            class="cq-mini-btn cq-mini-btn--ghost space-btn"
+            hover-class="cq-mini-pressed"
+            bindtap="toggleArchived"
+          >{{includeArchived ? '隐藏已归档' : '显示已归档'}}</view>
+          <view
+            class="cq-mini-btn cq-mini-btn--ghost space-btn"
+            hover-class="cq-mini-pressed"
+            bindtap="handleGoTrash"
+          >回收站</view>
+          <view
+            class="cq-mini-btn cq-mini-btn--primary space-btn"
+            hover-class="cq-mini-pressed"
+            bindtap="handleCreate"
+          >新建项目</view>
+        </view>
+      </view>
+
+      <view wx:if="{{loading}}" class="cq-mini-card space-card">
+        <skeleton rows="{{4}}" title="正在加载工作区" />
+      </view>
+
+      <view wx:elif="{{error}}" class="space-error">
+        <error-state title="工作区加载失败" message="{{error}}" bind:retry="handleRetry" />
+      </view>
+
+      <view wx:elif="{{items.length === 0}}" class="cq-mini-card space-card">
+        <empty-state
+          title="暂无项目"
+          description="点击「新建项目」创建个人项目，或在对话中自动创建默认工作区。"
+          actionText="新建项目"
+          bind:action="handleCreate"
+        />
+      </view>
+
+      <view wx:else class="cq-mini-card space-card">
+        <view
+          wx:for="{{items}}"
+          wx:key="id"
+          class="space-item {{index === items.length - 1 ? 'space-item--last' : ''}}"
+          hover-class="cq-mini-pressed"
+          data-id="{{item.id}}"
+          bindtap="handleOpen"
+        >
+          <view class="space-item__main" data-id="{{item.id}}" bindtap="handleOpen">
+            <view class="space-item__title">
+              {{item.name}}
+              <text wx:if="{{item.isDefault}}" class="cq-mini-tag">默认</text>
+              <text wx:if="{{item.status === 'archived'}}" class="cq-mini-tag cq-mini-tag--muted">已归档</text>
+            </view>
+            <view class="space-item__meta cq-mini-text-tertiary">
+              {{item.fileCount}} 个文件 · {{item.sessionCount}} 个对话 · {{item.timeLabel}}
+            </view>
+          </view>
+          <view
+            class="space-item__more"
+            data-id="{{item.id}}"
+            catchtap="handleActions"
+          >⋯</view>
+        </view>
+      </view>
+    </view>
+  </scroll-view>
+
+  <view wx:if="{{createOpen}}" class="space-mask" bindtap="onCreateCancel">
+    <view class="space-dialog" catchtap="">
+      <view class="space-dialog__title">新建项目</view>
+      <input
+        class="space-input"
+        placeholder="项目名称（必填）"
+        maxlength="120"
+        value="{{createName}}"
+        bindinput="onCreateName"
+      />
+      <input
+        class="space-input"
+        placeholder="项目说明（选填）"
+        maxlength="500"
+        value="{{createDesc}}"
+        bindinput="onCreateDesc"
+      />
+      <view class="space-dialog__actions">
+        <view class="cq-mini-btn cq-mini-btn--ghost space-btn" hover-class="cq-mini-pressed" bindtap="onCreateCancel">取消</view>
+        <view
+          class="cq-mini-btn cq-mini-btn--primary space-btn {{createSaving ? 'cq-mini-btn--disabled' : ''}}"
+          hover-class="cq-mini-pressed"
+          bindtap="onCreateConfirm"
+        >创建</view>
+      </view>
+    </view>
+  </view>
+
+  <view wx:if="{{renameOpen}}" class="space-mask" bindtap="onRenameCancel">
+    <view class="space-dialog" catchtap="">
+      <view class="space-dialog__title">重命名项目</view>
+      <input
+        class="space-input"
+        placeholder="项目名称"
+        maxlength="120"
+        value="{{renameValue}}"
+        bindinput="onRenameInput"
+      />
+      <view class="space-dialog__actions">
+        <view class="cq-mini-btn cq-mini-btn--ghost space-btn" hover-class="cq-mini-pressed" bindtap="onRenameCancel">取消</view>
+        <view
+          class="cq-mini-btn cq-mini-btn--primary space-btn {{renameSaving ? 'cq-mini-btn--disabled' : ''}}"
+          hover-class="cq-mini-pressed"
+          bindtap="onRenameConfirm"
+        >保存</view>
+      </view>
+    </view>
+  </view>
+</view>

@@ -1,0 +1,40 @@
+.cq-mini-welcome {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 0 var(--cq-space-xs);
+}
+
+.cq-mini-welcome__mark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 300rpx;
+  line-height: 1;
+  font-weight: 700;
+  color: var(--cq-color-primary-soft);
+  opacity: 0.9;
+  pointer-events: none;
+  user-select: none;
+}
+
+.cq-mini-welcome__title {
+  position: relative;
+  font-size: 60rpx;
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: 1rpx;
+  color: var(--cq-color-text);
+}
+
+.cq-mini-welcome__desc {
+  position: relative;
+  margin-top: var(--cq-space-sm);
+  max-width: 560rpx;
+  font-size: 28rpx;
+  line-height: 1.7;
+  color: var(--cq-color-text-secondary);
+}

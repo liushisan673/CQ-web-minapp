@@ -177,6 +177,16 @@ def create_auth_router(
             forward_cookies=True,
         )
 
+    @router.post("/api/auth/register")
+    async def auth_register(request: Request) -> Response:
+        return await forward_request(
+            request,
+            base_url=base_url,
+            path="/api/auth/register",
+            transport=gateway_transport,
+            forward_cookies=True,
+        )
+
     @router.post("/api/auth/logout")
     async def auth_logout(request: Request) -> Response:
         return await forward_request(

@@ -1,0 +1,13 @@
+<view class="cq-mini-page notfound-page {{themeClass}}">
+  <nav-bar title="页面不存在" showBack="{{true}}" />
+  <view class="notfound-body cq-mini-page__body">
+    <view class="cq-mini-card notfound-card">
+      <empty-state
+        title="页面不存在"
+        description="你访问的页面不存在或已下线，请返回对话首页继续使用。"
+        actionText="返回对话首页"
+        bind:action="handleBackHome"
+      />
+    </view>
+  </view>
+</view>

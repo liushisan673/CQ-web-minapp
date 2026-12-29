@@ -1,0 +1,14 @@
+<view class="cq-mini-page space-page {{themeClass}}">
+  <nav-bar title="文件预览" showBack="{{true}}" bind:back="handleBack" />
+  <scroll-view class="space-scroll" scroll-y enhanced show-scrollbar="{{false}}">
+    <view class="space-content">
+      <view class="cq-mini-card space-card">
+        <view wx:if="{{loading}}" class="space-loading cq-mini-text-tertiary">正在读取…</view>
+        <view wx:elif="{{error}}" class="space-error">
+          <error-state title="无法预览" message="{{error}}" bind:retry="handleRetry" />
+        </view>
+        <text wx:else class="space-text" user-select>{{text}}</text>
+      </view>
+    </view>
+  </scroll-view>
+</view>

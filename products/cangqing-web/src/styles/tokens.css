@@ -1,0 +1,125 @@
+/* 知题 AI Web 设计 token：浅色默认，深色在 :root[data-theme="dark"] 覆盖同名变量。
+   所有颜色/字体/圆角/间距/阴影只在此维护；其余样式表禁止硬编码色值。 */
+
+:root {
+  --cq-font-family: "MiSans", "Source Han Sans SC", "Noto Sans SC", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+
+  --cq-color-bg: #f6f7f9;
+  --cq-color-surface: #ffffff;
+  --cq-color-surface-muted: #f1f2f5;
+  --cq-color-surface-elevated: #ffffff;
+  --cq-color-text: #151517;
+  --cq-color-text-secondary: #5c6270;
+  --cq-color-text-tertiary: #9b9ba1;
+  --cq-color-border: #e8e8ea;
+  --cq-color-border-subtle: #f0f0f2;
+  --cq-color-primary: #2c61b6;
+  --cq-color-primary-hover: #24539e;
+  --cq-color-primary-soft: rgba(44, 97, 182, 0.10);
+  --cq-color-on-primary: #ffffff;
+  --cq-color-success: #1a9e6c;
+  --cq-color-success-soft: rgba(26, 158, 108, 0.12);
+  --cq-color-wechat: #22b358;
+  --cq-color-warning: #c98a1b;
+  --cq-color-warning-soft: rgba(201, 138, 27, 0.12);
+  --cq-color-purple: #7c5cd6;
+  --cq-color-purple-soft: rgba(124, 92, 214, 0.12);
+  --cq-color-error: #c9403f;
+  --cq-color-error-soft: rgba(201, 64, 63, 0.12);
+  --cq-color-overlay: rgba(21, 21, 23, 0.45);
+  --cq-color-hover: rgba(21, 21, 23, 0.05);
+  --cq-color-selected: rgba(44, 97, 182, 0.10);
+  --cq-color-code-bg: #f6f7f9;
+  --cq-color-scrollbar: rgba(21, 21, 23, 0.16);
+  --cq-color-input-shadow: rgba(21, 21, 23, 0.04);
+  --cq-qr-bg: #ffffff;
+  --cq-qr-fg: #151517;
+
+  --cq-space-xs: 8px;
+  --cq-space-sm: 12px;
+  --cq-space-md: 20px;
+  --cq-space-lg: 32px;
+  --cq-space-xl: 48px;
+
+  --cq-radius-sm: 8px;
+  --cq-radius-control: 10px;
+  --cq-radius-bubble: 14px;
+  --cq-radius-card: 16px;
+  --cq-radius-pill: 999px;
+
+  --cq-shadow-card: 0 12px 32px rgba(21, 21, 23, 0.06);
+  --cq-shadow-pop: 0 8px 24px rgba(21, 21, 23, 0.10);
+  --cq-shadow-composer: 0 8px 28px rgba(21, 21, 23, 0.06);
+
+  --cq-glass-surface: rgba(255, 255, 255, 0.74);
+  --cq-glass-surface-strong: rgba(255, 255, 255, 0.88);
+  --cq-glass-surface-soft: rgba(255, 255, 255, 0.46);
+  --cq-glass-surface-muted: rgba(241, 242, 245, 0.58);
+  --cq-glass-border: rgba(255, 255, 255, 0.78);
+  --cq-glass-border-subtle: rgba(21, 21, 23, 0.08);
+  --cq-glass-highlight: rgba(255, 255, 255, 0.92);
+  --cq-glass-shadow: 0 28px 80px rgba(21, 21, 23, 0.22), 0 10px 28px rgba(21, 21, 23, 0.10);
+  --cq-glass-shadow-soft: 0 1px 2px rgba(21, 21, 23, 0.05), 0 8px 24px rgba(21, 21, 23, 0.05);
+  --cq-glass-blur: 36px;
+  --cq-glass-saturate: 180%;
+  --cq-glass-mask-blur: 8px;
+  --cq-glass-glow-one: rgba(44, 97, 182, 0.16);
+  --cq-glass-glow-two: rgba(124, 92, 214, 0.12);
+
+  --cq-sidebar-width: 264px;
+  --cq-sidebar-collapsed-width: 64px;
+  --cq-content-width: 790px;
+  --cq-composer-width: 930px;
+  --cq-header-height: 56px;
+  --cq-duration: 180ms;
+}
+
+:root[data-theme="dark"] {
+  --cq-color-bg: #151517;
+  --cq-color-surface: #1f1f23;
+  --cq-color-surface-muted: #232327;
+  --cq-color-surface-elevated: #1f1f23;
+  --cq-color-text: #f5f5f7;
+  --cq-color-text-secondary: #a1a1a8;
+  --cq-color-text-tertiary: #6e6e76;
+  --cq-color-border: #2a2a2e;
+  --cq-color-border-subtle: #232327;
+  --cq-color-primary: #6e9be8;
+  --cq-color-primary-hover: #93b6ef;
+  --cq-color-primary-soft: rgba(110, 155, 232, 0.16);
+  --cq-color-on-primary: #ffffff;
+  --cq-color-success: #45b98a;
+  --cq-color-success-soft: rgba(69, 185, 138, 0.16);
+  --cq-color-warning: #d9a441;
+  --cq-color-warning-soft: rgba(217, 164, 65, 0.16);
+  --cq-color-purple: #a68bf0;
+  --cq-color-purple-soft: rgba(166, 139, 240, 0.16);
+  --cq-color-error: #e26867;
+  --cq-color-error-soft: rgba(226, 104, 103, 0.16);
+  --cq-color-overlay: rgba(0, 0, 0, 0.6);
+  --cq-color-hover: rgba(255, 255, 255, 0.06);
+  --cq-color-selected: rgba(110, 155, 232, 0.16);
+  --cq-color-code-bg: #17171a;
+  --cq-color-scrollbar: rgba(255, 255, 255, 0.18);
+  --cq-color-input-shadow: rgba(0, 0, 0, 0.25);
+  --cq-qr-bg: #ffffff;
+  --cq-qr-fg: #151517;
+  --cq-shadow-card: 0 12px 32px rgba(0, 0, 0, 0.35);
+  --cq-shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.4);
+  --cq-shadow-composer: 0 8px 28px rgba(0, 0, 0, 0.35);
+  --cq-glass-surface: rgba(31, 31, 35, 0.74);
+  --cq-glass-surface-strong: rgba(44, 44, 50, 0.86);
+  --cq-glass-surface-soft: rgba(255, 255, 255, 0.05);
+  --cq-glass-surface-muted: rgba(255, 255, 255, 0.08);
+  --cq-glass-border: rgba(255, 255, 255, 0.14);
+  --cq-glass-border-subtle: rgba(255, 255, 255, 0.08);
+  --cq-glass-highlight: rgba(255, 255, 255, 0.10);
+  --cq-glass-shadow: 0 28px 80px rgba(0, 0, 0, 0.56), 0 10px 28px rgba(0, 0, 0, 0.32);
+  --cq-glass-shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.18), 0 8px 24px rgba(0, 0, 0, 0.20);
+  --cq-glass-blur: 36px;
+  --cq-glass-saturate: 170%;
+  --cq-glass-mask-blur: 8px;
+  --cq-glass-glow-one: rgba(110, 155, 232, 0.16);
+  --cq-glass-glow-two: rgba(166, 139, 240, 0.12);
+}

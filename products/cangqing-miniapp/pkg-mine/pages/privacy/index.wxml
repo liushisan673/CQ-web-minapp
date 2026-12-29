@@ -1,0 +1,76 @@
+<view class="cq-mini-page auth-page {{themeClass}}">
+  <nav-bar title="隐私与协议" subtitle="当前生效协议、接受记录与设备管理" showBack="{{true}}" />
+
+  <scroll-view class="auth-scroll" scroll-y enhanced show-scrollbar="{{false}}">
+    <view class="auth-content">
+      <view wx:if="{{loading}}" class="mine-empty">正在加载隐私与协议信息…</view>
+      <block wx:elif="{{error}}">
+        <view class="mine-error">{{error}}</view>
+        <view class="cq-mini-btn cq-mini-btn--primary" bindtap="load">重试</view>
+      </block>
+      <block wx:else>
+        <view class="cq-mini-card mine-section">
+          <view class="mine-item__title" style="margin-bottom: 8rpx;">协议文档（当前生效版本）</view>
+          <view wx:for="{{docs}}" wx:key="type" class="mine-item" data-type="{{item.type}}" bindtap="openDoc">
+            <view class="mine-item__title">
+              {{item.title || item.label}}
+              <text wx:if="{{item.hasDoc}}" class="mine-tag">{{item.version}}</text>
+              <text wx:if="{{item.accepted}}" class="mine-tag">已接受当前版本</text>
+              <text wx:elif="{{item.hasDoc}}" class="mine-tag">待接受</text>
+              <text wx:else class="mine-tag">暂未开通</text>
+            </view>
+            <view class="mine-item__desc">
+              {{item.hasDoc ? ('生效时间：' + item.effectiveAt + (item.acceptedAt ? ' · 已接受：' + item.acceptedAt : '')) : '运营端尚未发布当前生效版本，不展示占位文本'}}
+            </view>
+          </view>
+        </view>
+
+        <view class="cq-mini-card mine-section">
+          <view class="mine-item__title" style="margin-bottom: 8rpx;">设备信息与设备管理</view>
+          <view wx:if="{{deviceNotice}}" class="mine-item" data-type="{{deviceNotice.type}}" bindtap="openDoc">
+            <view class="mine-item__title">
+              {{deviceNotice.title || deviceNotice.label}}
+              <text wx:if="{{deviceNotice.hasDoc}}" class="mine-tag">{{deviceNotice.version}}</text>
+              <text wx:if="{{deviceNotice.accepted}}" class="mine-tag">已同意当前版本</text>
+              <text wx:elif="{{deviceNotice.hasDoc}}" class="mine-tag">待同意</text>
+              <text wx:else class="mine-tag">暂未开通</text>
+            </view>
+            <view class="mine-item__desc">
+              {{deviceNotice.hasDoc ? '仅采集最小必要字段（设备类型、系统版本、客户端版本、必要设备关联标识哈希）；不采集设备指纹、精确位置等；拒绝同意不影响核心对话。' : '未同意前不采集非必要设备信息，核心对话仍可用。'}}
+            </view>
+          </view>
+          <view class="mine-item__title" style="margin-top: 12rpx;">我的设备</view>
+          <view wx:if="{{devices.length === 0}}" class="mine-hint">暂无设备记录；同意上方设备信息采集告知后登记。</view>
+          <view wx:for="{{devices}}" wx:key="device_id" class="mine-item">
+            <view class="mine-item__title">{{item.device_label || item.device_model || '微信小程序'}}</view>
+            <view class="mine-item__desc">最近活跃：{{item.seenLabel}} · 客户端版本：{{item.app_version || '—'}}</view>
+            <view class="mine-btn-row">
+              <view class="cq-mini-btn mine-btn-sm cq-mini-btn--ghost" data-id="{{item.device_id}}" bindtap="removeDevice">移除关联</view>
+            </view>
+          </view>
+        </view>
+
+        <view class="cq-mini-card mine-section">
+          <view class="mine-item__title" style="margin-bottom: 8rpx;">我的接受记录</view>
+          <view wx:if="{{consents.length === 0}}" class="mine-hint">暂无接受记录。</view>
+          <view wx:for="{{consents}}" wx:key="consent_id" class="mine-item">
+            <view class="mine-item__title">{{item.label}}<text class="mine-tag">{{item.doc_version}}</text></view>
+            <view class="mine-item__desc">接受时间：{{item.acceptedLabel}} · 客户端：{{item.client_type === 'miniapp' ? '小程序' : '网页'}}</view>
+          </view>
+        </view>
+      </block>
+    </view>
+  </scroll-view>
+
+  <view wx:if="{{modalShow}}" class="mine-sheet-mask" bindtap="closeDoc">
+    <view class="mine-sheet" catchtap="noop">
+      <view class="mine-sheet__title">{{modalTitle}}</view>
+      <view class="mine-hint" style="margin-bottom: 12rpx;">版本：{{modalVersion}} · 生效时间：{{modalEffectiveAt}}{{modalAccepted ? ' · 已接受当前版本' : ''}}</view>
+      <view class="mine-doc-content">{{modalContent}}</view>
+      <view class="mine-btn-row">
+        <view class="cq-mini-btn mine-btn-sm" style="flex: 1;" bindtap="closeDoc">关闭</view>
+        <view wx:if="{{modalHasDoc && !modalAccepted}}" class="cq-mini-btn cq-mini-btn--primary mine-btn-sm" style="flex: 1;" bindtap="acceptCurrentDoc">我已阅读并同意当前版本</view>
+      </view>
+    </view>
+  </view>
+</view>

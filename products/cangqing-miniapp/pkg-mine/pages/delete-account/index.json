@@ -1,0 +1,6 @@
+{
+  "usingComponents": {
+    "nav-bar": "/components/nav-bar/index",
+    "reauth-sheet": "/components/auth/reauth-sheet/index"
+  }
+}

@@ -1,0 +1,45 @@
+<view class="cq-mini-composer-wrap {{hero ? 'cq-mini-composer-wrap--hero' : ''}}">
+  <view class="cq-mini-composer {{focused ? 'cq-mini-composer--focused' : ''}} {{disabled ? 'cq-mini-composer--disabled' : ''}}">
+    <view wx:if="{{attachments && attachments.length > 0}}" class="cq-mini-composer__attachments">
+      <view wx:for="{{attachments}}" wx:key="path" class="cq-mini-composer__attachment">
+        <text class="cq-mini-composer__attachment-name">{{item.name || item.path}}</text>
+        <view class="cq-mini-composer__attachment-remove" catchtap="handleRemoveAttachment" data-index="{{index}}">×</view>
+      </view>
+    </view>
+    <textarea
+      class="cq-mini-composer__input {{hero ? 'cq-mini-composer__input--hero' : ''}}"
+      value="{{value}}"
+      placeholder="{{placeholder}}"
+      placeholder-class="cq-mini-composer__placeholder"
+      maxlength="4000"
+      auto-height
+      show-confirm-bar="{{false}}"
+      cursor-spacing="24"
+      confirm-type="send"
+      disabled="{{disabled}}"
+      bindinput="handleInput"
+      bindfocus="handleFocus"
+      bindblur="handleBlur"
+      bindconfirm="handleSend"
+    ></textarea>
+    <view class="cq-mini-composer__toolbar">
+      <view class="cq-mini-composer__tools">
+        <view wx:if="{{allowUploadFile}}" class="cq-mini-composer__tool" hover-class="cq-mini-pressed" bindtap="handleUpload">
+          <text class="cq-mini-composer__tool-plus">＋</text>
+          <text>附件</text>
+        </view>
+        <view class="cq-mini-composer__tool" hover-class="cq-mini-pressed" bindtap="handleCycleLevel">
+          <text>推理：{{levelLabel}}</text>
+        </view>
+      </view>
+      <view class="cq-mini-composer__right">
+        <view wx:if="{{sending}}" class="cq-mini-composer__stop" hover-class="cq-mini-pressed" bindtap="handleStop">
+          <view class="cq-mini-composer__stop-icon"></view>
+          <text>停止</text>
+        </view>
+        <view class="cq-mini-composer__send {{value ? '' : 'cq-mini-composer__send--disabled'}}" hover-class="cq-mini-pressed" bindtap="handleSend">↑</view>
+      </view>
+    </view>
+  </view>
+  <view wx:if="{{stageHint && !hero}}" class="cq-mini-composer__hint">{{stageHint}}</view>
+</view>

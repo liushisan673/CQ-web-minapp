@@ -1,0 +1,8 @@
+/* 文本预览页（M3） */
+.space-page { display: flex; flex-direction: column; height: 100vh; }
+.space-scroll { flex: 1; min-height: 0; }
+.space-content { padding: 24rpx; }
+.space-card { padding: 24rpx; }
+.space-loading { padding: 40rpx 0; text-align: center; font-size: 26rpx; }
+.space-text { font-size: 27rpx; line-height: 1.7; white-space: pre-wrap; word-break: break-all; }
+.space-error { padding: 20rpx 0; }

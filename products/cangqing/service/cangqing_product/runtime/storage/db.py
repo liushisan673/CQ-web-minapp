@@ -49,7 +49,7 @@ def _record_db_duration(duration_ms: float) -> None:
     _metrics_module().record_db_duration(duration_ms)
 
 #: 迁移版本（与 deploy/migrations 文件名前缀对应）
-CURRENT_VERSION = "068"
+CURRENT_VERSION = "076"
 
 _DEFAULT_DATA_DIR = Path(os.environ.get("CQ_DATA_DIR", "data"))
 
@@ -141,6 +141,38 @@ TABLES = [
     "project_lock_lease",
     "api_idempotency",
     "artifact_version_tag",
+    "consumer_profile",
+    "phone_otp",
+    "wechat_bind",
+    "ops_role",
+    "ops_account",
+    "ops_session",
+    "ops_login_attempt",
+    "ops_reauth_token",
+    "ops_audit_log",
+    "agent_version",
+    "agent_snapshot_content",
+    "agent_execution_snapshot",
+    "agent_run_binding",
+    "cleanup_job",
+    "cleanup_job_step",
+    "recycle_entry",
+    "auth_verification",
+    "privacy_document",
+    "privacy_consent_record",
+    "user_device",
+    "user_activity_event",
+    "background_job",
+    "background_job_event",
+    "ops_end_config",
+    "ops_end_config_version",
+    "ops_agent_profile",
+    "ops_announcement",
+    "notification_batch",
+    "notification",
+    "notification_delivery",
+    "notification_read_state",
+    "notification_preference",
 ]
 
 
