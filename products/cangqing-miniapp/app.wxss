@@ -285,3 +285,29 @@ button::after {
 .credits-pkg__price { margin-top: 10rpx; font-size: 40rpx; font-weight: 700; color: var(--cq-color-text); }
 .credits-pkg__desc { margin-top: 8rpx; font-size: 24rpx; color: var(--cq-color-text-secondary); line-height: 1.6; }
 .credits-pkg__action { margin-top: 16rpx; }
+
+/* iOS Liquid Glass shared visual layer */
+page{
+ --cq-color-bg:#f3f5f8;--cq-color-surface:rgba(255,255,255,.86);--cq-color-surface-muted:rgba(246,248,251,.82);
+ --cq-color-text:#202938;--cq-color-text-secondary:#697588;--cq-color-text-tertiary:#929daf;
+ --cq-color-border:rgba(255,255,255,.78);--cq-color-border-subtle:rgba(255,255,255,.66);
+ --cq-color-primary:#3978d5;--cq-color-primary-hover:#2d68c0;--cq-color-primary-soft:rgba(57,120,213,.11);
+ --cq-color-success:#299a73;--cq-color-warning:#c88b36;--cq-color-error:#d6535b;--cq-color-overlay:rgba(20,29,43,.34);
+ --cq-radius-card:30rpx;--cq-radius-control:22rpx;
+ --cq-shadow-card:0 8rpx 28rpx rgba(37,52,77,.055),inset 0 1rpx 0 rgba(255,255,255,.85);
+ --cq-shadow-popover:0 22rpx 70rpx rgba(24,36,56,.20),0 2rpx 8rpx rgba(24,36,56,.06);
+ background:radial-gradient(ellipse at 12% 0%,rgba(116,166,231,.13),transparent 38%),radial-gradient(ellipse at 100% 92%,rgba(178,157,224,.12),transparent 34%),var(--cq-color-bg);
+}
+@media(prefers-color-scheme:dark){page{
+ --cq-color-bg:#151c27;--cq-color-surface:rgba(35,45,60,.88);--cq-color-surface-muted:rgba(43,54,70,.78);
+ --cq-color-text:#edf2fa;--cq-color-text-secondary:#aeb9ca;--cq-color-text-tertiary:#8491a5;
+ --cq-color-border:rgba(255,255,255,.09);--cq-color-border-subtle:rgba(255,255,255,.07);
+ --cq-color-primary:#8ab4f8;--cq-color-primary-hover:#a8c7fa;--cq-color-primary-soft:rgba(138,180,248,.16);
+ --cq-color-success:#61c49a;--cq-color-warning:#e5b765;--cq-color-error:#ef858a;--cq-color-overlay:rgba(0,0,0,.48);
+ --cq-shadow-card:0 8rpx 28rpx rgba(0,0,0,.18),inset 0 1rpx 0 rgba(255,255,255,.035);--cq-shadow-popover:0 22rpx 70rpx rgba(0,0,0,.42);
+ background:radial-gradient(ellipse at 12% 0%,rgba(77,119,180,.13),transparent 38%),var(--cq-color-bg);
+}}
+.cq-mini-card{background:var(--cq-color-surface);border:1rpx solid var(--cq-color-border);box-shadow:var(--cq-shadow-card);-webkit-backdrop-filter:blur(22px) saturate(1.35);backdrop-filter:blur(22px) saturate(1.35)}
+.cq-mini-btn{transition:transform .16s ease,opacity .16s ease,background .16s ease}
+.cq-mini-pressed{opacity:.76;transform:scale(.985)}
+.cq-mini-section-title{font-size:23rpx;letter-spacing:1.2rpx;font-weight:650;color:var(--cq-color-text-tertiary)}
