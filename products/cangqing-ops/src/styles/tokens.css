@@ -1,37 +1,25 @@
-/* 知题 AI 运营端：Art Design Pro-inspired design tokens */
-:root {
-  --cq-font-family: "MiSans", "Source Han Sans SC", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-  --cq-font-size-xs: 12px; --cq-font-size-sm: 13px; --cq-font-size-base: 14px;
-  --cq-font-size-md: 15px; --cq-font-size-lg: 18px; --cq-font-size-xl: 22px; --cq-font-size-2xl: 28px;
-  --cq-line-height-base: 1.6;
-  --cq-color-primary: #3976d7; --cq-color-primary-hover: #2f65bc; --cq-color-primary-active: #28549e;
-  --cq-color-primary-soft: rgba(57,118,215,.10); --cq-color-primary-softer: rgba(57,118,215,.055);
-  --cq-color-success: #26966b; --cq-color-warning: #c88a32; --cq-color-danger: #d65353; --cq-color-info: #3976d7;
-  --cq-color-text: #202939; --cq-color-text-secondary: #667388; --cq-color-text-tertiary: #929daf;
-  --cq-color-text-disabled: #b8c0cc; --cq-color-text-inverse: #fff;
-  --cq-color-bg: #fff; --cq-color-bg-elevated: #fff; --cq-color-bg-layout: #f5f7fb;
-  --cq-color-bg-sider: #fff; --cq-color-bg-hover: #f2f5fa; --cq-color-bg-subtle: #f8fafd; --cq-color-bg-notice: #f1f6ff;
-  --cq-color-border: #e6ebf2; --cq-color-border-secondary: #eef1f5; --cq-color-border-strong: #d8e0eb;
-  --cq-chart-1: #3976d7; --cq-chart-2: #61a3d9; --cq-chart-3: #38a886; --cq-chart-4: #e2ad55; --cq-chart-5: #8e7bd0; --cq-chart-6: #d77f9d;
-  --cq-radius-xs: 5px; --cq-radius-sm: 8px; --cq-radius-md: 12px; --cq-radius-lg: 16px; --cq-radius-pill: 999px;
-  --cq-space-1: 4px; --cq-space-2: 8px; --cq-space-3: 12px; --cq-space-4: 16px; --cq-space-5: 20px;
-  --cq-space-6: 24px; --cq-space-7: 28px; --cq-space-8: 32px; --cq-space-9: 40px; --cq-space-10: 48px;
-  --cq-shadow-sm: 0 1px 3px rgba(31,48,76,.035); --cq-shadow-md: 0 12px 32px rgba(31,48,76,.085);
-  --cq-focus-ring: 0 0 0 3px rgba(57,118,215,.18);
-  --cq-sider-width: 248px; --cq-sider-width-collapsed: 68px; --cq-topbar-height: 64px;
-  --cq-content-padding: 30px; --cq-content-max-width: 1680px;
-  --cq-layout-transition: .22s cubic-bezier(.2,.75,.25,1); --cq-z-top: 10;
+/* 知题 AI Ops · iOS-inspired neutral system with Art Design Pro information architecture */
+:root{
+ --cq-font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","MiSans","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+ --cq-font-size-xs:12px;--cq-font-size-sm:13px;--cq-font-size-base:14px;--cq-font-size-md:15px;--cq-font-size-lg:18px;--cq-font-size-xl:22px;--cq-font-size-2xl:28px;--cq-line-height-base:1.6;
+ --cq-color-primary:#3478d4;--cq-color-primary-hover:#2868c3;--cq-color-primary-active:#2059aa;--cq-color-primary-soft:rgba(52,120,212,.105);--cq-color-primary-softer:rgba(52,120,212,.055);
+ --cq-color-success:#26966b;--cq-color-warning:#bd812b;--cq-color-danger:#d64f54;--cq-color-info:#3478d4;
+ --cq-color-text:#1d2430;--cq-color-text-secondary:#687386;--cq-color-text-tertiary:#929bad;--cq-color-text-disabled:#b8bfca;--cq-color-text-inverse:#fff;
+ --cq-color-bg:#fff;--cq-color-bg-elevated:rgba(255,255,255,.94);--cq-color-bg-layout:#f5f6f8;--cq-color-bg-sider:rgba(255,255,255,.92);--cq-color-bg-hover:#f2f4f7;--cq-color-bg-subtle:#f7f8fa;--cq-color-bg-notice:#f0f5fc;
+ --cq-color-border:#e6e9ee;--cq-color-border-secondary:#edf0f3;--cq-color-border-strong:#d8dde5;
+ --cq-chart-1:#397bd4;--cq-chart-2:#65a5d8;--cq-chart-3:#3aa786;--cq-chart-4:#e1ad55;--cq-chart-5:#927ed0;--cq-chart-6:#d77f9d;
+ --cq-radius-xs:6px;--cq-radius-sm:9px;--cq-radius-md:13px;--cq-radius-lg:18px;--cq-radius-pill:999px;
+ --cq-space-1:4px;--cq-space-2:8px;--cq-space-3:12px;--cq-space-4:16px;--cq-space-5:20px;--cq-space-6:24px;--cq-space-7:28px;--cq-space-8:32px;--cq-space-9:40px;--cq-space-10:48px;
+ --cq-shadow-sm:0 1px 2px rgba(20,31,50,.025),0 4px 14px rgba(20,31,50,.035);--cq-shadow-md:0 14px 38px rgba(20,31,50,.10);--cq-focus-ring:0 0 0 3px rgba(52,120,212,.18);
+ --cq-sider-width:252px;--cq-sider-width-collapsed:68px;--cq-topbar-height:66px;--cq-content-padding:32px;--cq-content-max-width:1720px;--cq-layout-transition:.24s cubic-bezier(.2,.75,.25,1);--cq-z-top:10;
+ color-scheme:light;
 }
-:root[data-theme="dark"] {
-  --cq-color-primary: #82a9f2; --cq-color-primary-hover: #a0bdf7; --cq-color-primary-active: #bfd1fa;
-  --cq-color-primary-soft: rgba(130,169,242,.16); --cq-color-primary-softer: rgba(130,169,242,.08);
-  --cq-color-success: #59bd91; --cq-color-warning: #e3b45f; --cq-color-danger: #ef8585; --cq-color-info: #82a9f2;
-  --cq-color-text: #e8edf6; --cq-color-text-secondary: #aab5c7; --cq-color-text-tertiary: #8490a4;
-  --cq-color-text-disabled: #647086; --cq-color-text-inverse: #182131;
-  --cq-color-bg: #1c2431; --cq-color-bg-elevated: #232d3c; --cq-color-bg-layout: #151c27;
-  --cq-color-bg-sider: #1b2431; --cq-color-bg-hover: #293547; --cq-color-bg-subtle: #202a39; --cq-color-bg-notice: #202f47;
-  --cq-color-border: #303d50; --cq-color-border-secondary: #293548; --cq-color-border-strong: #405069;
-  --cq-chart-1: #82a9f2; --cq-chart-2: #65b5df; --cq-chart-3: #59bd91; --cq-chart-4: #e3b45f; --cq-chart-5: #aa98e8; --cq-chart-6: #e58eae;
-  --cq-shadow-sm: 0 1px 3px rgba(0,0,0,.18); --cq-shadow-md: 0 12px 32px rgba(0,0,0,.25);
-  --cq-focus-ring: 0 0 0 3px rgba(130,169,242,.22);
+:root[data-theme="dark"]{
+ --cq-color-primary:#8ab4f8;--cq-color-primary-hover:#a6c6fa;--cq-color-primary-active:#c2d8fc;--cq-color-primary-soft:rgba(138,180,248,.16);--cq-color-primary-softer:rgba(138,180,248,.08);
+ --cq-color-success:#61c49a;--cq-color-warning:#e7b866;--cq-color-danger:#f18a8e;--cq-color-info:#8ab4f8;
+ --cq-color-text:#edf1f7;--cq-color-text-secondary:#aeb8c8;--cq-color-text-tertiary:#8591a4;--cq-color-text-disabled:#657187;--cq-color-text-inverse:#17202d;
+ --cq-color-bg:#202936;--cq-color-bg-elevated:#252f3d;--cq-color-bg-layout:#171f2b;--cq-color-bg-sider:rgba(31,41,55,.96);--cq-color-bg-hover:#2d394b;--cq-color-bg-subtle:#222d3c;--cq-color-bg-notice:#25354c;
+ --cq-color-border:#344154;--cq-color-border-secondary:#2b3748;--cq-color-border-strong:#46556b;
+ --cq-chart-1:#8ab4f8;--cq-chart-2:#71b7e2;--cq-chart-3:#61c49a;--cq-chart-4:#e7b866;--cq-chart-5:#b19ce9;--cq-chart-6:#e993b0;
+ --cq-shadow-sm:0 1px 3px rgba(0,0,0,.16);--cq-shadow-md:0 14px 38px rgba(0,0,0,.28);color-scheme:dark;
 }

@@ -471,3 +471,22 @@ a:hover {
   font-size: var(--cq-font-size-sm);
   font-weight: 500;
 }
+
+/* System-wide iOS-inspired refinements */
+:root{font-family:var(--cq-font-family);font-synthesis:none;text-rendering:optimizeLegibility}
+::selection{background:var(--cq-color-primary-soft)}
+button,input,textarea,select{font:inherit}
+.ant-typography{color:var(--cq-color-text)}
+.ant-tag{border-radius:7px;font-size:12px;padding-inline:8px}
+.ant-btn{transition:background .16s ease,border-color .16s ease,color .16s ease,box-shadow .16s ease}
+.ant-btn:focus-visible,.ant-input:focus-visible{outline:none;box-shadow:var(--cq-focus-ring)}
+.ant-input-affix-wrapper,.ant-select-selector,.ant-input-number,.ant-picker{box-shadow:none!important}
+.ant-input-affix-wrapper-focused,.ant-select-focused .ant-select-selector,.ant-input-number-focused,.ant-picker-focused{box-shadow:var(--cq-focus-ring)!important}
+.ant-modal-mask{backdrop-filter:blur(3px)}
+.ant-drawer-content,.ant-dropdown .ant-dropdown-menu{border:1px solid var(--cq-color-border-secondary);border-radius:13px;box-shadow:var(--cq-shadow-md)}
+.ant-dropdown .ant-dropdown-menu-item{border-radius:8px}
+.ant-pagination .ant-pagination-item{border-radius:8px}
+.ant-pagination .ant-pagination-item-active{font-weight:650}
+.ant-tabs .ant-tabs-tab{padding-top:11px;padding-bottom:11px}
+.ant-tabs .ant-tabs-ink-bar{height:2px;border-radius:2px}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
