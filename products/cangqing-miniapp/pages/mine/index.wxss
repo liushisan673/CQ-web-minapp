@@ -16,3 +16,25 @@
 .mine-chevron{width:13rpx;height:13rpx;border-top:2rpx solid var(--cq-color-text-tertiary);border-right:2rpx solid var(--cq-color-text-tertiary);transform:rotate(45deg);opacity:.65;flex-shrink:0}
 .mine-footer{margin-top:34rpx;color:var(--cq-color-text-secondary);text-align:center;font-size:23rpx}.mine-footer--sub{margin-top:4rpx;color:var(--cq-color-text-tertiary);font-size:19rpx}
 .cq-mini-theme-dark .mine-profile{background:linear-gradient(125deg,rgba(39,54,74,.96),rgba(31,44,62,.9))}.cq-mini-theme-dark .mine-profile__avatar,.cq-mini-theme-dark .mine-entry__icon{border-color:rgba(255,255,255,.10)}
+
+
+/* Personal center: clear identity hero, grouped service cards and calm density. */
+.mine-content{padding:26rpx 28rpx calc(128rpx + env(safe-area-inset-bottom))}
+.mine-profile{min-height:168rpx;padding:30rpx 26rpx;border-radius:34rpx;background:linear-gradient(128deg,rgba(255,255,255,.96),rgba(226,239,255,.78) 58%,rgba(239,235,255,.78));box-shadow:0 16rpx 42rpx rgba(49,91,148,.10),inset 0 1rpx 0 rgba(255,255,255,.95)}
+.mine-profile__avatar{width:104rpx;height:104rpx;border-radius:32rpx;background:linear-gradient(145deg,rgba(61,128,218,.22),rgba(146,177,231,.12));box-shadow:0 8rpx 20rpx rgba(55,105,176,.10),inset 0 1rpx 0 rgba(255,255,255,.95)}
+.mine-profile__name{font-size:35rpx;letter-spacing:-.5rpx}
+.mine-profile__desc{max-width:440rpx;font-size:22rpx}
+.mine-overview{margin:36rpx 4rpx 12rpx}
+.mine-overview__title{font-size:32rpx;letter-spacing:-.4rpx}
+.mine-theme{padding:12rpx 18rpx;border:1rpx solid var(--cq-color-border-subtle);background:var(--cq-color-surface)}
+.mine-section-head{margin:30rpx 6rpx 14rpx}
+.mine-section-head .cq-mini-section-title{font-size:26rpx;letter-spacing:.2rpx}
+.mine-group{padding:6rpx;border-radius:28rpx;background:var(--cq-color-surface);border:1rpx solid var(--cq-color-border-subtle);box-shadow:var(--cq-shadow-card)}
+.mine-entry{min-height:112rpx;padding:20rpx 16rpx}
+.mine-entry--grid{min-height:156rpx;padding:22rpx 16rpx}
+.mine-entry--quick{min-height:150rpx}
+.mine-entry__icon{width:66rpx;height:66rpx;border-radius:22rpx;background:linear-gradient(145deg,rgba(65,132,222,.16),rgba(128,171,229,.07));box-shadow:inset 0 1rpx 0 rgba(255,255,255,.8)}
+.mine-entry__title{font-size:26rpx;font-weight:660}
+.mine-entry__desc{font-size:20rpx;line-height:1.5}
+.mine-footer{margin-top:40rpx;font-size:21rpx}
+.cq-mini-theme-dark .mine-profile{background:linear-gradient(128deg,rgba(43,59,80,.98),rgba(35,49,69,.94) 58%,rgba(48,43,69,.92))}

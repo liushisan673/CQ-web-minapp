@@ -4,3 +4,19 @@
 .auth-content .mine-btn-row{gap:14rpx;margin-top:16rpx}.auth-content .cq-mini-btn{min-height:66rpx;padding:0 22rpx;border-radius:20rpx;font-size:24rpx}.auth-content .cq-mini-btn--ghost{background:var(--cq-color-primary-soft)}
 .auth-content .mine-input{min-height:86rpx;padding:0 24rpx;border:1rpx solid var(--cq-color-border-subtle);border-radius:20rpx;background:var(--cq-color-surface-muted)}.auth-content .mine-label{margin-bottom:12rpx;color:var(--cq-color-text-secondary)}.auth-content .mine-hint{color:var(--cq-color-text-tertiary);line-height:1.65}.auth-content .mine-tag{padding:4rpx 14rpx;color:var(--cq-color-primary);background:var(--cq-color-primary-soft)}
 .auth-content>.cq-mini-card:last-of-type{background:rgba(255,248,249,.84);border-color:rgba(226,177,185,.35)}.cq-mini-theme-dark .auth-content>.cq-mini-card:last-of-type{background:rgba(80,43,55,.30);border-color:rgba(255,255,255,.08)}
+
+/* Account security: split credential, identity, sessions and account-risk actions. */
+.auth-content{padding:26rpx 28rpx calc(124rpx + env(safe-area-inset-bottom));gap:24rpx}
+.auth-content>.cq-mini-card{padding:12rpx 26rpx;border-radius:30rpx;background:var(--cq-color-surface);border:1rpx solid var(--cq-color-border-subtle);box-shadow:var(--cq-shadow-card)}
+.auth-content .mine-item{padding:23rpx 0;border-bottom:1rpx solid var(--cq-color-border-subtle)}
+.auth-content .mine-item:last-child{border-bottom:0}
+.auth-content .mine-item__title{font-size:28rpx;font-weight:660;line-height:1.45}
+.auth-content .mine-item__desc{font-size:22rpx;line-height:1.7;color:var(--cq-color-text-secondary)}
+.auth-content .mine-btn-row{gap:12rpx;margin-top:16rpx;flex-wrap:wrap}
+.auth-content .cq-mini-btn{min-height:70rpx;padding:0 23rpx;border-radius:20rpx;font-size:23rpx;font-weight:620}
+.auth-content .mine-input{min-height:88rpx;padding:0 24rpx;border:1rpx solid var(--cq-color-border-subtle);border-radius:20rpx;background:var(--cq-color-surface-muted);font-size:26rpx}
+.auth-content .mine-form-field{margin-top:18rpx}
+.auth-content .mine-label{display:block;margin-bottom:10rpx;font-size:22rpx;font-weight:600}
+.auth-content .mine-tag{padding:5rpx 14rpx;border-radius:999rpx;font-size:19rpx}
+.auth-content>.cq-mini-card:last-of-type{background:rgba(255,248,249,.82);border-color:rgba(226,177,185,.30)}
+.cq-mini-theme-dark .auth-content>.cq-mini-card:last-of-type{background:rgba(80,43,55,.24)}
