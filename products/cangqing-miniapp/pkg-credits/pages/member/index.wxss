@@ -52,9 +52,13 @@
   bottom: -154rpx;
   background: rgba(255,255,255,.08);
 }
-.credits-card--hero > view:not(.credits-hero__glow) {
+.credits-card--hero > view {
   position: relative;
   z-index: 1;
+}
+.credits-card--hero > .credits-hero__glow {
+  position: absolute;
+  z-index: 0;
 }
 .credits-card--hero .credits-card__title {
   color: rgba(237,245,255,.78);
