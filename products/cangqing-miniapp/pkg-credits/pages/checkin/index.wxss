@@ -1,1 +1,20 @@
-/* 复用 app.wxss credits-* 通用样式 */
+/* 每日签到：把今日状态与行动做成聚焦式签到面板 */
+.credits-page { background: radial-gradient(ellipse at 50% 0%, rgba(112,174,239,.20), transparent 42%), var(--cq-color-bg); }
+.credits-content { padding: 30rpx 28rpx calc(88rpx + env(safe-area-inset-bottom)); }
+.credits-card { padding: 30rpx; margin-bottom: 24rpx; border-radius: 34rpx; background: rgba(255,255,255,.82); border: 1rpx solid rgba(255,255,255,.94); box-shadow: 0 14rpx 38rpx rgba(39,58,86,.07), inset 0 1rpx 0 rgba(255,255,255,.95); }
+.credits-card:first-child { position: relative; overflow: hidden; padding: 42rpx 32rpx 34rpx; text-align: center; background: linear-gradient(145deg,#e9f3ff 0%,#dcecff 48%,#f5f9ff 100%); border: 1rpx solid rgba(255,255,255,.95); box-shadow: 0 18rpx 46rpx rgba(69,124,190,.12); }
+.credits-card:first-child::before { content: ""; position: absolute; width: 360rpx; height: 360rpx; top: -210rpx; right: -110rpx; border-radius: 50%; background: rgba(255,255,255,.55); }
+.credits-card:first-child::after { content: ""; position: absolute; width: 240rpx; height: 240rpx; left: -130rpx; bottom: -160rpx; border-radius: 50%; background: rgba(111,169,229,.12); }
+.credits-card:first-child > view { position: relative; z-index: 1; }
+.credits-card:first-child .credits-card__title { color: #637d9e; font-size: 25rpx; }
+.credits-card:first-child .credits-big { margin: 30rpx 0 12rpx; color: #285f9e; font-size: 66rpx; letter-spacing: 2rpx; }
+.credits-card:first-child .credits-sub { color: #426b9c; font-size: 27rpx; }
+.credits-card:first-child .credits-hint { max-width: 560rpx; margin: 20rpx auto 0; color: #7188a5; }
+.credits-card:first-child .credits-btn-row { justify-content: center; margin-top: 30rpx; }
+.credits-card:first-child .cq-mini-btn { min-width: 250rpx; min-height: 84rpx; border-radius: 999rpx; font-size: 29rpx; box-shadow: 0 12rpx 26rpx rgba(57,120,213,.22); }
+.credits-card:first-child .cq-mini-btn--disabled { color: #6f8bad; background: rgba(255,255,255,.76); box-shadow: none; }
+.credits-card:not(:first-child) .credits-card__title { font-size: 30rpx; margin-bottom: 12rpx; }
+.credits-item { padding: 22rpx 0; border-color: rgba(111,130,157,.13); }
+.credits-item__title { font-size: 27rpx; }
+.credits-pill.is-success { color: #218a68; background: rgba(44,166,124,.10); }
+.credits-content .mine-empty { padding: 52rpx 0; }
