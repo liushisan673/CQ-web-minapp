@@ -3,15 +3,14 @@ import {
   App,
   Button,
   Card,
+  Empty,
   Form,
   Input,
   Modal,
-  Table,
   Tag,
   Tooltip,
   Upload,
 } from 'antd'
-import type { ColumnsType } from 'antd/es/table'
 import type { UploadFile } from 'antd/es/upload/interface'
 import { PlusOutlined, ReloadOutlined, UploadOutlined } from '@ant-design/icons'
 import { errorMessage } from '../../api/client'
@@ -141,89 +140,10 @@ export default function AgentsPage() {
     }
   }
 
-  const columns: ColumnsType<OpsAgent> = [
-    {
-      title: '智能体',
-      key: 'name',
-      render: (_, row) => (
-        <div className="cq-ops-stack">
-          <strong>{row.display_name || row.name}</strong>
-          <span className="cq-ops-inline-muted">
-            {row.employee_id}
-            {row.name && row.display_name && row.display_name !== row.name
-              ? ` · ${row.name}`
-              : ''}
-          </span>
-        </div>
-      ),
-    },
-    {
-      title: '场景包',
-      key: 'pack',
-      render: (_, row) =>
-        row.pack_id ? (
-          <span>
-            {row.pack_id}
-            {row.pack_version ? `@${row.pack_version}` : ''}
-          </span>
-        ) : (
-          '—'
-        ),
-    },
-    {
-      title: '状态',
-      dataIndex: 'status',
-      key: 'status',
-      width: 100,
-      render: (value: string) => agentStatusTag(value),
-    },
-    {
-      title: '行业',
-      dataIndex: 'industry',
-      key: 'industry',
-      width: 110,
-      render: (value?: string) => value || '—',
-    },
-    {
-      title: '能力卡',
-      dataIndex: 'capability',
-      key: 'capability',
-      ellipsis: true,
-      render: (value?: string) =>
-        value ? (
-          <Tooltip title={value}>
-            <span>{value}</span>
-          </Tooltip>
-        ) : (
-          '—'
-        ),
-    },
-    {
-      title: '更新时间',
-      dataIndex: 'updated_at',
-      key: 'updated_at',
-      width: 170,
-      render: (value?: string) => formatDateTime(value),
-    },
-    {
-      title: '操作',
-      key: 'actions',
-      width: 110,
-      fixed: 'right',
-      render: (_, row) => (
-        <Button
-          type="link"
-          size="small"
-          onClick={() => navigate(`/agents/${encodeURIComponent(row.employee_id)}`)}
-        >
-          {canManage ? '配置' : '查看'}
-        </Button>
-      ),
-    },
-  ]
+
 
   return (
-    <div className="cq-ops-page">
+    <div className="cq-ops-page cq-ops-agents-page">
       <div className="cq-ops-page-header">
         <div className="cq-ops-page-header-left">
           <h2>内部智能体</h2>
@@ -265,22 +185,39 @@ export default function AgentsPage() {
           onRetry={() => void load()}
         />
       ) : (
-        <Card>
-          <Table<OpsAgent>
-            rowKey="employee_id"
-            size="middle"
-            loading={loading}
-            columns={columns}
-            dataSource={items}
-            scroll={{ x: 980 }}
-            pagination={{ pageSize: 10, hideOnSinglePage: true }}
-            locale={{
-              emptyText: canManage
-                ? '暂无智能体，可点击右上角「上传场景包」或「新建智能体」'
-                : '暂无智能体',
-            }}
-          />
-        </Card>
+        <section className="cq-ops-agent-library">
+          <div className="cq-ops-agent-library-head">
+            <div><strong>智能体库</strong><span>按业务角色浏览与管理内部 AI 能力</span></div>
+            <Tag color="blue">{items.length} 个智能体</Tag>
+          </div>
+          {items.length ? (
+            <div className="cq-ops-agent-grid">
+              {items.map((agent) => (
+                <article className="cq-ops-agent-card" key={agent.employee_id}>
+                  <div className="cq-ops-agent-card-top">
+                    <div className="cq-ops-agent-symbol">{(agent.display_name || agent.name || 'AI').slice(0, 1)}</div>
+                    {agentStatusTag(agent.status)}
+                  </div>
+                  <div className="cq-ops-agent-card-title">{agent.display_name || agent.name}</div>
+                  <div className="cq-ops-agent-card-id">{agent.employee_id}</div>
+                  <div className="cq-ops-agent-card-capability">{agent.capability || '尚未填写能力描述'}</div>
+                  <div className="cq-ops-agent-card-meta">
+                    <span><small>行业</small>{agent.industry || '—'}</span>
+                    <span><small>场景包</small>{agent.pack_id ? `${agent.pack_id}${agent.pack_version ? `@${agent.pack_version}` : ''}` : '自建'}</span>
+                  </div>
+                  <div className="cq-ops-agent-card-foot">
+                    <span>更新于 {formatDateTime(agent.updated_at)}</span>
+                    <Button type="primary" ghost size="small" onClick={() => navigate(`/agents/${encodeURIComponent(agent.employee_id)}`)}>
+                      {canManage ? '管理配置' : '查看详情'}
+                    </Button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <Card><Empty description={canManage ? '还没有智能体，上传场景包或新建一个智能体开始' : '还没有智能体'} /></Card>
+          )}
+        </section>
       )}
 
       <Modal

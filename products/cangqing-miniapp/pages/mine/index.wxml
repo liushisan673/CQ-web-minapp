@@ -1,71 +1,37 @@
 <view class="cq-mini-page mine-page {{themeClass}}">
   <nav-bar title="我的" subtitle="账号、学习与设置" />
-
   <scroll-view class="mine-scroll" scroll-y enhanced show-scrollbar="{{false}}">
     <view class="mine-content">
       <view class="cq-mini-card mine-profile">
         <view class="mine-profile__avatar">知</view>
         <view class="mine-profile__info">
-          <block wx:if="{{authLoading}}">
-            <skeleton rows="{{2}}" />
-          </block>
-          <block wx:elif="{{authMode === 'error'}}">
-            <error-state compact title="未连接本地服务" message="{{authError}}" bind:retry="handleRetry" />
-          </block>
+          <block wx:if="{{authLoading}}"><skeleton rows="{{2}}" /></block>
+          <block wx:elif="{{authMode === 'error'}}"><error-state compact title="未连接本地服务" message="{{authError}}" bind:retry="handleRetry" /></block>
           <block wx:elif="{{authMode === 'blocked'}}">
-            <view class="mine-profile__name">未登录</view>
-            <view class="mine-profile__desc">登录后同步你的对话、文稿与学习记录</view>
+            <view class="mine-profile__name">未登录</view><view class="mine-profile__desc">登录后同步你的对话、文稿与学习记录</view>
             <view class="cq-mini-btn cq-mini-btn--primary mine-profile__login" hover-class="cq-mini-pressed" bindtap="handleGoLogin">去登录</view>
           </block>
-          <block wx:else>
-            <view class="mine-profile__name">{{userLabel}}</view>
-            <view class="mine-profile__desc">{{authMode === 'dev' ? '本地开发身份 · member（仅本地开发环境）' : (userSubLabel || '知题 AI 用户')}}</view>
-          </block>
+          <block wx:else><view class="mine-profile__name">{{userLabel}}</view><view class="mine-profile__desc">{{authMode === 'dev' ? '本地开发身份 · member（仅本地开发环境）' : (userSubLabel || '知题 AI 用户')}}</view></block>
         </view>
-        <view class="cq-mini-tag cq-mini-tag--muted mine-profile__badge">M4</view>
+        <view class="cq-mini-tag cq-mini-tag--muted mine-profile__badge">知题 AI</view>
       </view>
-
-      <view class="cq-mini-card mine-theme" hover-class="cq-mini-pressed" bindtap="handleThemeTap">
-        <view class="mine-theme__left">
-          <view class="mine-theme__icon">色</view>
-          <view class="mine-theme__text">
-            <view class="mine-theme__title">外观主题</view>
-            <view class="mine-theme__desc">切换浅色 / 深色 / 跟随系统</view>
-          </view>
-        </view>
-        <view class="mine-theme__right">
-          <text class="mine-theme__value">{{themeLabel}}</text>
-          <view class="mine-chevron"></view>
+      <view class="mine-overview">
+        <view class="mine-overview__intro"><view class="mine-overview__title">个人服务</view><view class="mine-overview__desc">学习、权益与账号管理</view></view>
+        <view class="cq-mini-card mine-theme" hover-class="cq-mini-pressed" bindtap="handleThemeTap">
+          <view class="mine-theme__icon">◐</view><view class="mine-theme__right"><text class="mine-theme__value">{{themeLabel}}</text><view class="mine-chevron"></view></view>
         </view>
       </view>
-
       <block wx:for="{{groups}}" wx:for-item="group" wx:key="title">
-        <view class="cq-mini-section-title">{{group.title}}</view>
-        <view class="cq-mini-card mine-group">
-          <view
-            wx:for="{{group.items}}"
-            wx:for-item="item"
-            wx:key="key"
-            class="mine-entry {{index === group.items.length - 1 ? 'mine-entry--last' : ''}}"
-            hover-class="cq-mini-pressed"
-            data-key="{{item.key}}"
-            bindtap="handleEntryTap"
-          >
+        <view class="mine-section-head"><view class="cq-mini-section-title">{{group.title}}</view><view class="mine-section-head__count">{{group.items.length}} 项</view></view>
+        <view class="cq-mini-card mine-group mine-group--{{group.layout}}">
+          <view wx:for="{{group.items}}" wx:for-item="item" wx:key="key" class="mine-entry mine-entry--{{group.layout}}" hover-class="cq-mini-pressed" data-key="{{item.key}}" bindtap="handleEntryTap">
             <view class="mine-entry__icon">{{item.icon}}</view>
-            <view class="mine-entry__main">
-              <view class="mine-entry__title">{{item.title}}</view>
-              <view class="mine-entry__desc">{{item.desc}}</view>
-            </view>
-            <view class="mine-entry__right">
-              <text wx:if="{{item.key === 'messages' && messagesUnread > 0}}" class="mine-entry__badge">{{messagesUnread > 99 ? '99+' : messagesUnread}}</text>
-              <text wx:if="{{item.status}}" class="mine-entry__status">{{item.status}}</text>
-              <view class="mine-chevron"></view>
-            </view>
+            <view class="mine-entry__main"><view class="mine-entry__title">{{item.title}}</view><view class="mine-entry__desc">{{item.desc}}</view><view wx:if="{{item.status}}" class="mine-entry__status">{{item.status}}</view></view>
+            <view wx:if="{{group.layout !== 'quick'}}" class="mine-entry__right"><text wx:if="{{item.key === 'messages' && messagesUnread > 0}}" class="mine-entry__badge">{{messagesUnread > 99 ? '99+' : messagesUnread}}</text><view class="mine-chevron"></view></view>
           </view>
         </view>
       </block>
-
-      <view class="mine-footer">知题 AI · 教育专用学习助手</view>
+      <view class="mine-footer">知题 AI · 教育行业专用学习助手</view>
       <view class="mine-footer mine-footer--sub">数据来自真实接口 · 未就绪能力按阶段显示暂未开通</view>
     </view>
   </scroll-view>

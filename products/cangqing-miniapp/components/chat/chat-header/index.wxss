@@ -140,3 +140,9 @@
   font-size: 28rpx;
   line-height: 1;
 }
+
+.cq-mini-chat-header{background:rgba(248,250,253,.76);border-bottom:1rpx solid rgba(255,255,255,.72);-webkit-backdrop-filter:blur(24px) saturate(1.45);backdrop-filter:blur(24px) saturate(1.45)}
+.cq-mini-chat-header__logo{border-radius:21rpx;background:linear-gradient(145deg,rgba(57,120,213,.18),rgba(124,158,220,.10));border:1rpx solid rgba(255,255,255,.72)}
+.cq-mini-chat-header__title{letter-spacing:-.5rpx}
+.cq-mini-chat-header__new{background:rgba(57,120,213,.11);border:1rpx solid rgba(57,120,213,.08)}
+@media(prefers-color-scheme:dark){.cq-mini-chat-header{background:rgba(24,32,44,.78);border-bottom-color:rgba(255,255,255,.07)}}
