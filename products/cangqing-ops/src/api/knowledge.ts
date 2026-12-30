@@ -840,13 +840,13 @@ export const knowledgeApi = {
       q?: string; image_type?: string; stage?: string; grade?: string
       subject?: string; textbook_version?: string; source_type?: string
       status?: string; review_status?: string; document_id?: string
-      limit?: number; offset?: number
+      knowledge_base_id?: string; limit?: number; offset?: number
     } = {},
   ) {
     const query = new URLSearchParams()
     for (const key of [
       'q', 'image_type', 'stage', 'grade', 'subject', 'textbook_version',
-      'source_type', 'status', 'review_status', 'document_id',
+      'source_type', 'status', 'review_status', 'document_id', 'knowledge_base_id',
     ] as const) {
       if (params[key]) query.set(key, params[key] as string)
     }
@@ -858,15 +858,18 @@ export const knowledgeApi = {
     )
     return { items: response.data, page: response.page }
   },
-  getImageFacets: (sceneId: string) =>
-    data<ImageFacets>(request(`/api/ops/knowledge/scenes/${enc(sceneId)}/images/facets`)),
+  getImageFacets: (sceneId: string, knowledgeBaseId = '') =>
+    data<ImageFacets>(request(
+      `/api/ops/knowledge/scenes/${enc(sceneId)}/images/facets${knowledgeBaseId ? `?knowledge_base_id=${enc(knowledgeBaseId)}` : ''}`,
+    )),
   uploadImage: (
     sceneId: string,
     payload: {
       file: File; title?: string; description?: string; image_type?: string
       stage?: string; grade?: string; subject?: string; textbook_version?: string
       chapter_path?: string; knowledge_points?: string; tags?: string
-      license_type?: string; source_note?: string; metadata?: Record<string, unknown>
+      license_type?: string; source_note?: string; knowledge_base_id?: string
+      metadata?: Record<string, unknown>
     },
   ) => {
     const form = new FormData()
@@ -874,7 +877,7 @@ export const knowledgeApi = {
     for (const key of [
       'title', 'description', 'image_type', 'stage', 'grade', 'subject',
       'textbook_version', 'chapter_path', 'knowledge_points', 'tags',
-      'license_type', 'source_note',
+      'license_type', 'source_note', 'knowledge_base_id',
     ] as const) {
       if (payload[key]) form.append(key, payload[key] as string)
     }
@@ -1544,6 +1547,7 @@ export type KnowledgeImageAsset = {
   id: string
   image_id: string
   scene_id: string
+  knowledge_base_id?: string
   asset_id: string
   storage_backend: string
   blob_key: string
