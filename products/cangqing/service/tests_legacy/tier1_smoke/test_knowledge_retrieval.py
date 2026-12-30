@@ -66,8 +66,8 @@ def test_retrieval_settings_defaults_and_roundtrip(db):
     store = RetrievalSettingsStore(db)
     initial = store.get()
     assert initial["embedding"]["provider"] == "local_onnx"
-    assert initial["embedding"]["model"] == "all-MiniLM-L6-v2"
-    assert initial["embedding"]["max_tokens"] == 256
+    assert initial["embedding"]["model"] == "BAAI/bge-small-zh-v1.5"
+    assert initial["embedding"]["max_tokens"] == 512
     assert initial["vector"]["backend"] == "chroma"
 
     saved = store.save(
@@ -102,13 +102,13 @@ def test_retrieval_settings_legacy_hash_local_mapping(db):
     )
     store = RetrievalSettingsStore(db)
     assert store.embedding()["provider"] == "local_onnx"
-    assert store.embedding()["model"] == "all-MiniLM-L6-v2"
+    assert store.embedding()["model"] == "BAAI/bge-small-zh-v1.5"
     assert store.vector()["backend"] == "chroma"
 
     # 旧值保存也兼容归一化到新默认
     saved = store.save(embedding_provider="hash", vector_backend="local")
     assert saved["embedding"]["provider"] == "local_onnx"
-    assert saved["embedding"]["model"] == "all-MiniLM-L6-v2"
+    assert saved["embedding"]["model"] == "BAAI/bge-small-zh-v1.5"
     assert saved["vector"]["backend"] == "chroma"
 
 
@@ -261,7 +261,7 @@ def test_api_settings_and_rebuild_all(kernel, db):
 
     current = kernel.get("/knowledge/retrieval")
     assert current.status_code == 200, current.text
-    assert current.json()["embedding"]["active"] == "local_onnx:all-MiniLM-L6-v2"
+    assert current.json()["embedding"]["active"] == "local_onnx:BAAI/bge-small-zh-v1.5"
     assert current.json()["embedding"]["provider"] == "local_onnx"
     assert current.json()["vector"]["active_backend"] == "chroma"
     assert current.json()["vector"]["healthy"] is True
@@ -273,7 +273,7 @@ def test_api_settings_and_rebuild_all(kernel, db):
         "/knowledge/retrieval",
         json={
             "embedding_provider": "local_onnx",
-            "embedding_model": "all-MiniLM-L6-v2",
+            "embedding_model": "BAAI/bge-small-zh-v1.5",
             "embedding_base_url": "",
             "embedding_timeout": 20,
             "vector_backend": "chroma",
@@ -289,7 +289,7 @@ def test_api_settings_and_rebuild_all(kernel, db):
     )
     assert saved.status_code == 200, saved.text
     saved_body = saved.json()
-    assert saved_body["embedding"]["active"] == "local_onnx:all-MiniLM-L6-v2"
+    assert saved_body["embedding"]["active"] == "local_onnx:BAAI/bge-small-zh-v1.5"
     assert saved_body["vector"]["active_backend"] == "chroma"
     assert saved_body["needs_rebuild"] is True
     assert saved_body["rerank"]["enabled"] is True
@@ -299,8 +299,8 @@ def test_api_settings_and_rebuild_all(kernel, db):
 
     tested = kernel.post("/knowledge/retrieval/test", json={})
     assert tested.status_code == 200, tested.text
-    assert tested.json()["embedding"]["active"] == "local_onnx:all-MiniLM-L6-v2"
-    assert tested.json()["embedding"]["dim"] == 384
+    assert tested.json()["embedding"]["active"] == "local_onnx:BAAI/bge-small-zh-v1.5"
+    assert tested.json()["embedding"]["dim"] == 512
     assert tested.json()["vector"]["backend"] == "chroma"
     assert tested.json()["vector"]["healthy"] is True
     assert tested.json()["keyword"]["healthy"] is True
