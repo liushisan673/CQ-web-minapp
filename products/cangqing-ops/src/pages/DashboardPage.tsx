@@ -336,61 +336,61 @@ export default function DashboardPage() {
           <span className="cq-ops-dashboard-filter-caption">FILTERS</span>
         </div>
         <div className="cq-ops-dashboard-filter-controls">
-            <div className="cq-ops-filter-item">
-          <span className="cq-ops-form-hint">统计日期范围</span>
-          <DatePicker.RangePicker
-            format="YYYY-MM-DD"
-            value={range}
-            onChange={(value) => setRange(value as RangeValue)}
-          />
-                  </div>
-                  <div className="cq-ops-filter-item">
-          <span className="cq-ops-form-hint">客户端</span>
-          <Select
-            style={{ width: 150 }}
-            value={client}
-            options={CLIENT_OPTIONS}
-            onChange={(value) => setClient(value)}
-          />
-                  </div>
-                  <div className="cq-ops-filter-item">
-          <span className="cq-ops-form-hint">趋势指标</span>
-          <Select
-            style={{ width: 200 }}
-            value={trendMetric}
-            options={TREND_METRIC_OPTIONS}
-            onChange={(value) => setTrendMetric(value)}
-          />
-                  </div>
-                  <div className="cq-ops-filter-item">
-          <span className="cq-ops-form-hint">趋势周期</span>
-          <Select
-            style={{ width: 110 }}
-            value={granularity}
-            options={GRANULARITY_OPTIONS}
-            onChange={(value) => setGranularity(value)}
-          />
-                  </div>
-                  <div className="cq-ops-filter-item">
-          <span className="cq-ops-form-hint">&nbsp;</span>
-          <div className="cq-ops-row">
-            <Button icon={<ReloadOutlined />} onClick={() => { void loadAll(); void loadTrends() }}>
-              刷新
-            </Button>
-            {canExport && (
-              <Button icon={<DownloadOutlined />} onClick={() => setExportOpen(true)}>
-                导出 CSV
-              </Button>
-            )}
-            {canDrillUser && (
-              <Button onClick={() => navigate('/users')}>下钻：用户列表（脱敏）</Button>
-            )}
-            {canDrillBilling && (
-              <Button onClick={() => navigate('/billing/accounts')}>下钻：计费账户（只读）</Button>
-            )}
+          <div className="cq-ops-filter-item">
+            <span className="cq-ops-form-hint">统计日期范围</span>
+            <DatePicker.RangePicker
+              format="YYYY-MM-DD"
+              value={range}
+              onChange={(value) => setRange(value as RangeValue)}
+            />
           </div>
-                  </div>
-                  </div>
+          <div className="cq-ops-filter-item">
+            <span className="cq-ops-form-hint">客户端</span>
+            <Select
+              style={{ width: 150 }}
+              value={client}
+              options={CLIENT_OPTIONS}
+              onChange={(value) => setClient(value)}
+            />
+          </div>
+          <div className="cq-ops-filter-item">
+            <span className="cq-ops-form-hint">趋势指标</span>
+            <Select
+              style={{ width: 200 }}
+              value={trendMetric}
+              options={TREND_METRIC_OPTIONS}
+              onChange={(value) => setTrendMetric(value)}
+            />
+          </div>
+          <div className="cq-ops-filter-item">
+            <span className="cq-ops-form-hint">趋势周期</span>
+            <Select
+              style={{ width: 110 }}
+              value={granularity}
+              options={GRANULARITY_OPTIONS}
+              onChange={(value) => setGranularity(value)}
+            />
+          </div>
+          <div className="cq-ops-filter-item">
+            <span className="cq-ops-form-hint">&nbsp;</span>
+            <div className="cq-ops-row">
+              <Button icon={<ReloadOutlined />} onClick={() => { void loadAll(); void loadTrends() }}>
+                刷新
+              </Button>
+              {canExport && (
+                <Button icon={<DownloadOutlined />} onClick={() => setExportOpen(true)}>
+                  导出 CSV
+                </Button>
+              )}
+              {canDrillUser && (
+                <Button onClick={() => navigate('/users')}>下钻：用户列表（脱敏）</Button>
+              )}
+              {canDrillBilling && (
+                <Button onClick={() => navigate('/billing/accounts')}>下钻：计费账户（只读）</Button>
+              )}
+            </div>
+          </div>
+        </div>
       </div>
 
       {overview && !overview.stat_date && (
