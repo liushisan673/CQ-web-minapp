@@ -373,9 +373,9 @@ def list_directories(
         attach(root)
     unlinked = int(db.query(
         "SELECT COUNT(*) FROM knowledge_asset a WHERE a.tenant_id = ? AND a.scene_id = ? "
-        "AND NOT EXISTS (SELECT 1 FROM knowledge_directory_asset da "
+        "AND a.knowledge_base_id = ? AND NOT EXISTS (SELECT 1 FROM knowledge_directory_asset da "
         "WHERE da.tenant_id = a.tenant_id AND da.scene_id = a.scene_id AND da.asset_id = a.id)",
-        (tenant_id, scene_id),
+        (tenant_id, scene_id, knowledge_base_id),
     )[0][0] or 0)
     return {
         "items": roots,
@@ -561,7 +561,9 @@ def link_asset_to_directory(
 
 def unlink_asset_from_directory(
     db: Any, tenant_id: str, scene_id: str, directory_id: str, asset_id: str,
+    knowledge_base_id: str = "",
 ) -> dict[str, Any]:
+    _require_directory(db, tenant_id, scene_id, directory_id, knowledge_base_id)
     rows = db.query(
         "SELECT id FROM knowledge_directory_asset "
         "WHERE tenant_id = ? AND scene_id = ? AND directory_id = ? AND asset_id = ?",
@@ -826,6 +828,7 @@ def _asset_document_enrichment(db: Any, tenant_id: str, asset: dict[str, Any]) -
 
 def list_assets(
     db: Any, tenant_id: str, scene_id: str, *,
+    knowledge_base_id: str = "",
     asset_type: str = "", status: str = "", review_status: str = "",
     directory_id: str = "", q: str = "", limit: Any = 20, offset: int = 0,
     sync_documents: bool = True,
@@ -841,8 +844,8 @@ def list_assets(
         off = max(0, int(offset or 0))
     except (TypeError, ValueError):
         off = 0
-    where = ["a.tenant_id = ?", "a.scene_id = ?"]
-    params: list[Any] = [tenant_id, scene_id]
+    where = ["a.tenant_id = ?", "a.scene_id = ?", "a.knowledge_base_id = ?"]
+    params: list[Any] = [tenant_id, scene_id, knowledge_base_id]
     if asset_type:
         if asset_type not in ASSET_TYPES:
             raise O5Error("KNOWLEDGE_INVALID_INPUT", "未知资产类型", 422)
