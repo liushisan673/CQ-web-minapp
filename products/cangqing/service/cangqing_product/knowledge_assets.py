@@ -1,9 +1,9 @@
-"""O5 WP12：场景统一资产基础、目录树、来源/审核/关系模型。
+"""O5 场景统一资产、知识库目录树、来源/审核/关系模型。
 
 - 统一资产通过 ``knowledge_asset`` 为各类型资产提供公共身份/状态/审核/元数据；
-  文档资产与 ``knowledge_scene_document`` 通过 ``asset_id`` 映射并随文档状态同步；
-- 目录树 ``knowledge_directory`` 支持运营端自定义创建/重命名/移动/删除（系统默认节点
-  不可删除），默认教育场景初始化学段→年级模板；目录是管理视图，资产元数据仍独立保存；
+  文档资产与 ``knowledge_scene_document`` 通过 ``asset_id`` 映射，并与文档知识库归属同步；
+- 目录树按 ``tenant_id + scene_id + knowledge_base_id`` 隔离，目录由运营人员自定义；
+  不自动生成教育分类，不允许跨知识库移动目录或关联资产；
 - 关系/审核/来源分别落 ``knowledge_asset_relation``/``knowledge_asset_review``/
   ``knowledge_asset_source``，审核记录只增；
 - 所有读写带 tenant_id + scene_id 作用域校验，不修改旧的 knowledge_document 体系。
@@ -332,8 +332,6 @@ def list_directories(
     if knowledge_base_id:
         from cangqing_product.knowledge_scenes import require_base
         require_base(db, tenant_id, scene_id, knowledge_base_id)
-    if ensure_default and str(scene.get("scene_type") or "education") == "education":
-        ensure_default_directories(db, tenant_id, scene_id, str(scene.get("scene_type") or "education"))
     rows = _directory_tree_rows(db, tenant_id, scene_id, knowledge_base_id)
     counts = _directory_counts(db, tenant_id, scene_id)
     by_id = {item["id"]: item for item in rows}
