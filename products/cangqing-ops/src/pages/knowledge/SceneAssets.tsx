@@ -594,7 +594,7 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
         extra={detail && (
           <Space wrap>
             {canManage && <Button size="small" onClick={() => setEditModal(true)}>编辑</Button>}
-            {canManage && (
+            {canManage && detail?.status === 'ready' && detail.review_status !== 'pending' && detail.review_status !== 'approved' && (
               <Button size="small" type="primary" onClick={() => setReviewModal({ action: 'submit_review', reason: '' })}>提交审核</Button>
             )}
           </Space>
@@ -757,12 +757,19 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
             {canManage && (
               <Space wrap>
                 {[
-                  ['submit_review', '提交审核'],
-                  ['approve', '审核通过'],
-                  ['reject', '驳回'],
-                  ...(detail.asset_type === 'document' ? [['quality_check', '质量检查记录']] : [['publish', '发布'], ['archive', '归档']]),
+                  ...(detail.status === 'ready' && !['pending', 'approved'].includes(detail.review_status)
+                    ? [['submit_review', '提交审核']]
+                    : []),
+                  ...(detail.status === 'pending_review' && detail.review_status === 'pending'
+                    ? [['approve', '审核通过'], ['reject', '驳回']]
+                    : []),
+                  ...(detail.status === 'ready' && detail.review_status === 'approved'
+                    ? [['publish', '正式发布']]
+                    : []),
+                  ...(detail.status !== 'archived' ? [['archive', '归档']] : []),
+                  ...(detail.asset_type === 'document' ? [['quality_check', '质量检查记录']] : []),
                 ].map(([action, label]) => (
-                  <Button key={action} size="small" onClick={() => setReviewModal({ action, reason: '' })}>{label}</Button>
+                  <Button key={action} size="small" type={action === 'publish' ? 'primary' : 'default'} onClick={() => setReviewModal({ action, reason: '' })}>{label}</Button>
                 ))}
               </Space>
             )}
