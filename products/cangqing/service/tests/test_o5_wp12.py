@@ -183,20 +183,33 @@ def test_wp12_document_asset_sync_review_lifecycle_and_backfill(env):
     assert detail["chunk_count"] >= 1
     assert detail["sources"] and detail["sources"][0]["source_ref_type"] == "document"
     assert detail["sources"][0]["source_version_id"] == up["version_id"]
-    # 文档资产状态不可手工改，审核动作可记录但不改文档加工状态
+    # 加工完成不等于已发布：必须经过提交审核、审核通过、正式发布。
     with pytest.raises(O5Error) as managed:
         assets.update_asset(db, TENANT, scene["id"], asset["id"], "ops-1", {"status": "published"})
     assert managed.value.code == "KNOWLEDGE_ASSET_STATUS_MANAGED"
+    assert db.query(
+        "SELECT COUNT(*) FROM knowledge_asset WHERE id = ? AND status = 'published'",
+        (asset["id"],),
+    )[0][0] == 0
     with pytest.raises(O5Error) as managed_pub:
         assets.add_asset_review(db, TENANT, scene["id"], asset["id"], "ops-1", {"action": "publish", "reason": "test"})
-    assert managed_pub.value.code == "KNOWLEDGE_ASSET_STATUS_MANAGED"
-    review = assets.add_asset_review(db, TENANT, scene["id"], asset["id"], "ops-1", {
+    assert managed_pub.value.code == "KNOWLEDGE_ASSET_REVIEW_REQUIRED"
+    submitted = assets.add_asset_review(db, TENANT, scene["id"], asset["id"], "ops-1", {
+        "action": "submit_review", "reason": "提交审核",
+    })
+    assert submitted["after"] == {"status": "pending_review", "review_status": "pending"}
+    approved = assets.add_asset_review(db, TENANT, scene["id"], asset["id"], "ops-1", {
         "action": "approve", "reason": "内容抽检通过",
     })
-    assert review["action"] == "approve" and review["after"]["review_status"] == "approved"
+    assert approved["action"] == "approve" and approved["after"]["review_status"] == "approved"
+    assert approved["after"]["status"] == "ready"
+    published = assets.add_asset_review(db, TENANT, scene["id"], asset["id"], "ops-1", {
+        "action": "publish", "reason": "正式发布",
+    })
+    assert published["after"]["status"] == "published"
     detail2 = assets.get_asset_detail(db, TENANT, scene["id"], asset["id"])
-    assert detail2["status"] == "ready" and detail2["review_status"] == "approved"
-    assert len(detail2["reviews"]) == 1 and detail2["reviews"][0]["reason"] == "内容抽检通过"
+    assert detail2["status"] == "published" and detail2["review_status"] == "approved"
+    assert len(detail2["reviews"]) == 3 and detail2["reviews"][-1]["reason"] == "正式发布"
 
     # 回填：模拟历史文档缺少资产
     db.execute(
