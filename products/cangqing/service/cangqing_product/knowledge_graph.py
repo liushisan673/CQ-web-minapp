@@ -2795,6 +2795,11 @@ def process_graph_extract(
     scene_id = str(payload.get("scene_id") or "")
     require_scene(db, tenant_id, scene_id)
     config = get_graph_config(db)
+    if not config.get("enabled"):
+        return {
+            "status": "skipped", "reason": "graph_extraction_disabled",
+            "entities_created": 0, "relations_created": 0, "evidence_created": 0,
+        }
     provider = str(config.get("provider") or "database")
     model = str(config.get("model") or "default")
     extractor = _EXTRACTORS.get(provider)
