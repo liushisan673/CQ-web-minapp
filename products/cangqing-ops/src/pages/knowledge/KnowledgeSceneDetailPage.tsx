@@ -113,7 +113,7 @@ const HEALTH_LABEL: Record<string, string> = {
 }
 const HEALTH_REASON_LABEL: Record<string, string> = {
   no_active_base: '场景下暂无已启用的知识库，请先在「知识库」页签新建并启用知识库',
-  no_ready_content: '知识库暂无已完成索引且可检索的文档，请先上传文档并等待加工完成',
+  no_ready_content: '知识库暂无已审核发布且索引可用的文档，请先完成文档加工、审核与发布',
   fts_unavailable: '关键词索引（FTS）不可用，当前降级为纯向量检索',
   vector_unavailable: '向量索引不可用，当前无法检索',
   vector_and_fts_unavailable: '向量索引与关键词索引均不可用',
