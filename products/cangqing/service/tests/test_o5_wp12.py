@@ -95,12 +95,14 @@ def test_wp12_migration_notes_and_directories_are_operator_defined(env):
     db, _store, _tmp = env
     from cangqing_product.runtime.storage import db as db_mod
 
-    assert db_mod.CURRENT_VERSION == "091"
+    assert db_mod.CURRENT_VERSION == "092"
     for table in (
         "knowledge_asset", "knowledge_asset_relation", "knowledge_asset_review",
         "knowledge_asset_source", "knowledge_directory", "knowledge_directory_asset",
     ):
         assert table in db_mod.TABLES
+    assert "knowledge_base_id" in {row[1] for row in db.query("PRAGMA table_info(knowledge_directory)")}
+    assert "knowledge_base_id" in {row[1] for row in db.query("PRAGMA table_info(knowledge_asset)")}
     scene, _base = _scene_base(db)
     assert scenes.require_scene(db, TENANT, scene["id"])["scene_type"] == "education"
     # 教育场景也不自动生成固定分类；目录由运营人员按知识库内容创建。
