@@ -1449,7 +1449,7 @@ export default function SceneGraph({ sceneId }: { sceneId: string }) {
                     title={config?.enabled
                       ? `抽取配置：${config.provider || '模型管理默认供应商'} / ${config.model || '默认模型'}`
                       : '图谱抽取未开启'}
-                    description={config?.auto_extract_note || '未配置抽取模型或未接入供应商适配器时不会生成图谱候选，不伪造抽取结果。'}
+                    description={config?.auto_extract_note || '启用后复用模型管理默认模型，抽取结果须提供可回查原文证据并等待人工审核。'}
                   />
                   <Table<GraphExtractJob>
                     rowKey="job_id"
@@ -2001,16 +2001,16 @@ export default function SceneGraph({ sceneId }: { sceneId: string }) {
             type="warning"
             showIcon
             style={{ marginBottom: 12 }}
-            title="当前未开启抽取或未配置供应商/模型"
-            description={config.auto_extract_note || '未配置抽取模型或未接入供应商适配器时不会生成图谱候选，不伪造抽取结果。'}
+            title="当前未开启图谱抽取"
+            description={config.auto_extract_note || '启用后复用模型管理默认模型，抽取结果须提供可回查原文证据并等待人工审核。'}
           />
         ) : (
           <Alert
             type="info"
             showIcon
             style={{ marginBottom: 12 }}
-            title={`当前配置：${config?.provider || ''} / ${config?.model || ''}`}
-            description="抽取结果仅写入草稿候选（source_kind=ai_extracted，未锁定），人工编辑自动锁定后重跑不覆盖；未接入供应商适配器时任务会记录失败原因，不生成假数据。"
+            title={`当前配置：${config?.provider || '模型管理默认供应商'} / ${config?.model || '默认模型'}`}
+            description="抽取结果仅写入草稿候选（source_kind=ai_extracted，未锁定），每条候选必须附可回查原文证据；人工编辑自动锁定后重跑不覆盖。"
           />
         )}
         <Form form={extractForm} layout="vertical">
