@@ -17,6 +17,7 @@ export type KnowledgeScene = {
   name: string
   description: string
   icon: string
+  scene_type?: 'education' | 'general' | string
   status: 'draft' | 'active' | 'disabled' | 'archived' | string
   metadata_schema: Record<string, unknown>
   metadata_schema_version: number
