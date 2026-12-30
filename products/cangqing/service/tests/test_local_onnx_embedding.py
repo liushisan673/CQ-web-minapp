@@ -13,6 +13,7 @@ from cangqing_product.runtime.kernel.llm.embeddings import (
     LocalOnnxEmbedding,
     clear_onnx_cache,
     default_model_dir,
+    resolve_model_dir,
     embed_texts,
 )
 from cangqing_product.runtime.storage.db import Database
@@ -50,6 +51,11 @@ def test_onnx_session_is_cached_per_process() -> None:
     assert again._load()[1] is first_bundle[1]
     assert len(embeddings_module._ONNX_CACHE) == 1
     clear_onnx_cache()
+
+
+def test_obsolete_minilm_environment_path_is_ignored(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("CQ_KB_MODEL_DIR", str(tmp_path / "all-MiniLM-L6-v2" / "onnx"))
+    assert resolve_model_dir() == default_model_dir()
 
 
 def test_local_onnx_rejects_non_bge_model() -> None:
