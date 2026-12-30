@@ -381,6 +381,14 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
           notFoundContent="请先创建知识库"
         />
       </Card>
+      {!baseId && (
+        <Alert
+          type="info"
+          showIcon
+          title="当前查看的是历史未归属知识库的数据"
+          description="这些目录和资产保留原有场景级归属，仅供查看；新建、移动和关联操作请先选择一个知识库。"
+        />
+      )}
       <Card
         size="small"
         title="目录树"
