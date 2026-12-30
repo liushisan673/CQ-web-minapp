@@ -65,7 +65,7 @@ PROCESSING_DEFAULTS: dict[str, Any] = {
 }
 
 _IMAGE_COLUMNS = (
-    "id, tenant_id, scene_id, asset_id, storage_backend, blob_key, sha256, mime_type, "
+    "id, tenant_id, scene_id, knowledge_base_id, asset_id, storage_backend, blob_key, sha256, mime_type, "
     "file_size, width, height, file_name, title, description, image_type, stage, grade, "
     "subject, textbook_version, chapter_path, knowledge_points, tags, source_type, "
     "source_document_id, source_version_id, source_page, source_bbox, source_file_name, "
@@ -309,7 +309,7 @@ def _detect_dimensions(raw: bytes, mime: str) -> tuple[int, int]:
 
 def _image_dict(row: tuple[Any, ...]) -> dict[str, Any]:
     (
-        iid, tenant_id, scene_id, asset_id, storage_backend, blob_key, sha256, mime_type,
+        iid, tenant_id, scene_id, knowledge_base_id, asset_id, storage_backend, blob_key, sha256, mime_type,
         file_size, width, height, file_name, title, description, image_type, stage, grade,
         subject, textbook_version, chapter_path, knowledge_points, tags, source_type,
         source_document_id, source_version_id, source_page, source_bbox, source_file_name,
@@ -322,6 +322,7 @@ def _image_dict(row: tuple[Any, ...]) -> dict[str, Any]:
         "image_id": str(iid),
         "tenant_id": str(tenant_id),
         "scene_id": str(scene_id),
+        "knowledge_base_id": str(knowledge_base_id or ""),
         "asset_id": str(asset_id or ""),
         "storage_backend": str(storage_backend or "local"),
         "blob_key": str(blob_key or ""),
@@ -483,18 +484,49 @@ def _enrich_image_summary(meta: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _resolve_image_base_id(
+    db: Any, tenant_id: str, scene_id: str, knowledge_base_id: str = "",
+    source_document_id: str = "",
+) -> str:
+    requested = str(knowledge_base_id or "").strip()
+    if source_document_id:
+        rows = db.query(
+            "SELECT knowledge_base_id FROM knowledge_scene_document "
+            "WHERE id = ? AND tenant_id = ? AND scene_id = ? AND deleted_at IS NULL LIMIT 1",
+            (source_document_id, tenant_id, scene_id),
+        )
+        if not rows:
+            raise O5Error("KNOWLEDGE_IMAGE_SOURCE_DOCUMENT_NOT_FOUND", "图片来源文档不存在", 404)
+        document_base = str(rows[0][0] or "")
+        if requested and requested != document_base:
+            raise O5Error(
+                "KNOWLEDGE_IMAGE_SCOPE_MISMATCH",
+                "图片必须归属其来源文档所在的知识库",
+                409,
+            )
+        requested = document_base
+    if requested:
+        base_rows = db.query(
+            "SELECT id FROM knowledge_base WHERE id = ? AND tenant_id = ? AND scene_id = ? LIMIT 1",
+            (requested, tenant_id, scene_id),
+        )
+        if not base_rows:
+            raise O5Error("KNOWLEDGE_BASE_NOT_FOUND", "知识库不存在或不属于当前场景", 404)
+    return requested
+
+
 def _create_image_asset(
     db: Any, tenant_id: str, scene_id: str, actor: str, image_id: str, asset_id: str,
     *, source_type: str, title: str, description: str, now: str,
-    metadata: dict[str, Any],
+    metadata: dict[str, Any], knowledge_base_id: str = "",
 ) -> None:
     db.execute(
         "INSERT INTO knowledge_asset "
-        "(id, tenant_id, scene_id, asset_type, source_type, source_ref_type, source_ref_id, "
+        "(id, tenant_id, scene_id, knowledge_base_id, asset_type, source_type, source_ref_type, source_ref_id, "
         "title, description, status, review_status, version, metadata, created_by, updated_by, "
-        "created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,'draft','none',1,?,?,?,?,?)",
+        "created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,'draft','none',1,?,?,?,?,?)",
         (
-            asset_id, tenant_id, scene_id, "image", source_type, "image", image_id,
+            asset_id, tenant_id, scene_id, knowledge_base_id, "image", source_type, "image", image_id,
             title[:200] or "未命名图片", description[:2000],
             dumps(_enrich_image_summary(metadata)), actor[:128], actor[:128], now, now,
         ),
@@ -540,7 +572,7 @@ def _register_new_image_row(
     source_bbox: dict[str, Any], source_file_name: str, caption: str,
     extraction_method: str, extractor_version: str, ocr_text: str,
     description_source: str, license_type: str, source_note: str,
-    metadata: dict[str, Any], now: str,
+    metadata: dict[str, Any], now: str, knowledge_base_id: str = "",
 ) -> None:
     _create_image_asset(
         db, tenant_id, scene_id, actor, image_id, asset_id,
@@ -548,21 +580,21 @@ def _register_new_image_row(
         now=now, metadata={
             "image_type": image_type, "stage": stage, "grade": grade, "subject": subject,
             "textbook_version": textbook_version, "sha256": sha256,
-        },
+        }, knowledge_base_id=knowledge_base_id,
     )
     db.execute(
         "INSERT INTO knowledge_image_asset "
-        "(id, tenant_id, scene_id, asset_id, storage_backend, blob_key, sha256, mime_type, "
+        "(id, tenant_id, scene_id, knowledge_base_id, asset_id, storage_backend, blob_key, sha256, mime_type, "
         "file_size, width, height, file_name, title, description, image_type, stage, grade, "
         "subject, textbook_version, chapter_path, knowledge_points, tags, source_type, "
         "source_document_id, source_version_id, source_page, source_bbox, source_file_name, "
         "caption, extraction_method, extractor_version, ocr_text, description_source, "
         "license_type, source_note, status, review_status, metadata, created_by, updated_by, "
         "created_at, updated_at) "
-        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,"
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,"
         "'draft','none',?,?,?,?,?)",
         (
-            image_id, tenant_id, scene_id, asset_id, storage_backend or "local", blob_key,
+            image_id, tenant_id, scene_id, knowledge_base_id, asset_id, storage_backend or "local", blob_key,
             sha256, mime_type, int(file_size or 0), int(width or 0), int(height or 0),
             file_name[:300], title[:200], description[:2000], image_type, stage[:100],
             grade[:100], subject[:100], textbook_version[:200], chapter_path[:500],
