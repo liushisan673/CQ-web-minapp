@@ -2582,8 +2582,11 @@ def _default_graph_extractor(context: dict[str, Any]) -> dict[str, Any]:
     raw_text = str(getattr(reply, "text", "") or "").strip()
     if not raw_text:
         raise RuntimeError("graph_extract_empty_model_response")
-    fenced = re.search(r"```(?:json)?\s*(\{.*\})\s*```", raw_text, flags=re.DOTALL | re.IGNORECASE)
-    json_text = fenced.group(1) if fenced else raw_text[raw_text.find("{"):raw_text.rfind("}") + 1]
+    json_start = raw_text.find("{")
+    json_end = raw_text.rfind("}")
+    if json_start < 0 or json_end < json_start:
+        raise RuntimeError("graph_extract_invalid_json_response")
+    json_text = raw_text[json_start:json_end + 1]
     try:
         candidates = json.loads(json_text)
     except (TypeError, ValueError) as exc:
