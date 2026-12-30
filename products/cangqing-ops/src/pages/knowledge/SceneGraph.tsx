@@ -1447,7 +1447,7 @@ export default function SceneGraph({ sceneId }: { sceneId: string }) {
                     type={config?.enabled ? 'info' : 'warning'}
                     showIcon
                     title={config?.enabled
-                      ? `抽取配置：${config.provider || '未配置供应商'} / ${config.model || '未配置模型'}`
+                      ? `抽取配置：${config.provider || '模型管理默认供应商'} / ${config.model || '默认模型'}`
                       : '图谱抽取未开启'}
                     description={config?.auto_extract_note || '未配置抽取模型或未接入供应商适配器时不会生成图谱候选，不伪造抽取结果。'}
                   />
@@ -1926,7 +1926,7 @@ export default function SceneGraph({ sceneId }: { sceneId: string }) {
       {/* ------------------------------------------------------ 图谱配置 */}
       <Modal
         open={configOpen}
-        title="知识图谱抽取配置（配置化，不伪造抽取）"
+        title="知识图谱抽取配置（复用模型管理默认模型）"
         width={760}
         confirmLoading={configSaving}
         okText="保存配置"
@@ -1938,11 +1938,17 @@ export default function SceneGraph({ sceneId }: { sceneId: string }) {
             <Form.Item name="enabled" label="启用图谱抽取" valuePropName="checked">
               <Switch />
             </Form.Item>
-            <Form.Item name="provider" label="抽取供应商（需已接入适配器）">
-              <Input maxLength={128} placeholder="如：未接入时不会生成候选" />
+            <Alert
+              type="info"
+              showIcon
+              title="默认复用模型管理中当前启用的默认模型"
+              description="供应商和模型名称留空即可自动跟随默认模型；如填写，则用于校验当前默认模型是否匹配。抽取结果必须带有原文证据，并以草稿进入人工审核。"
+            />
+            <Form.Item name="provider" label="供应商校验（可选）">
+              <Input maxLength={128} placeholder="留空：跟随模型管理默认供应商" />
             </Form.Item>
-            <Form.Item name="model" label="抽取模型">
-              <Input maxLength={128} />
+            <Form.Item name="model" label="模型校验（可选）">
+              <Input maxLength={128} placeholder="留空或填写 default：跟随默认模型" />
             </Form.Item>
             <Form.Item name="prompt_template" label="提示词模板（可选）">
               <Input.TextArea rows={3} maxLength={4000} />
@@ -1990,7 +1996,7 @@ export default function SceneGraph({ sceneId }: { sceneId: string }) {
         onCancel={() => setExtractOpen(false)}
         onOk={() => void submitExtract()}
       >
-        {config && (!config.enabled || !config.provider || !config.model) ? (
+        {config && !config.enabled ? (
           <Alert
             type="warning"
             showIcon
