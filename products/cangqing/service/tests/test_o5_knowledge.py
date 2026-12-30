@@ -155,7 +155,7 @@ def test_scene_base_document_ingest_and_retrieval(env):
     run_id = result["ingest_run_id"]
     outcome = ingestion.process_ingest_run(db, TENANT, run_id)
     assert outcome["status"] == "succeeded", outcome
-    assert outcome["retrieval_health"] == "healthy"
+    assert outcome["retrieval_health"] == "unavailable"  # 加工完成但尚未审核发布，不可检索
     _publish_document(db, scene["id"], result["document_id"])
     doc = docs.get_document_detail(db, TENANT, scene["id"], base["id"], result["document_id"])
     assert doc["status"] == "ready" and doc["current_version_id"] == result["version_id"]
