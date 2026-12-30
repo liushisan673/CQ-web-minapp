@@ -637,11 +637,32 @@ def sync_document_asset(
     else:
         asset_id = str(existing[0][0])
         old_status = str(existing[0][9] or "")
-        if old_status != status or str(existing[0][7] or "") != str(file_name or ""):
+        old_review_status = str(existing[0][10] or "none")
+        latest_source = db.query(
+            "SELECT source_version_id FROM knowledge_asset_source "
+            "WHERE tenant_id = ? AND scene_id = ? AND asset_id = ? AND source_ref_type = 'document' "
+            "ORDER BY created_at DESC LIMIT 1",
+            (tenant_id, scene_id, asset_id),
+        )
+        latest_source_version = str(latest_source[0][0] or "") if latest_source else ""
+        version_id = str(current_version_id or "")
+        version_changed = bool(version_id and version_id != latest_source_version)
+        # 新版本完成后必须重新审核；同一已发布版本的普通列表/详情同步不得撤销发布。
+        next_review_status = "none" if version_changed else old_review_status
+        next_status = status
+        if not version_changed and old_status == "published" and status == "ready":
+            next_status = "published"
+        if (
+            old_status != next_status
+            or old_review_status != next_review_status
+            or str(existing[0][7] or "") != str(file_name or "")
+        ):
             db.execute(
-                "UPDATE knowledge_asset SET title = ?, status = ?, updated_by = ?, updated_at = ? "
+                "UPDATE knowledge_asset SET title = ?, status = ?, review_status = ?, "
+                "version = version + 1, updated_by = ?, updated_at = ? "
                 "WHERE id = ? AND tenant_id = ? AND scene_id = ?",
-                (str(file_name or "未命名文档"), status, actor[:128], now, asset_id, tenant_id, scene_id),
+                (str(file_name or "未命名文档"), next_status, next_review_status,
+                 actor[:128], now, asset_id, tenant_id, scene_id),
             )
         db.execute(
             "UPDATE knowledge_scene_document SET asset_id = ? WHERE id = ? AND tenant_id = ? AND asset_id = ''",
@@ -1084,26 +1105,33 @@ def add_asset_review(
     new_review = asset["review_status"]
     is_doc = asset["asset_type"] == "document"
     if action == "submit_review":
+        if is_doc and asset["status"] != "ready":
+            raise O5Error("KNOWLEDGE_DOCUMENT_NOT_READY", "文档加工与索引完成后才能提交审核", 409)
         new_review = "pending"
-        if not is_doc:
-            new_status = "pending_review"
+        new_status = "pending_review"
     elif action == "approve":
+        if is_doc and (asset["status"] != "pending_review" or asset["review_status"] != "pending"):
+            raise O5Error("KNOWLEDGE_REVIEW_STATE_INVALID", "文档必须先提交审核才能审核通过", 409)
         new_review = "approved"
-        if not is_doc and new_status in ("draft", "pending_review"):
+        if new_status in ("draft", "pending_review"):
             new_status = "ready"
     elif action == "reject":
         new_review = "rejected"
-        if not is_doc and new_status == "pending_review":
-            new_status = "draft"
+        if new_status == "pending_review":
+            new_status = "ready" if is_doc else "draft"
     elif action == "publish":
-        if is_doc:
-            raise O5Error(
-                "KNOWLEDGE_ASSET_STATUS_MANAGED",
-                "文档资产随文档加工自动可用；审核通过即记录审核状态，不支持手工发布状态",
-                409,
-            )
         if new_review != "approved":
             raise O5Error("KNOWLEDGE_ASSET_REVIEW_REQUIRED", "需先审核通过后才能发布", 409)
+        if is_doc:
+            doc_id = str(asset.get("source_ref_id") or "")
+            rows_doc = db.query(
+                "SELECT d.current_version_id, v.status FROM knowledge_scene_document d "
+                "LEFT JOIN knowledge_document_version v ON v.id = d.current_version_id AND v.tenant_id = d.tenant_id "
+                "WHERE d.id = ? AND d.tenant_id = ? AND d.scene_id = ? AND d.deleted_at IS NULL",
+                (doc_id, tenant_id, scene_id),
+            )
+            if asset["status"] != "ready" or not rows_doc or not rows_doc[0][0] or str(rows_doc[0][1] or "") != "ready":
+                raise O5Error("KNOWLEDGE_DOCUMENT_NOT_READY", "文档当前版本尚未完成解析与索引，不能发布", 409)
         new_status = "published"
     elif action == "archive":
         new_status = "archived"
