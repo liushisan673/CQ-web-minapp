@@ -14,6 +14,7 @@ import pytest
 
 from cangqing_product import background_jobs  # noqa: F401 - 确保任务模块可导入
 from cangqing_product import knowledge_asset_hub as hub
+from cangqing_product import knowledge_assets as assets
 from cangqing_product import knowledge_exams as exams
 from cangqing_product import knowledge_graph as graph
 from cangqing_product import knowledge_images as images
