@@ -169,7 +169,7 @@ def test_wp12_document_asset_sync_review_lifecycle_and_backfill(env):
         (up["document_id"], TENANT),
     )[0]
     assert doc_row[1], "文档应写入 asset_id"
-    items, page = assets.list_assets(db, TENANT, scene["id"])
+    items, page = assets.list_assets(db, TENANT, scene["id"], knowledge_base_id=base["id"])
     assert page["total"] == 1 and len(items) == 1
     asset = items[0]
     assert asset["asset_type"] == "document" and asset["id"] == doc_row[1]
@@ -308,18 +308,21 @@ async def test_wp12_assets_and_directories_api(env):
         async with anonymous as anon:
             denied = await anon.get(f"/api/ops/knowledge/scenes/{scene['id']}/assets")
             assert denied.status_code == 401
-        tree_resp = await client.get(f"/api/ops/knowledge/scenes/{scene['id']}/directories")
+        tree_resp = await client.get(
+            f"/api/ops/knowledge/scenes/{scene['id']}/directories",
+            params={"knowledge_base_id": base["id"]},
+        )
         assert tree_resp.status_code == 200, tree_resp.text
         tree = tree_resp.json()["data"]
         assert tree["total"] == 0 and tree["items"] == []
         root_dir = await client.post(
             f"/api/ops/knowledge/scenes/{scene['id']}/directories",
-            json={"name": "八年级", "node_type": "custom"},
+            json={"name": "八年级", "node_type": "custom", "knowledge_base_id": base["id"]},
         )
         assert root_dir.status_code == 200, root_dir.text
         created_dir = await client.post(
             f"/api/ops/knowledge/scenes/{scene['id']}/directories",
-            json={"name": "数学", "parent_id": root_dir.json()["data"]["id"], "node_type": "custom"},
+            json={"name": "数学", "parent_id": root_dir.json()["data"]["id"], "node_type": "custom", "knowledge_base_id": base["id"]},
         )
         assert created_dir.status_code == 200, created_dir.text
         custom_id = created_dir.json()["data"]["id"]
@@ -328,7 +331,10 @@ async def test_wp12_assets_and_directories_api(env):
             json={"name": "用户自定义目录-重命名"},
         )
         assert updated_dir.status_code == 200 and updated_dir.json()["data"]["name"] == "用户自定义目录-重命名"
-        assets_resp = await client.get(f"/api/ops/knowledge/scenes/{scene['id']}/assets")
+        assets_resp = await client.get(
+            f"/api/ops/knowledge/scenes/{scene['id']}/assets",
+            params={"knowledge_base_id": base["id"]},
+        )
         assert assets_resp.status_code == 200, assets_resp.text
         payload = assets_resp.json()
         assert payload["page"]["total"] == 1
@@ -336,11 +342,12 @@ async def test_wp12_assets_and_directories_api(env):
         # 关联目录 + 按目录筛选
         link = await client.post(
             f"/api/ops/knowledge/scenes/{scene['id']}/directories/{custom_id}/assets",
+            params={"knowledge_base_id": base["id"]},
             json={"asset_id": asset_id},
         )
         assert link.status_code == 200
         filtered = await client.get(
-            f"/api/ops/knowledge/scenes/{scene['id']}/assets", params={"directory_id": custom_id},
+            f"/api/ops/knowledge/scenes/{scene['id']}/assets", params={"directory_id": custom_id, "knowledge_base_id": base["id"]},
         )
         assert filtered.status_code == 200 and filtered.json()["page"]["total"] == 1
         # 详情 + 审核需 reason（无 header 400，有 header 200）
@@ -363,7 +370,7 @@ async def test_wp12_assets_and_directories_api(env):
         # 删除目录需要 reason（系统目录 409；自定义非空 409；空自定义可删）
         empty_dir = await client.post(
             f"/api/ops/knowledge/scenes/{scene['id']}/directories",
-            json={"name": "临时空目录", "node_type": "custom"},
+            json={"name": "临时空目录", "node_type": "custom", "knowledge_base_id": base["id"]},
         )
         empty_id = empty_dir.json()["data"]["id"]
         del_no_reason = await client.delete(
@@ -378,7 +385,7 @@ async def test_wp12_assets_and_directories_api(env):
         # 新建自定义资产 + 关联
         new_asset = await client.post(
             f"/api/ops/knowledge/scenes/{scene['id']}/assets",
-            json={"asset_type": "standard", "title": "课程标准示例"},
+            json={"asset_type": "standard", "title": "课程标准示例", "knowledge_base_id": base["id"]},
         )
         assert new_asset.status_code == 200, new_asset.text
         new_id = new_asset.json()["data"]["id"]
