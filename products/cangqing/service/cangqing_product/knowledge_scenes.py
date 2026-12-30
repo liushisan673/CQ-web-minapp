@@ -806,14 +806,7 @@ def create_scene(db: Any, tenant_id: str, actor: str, body: dict[str, Any]) -> d
         config_type="retrieval_config", version_no=1, config=retrieval,
         schema_version=1, actor=actor, reason="initial",
     )
-    # WP12：教育场景自动初始化默认目录树（学段/年级），运营端可继续创建自定义目录
-    if scene_type == "education":
-        try:
-            from cangqing_product import knowledge_assets as asset_mod
-
-            asset_mod.ensure_default_directories(db, tenant_id, scene_id, scene_type)
-        except Exception:  # noqa: BLE001 - 目录初始化失败不阻断场景创建，可后续 ensure 端点补建
-            pass
+    # 目录结构由运营人员按业务自定义；场景创建不预置固定教育分类。
     return _scene_public(require_scene(db, tenant_id, scene_id))
 
 
