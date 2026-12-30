@@ -2,7 +2,21 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { Alert, App, Button, DatePicker, Select, Table, Tag } from 'antd'
 import type { Dayjs } from 'dayjs'
 import type { ColumnsType } from 'antd/es/table'
-import { DownloadOutlined, ReloadOutlined } from '@ant-design/icons'
+import {
+  BarChartOutlined,
+  CalendarOutlined,
+  ClockCircleOutlined,
+  CommentOutlined,
+  DownloadOutlined,
+  FilterOutlined,
+  FireOutlined,
+  LineChartOutlined,
+  MessageOutlined,
+  ReloadOutlined,
+  TeamOutlined,
+  UserAddOutlined,
+  WalletOutlined,
+} from '@ant-design/icons'
 import {
   analyticsApi,
   type ActivityResponse,
@@ -78,14 +92,14 @@ function OverviewValue({ metricKey, value, definition }: {
 }
 
 const SECTIONS = [
-  { key: 'registered_users', label: '注册用户总数' },
-  { key: 'new_users', label: '新增用户数' },
-  { key: 'dau', label: 'DAU（日活跃用户数）' },
-  { key: 'wau', label: 'WAU（周活跃用户数）' },
-  { key: 'mau', label: 'MAU（月活跃用户数）' },
-  { key: 'active_seconds', label: '有效使用时长' },
-  { key: 'session_count', label: '会话数量' },
-  { key: 'message_count', label: '消息数' },
+  { key: 'registered_users', label: '注册用户总数', icon: <TeamOutlined /> },
+  { key: 'new_users', label: '新增用户数', icon: <UserAddOutlined /> },
+  { key: 'dau', label: 'DAU（日活跃用户数）', icon: <FireOutlined /> },
+  { key: 'wau', label: 'WAU（周活跃用户数）', icon: <CalendarOutlined /> },
+  { key: 'mau', label: 'MAU（月活跃用户数）', icon: <CalendarOutlined /> },
+  { key: 'active_seconds', label: '有效使用时长', icon: <ClockCircleOutlined /> },
+  { key: 'session_count', label: '会话数量', icon: <MessageOutlined /> },
+  { key: 'message_count', label: '消息数', icon: <CommentOutlined /> },
 ] as const
 
 function DefinitionNote({ definition }: { definition?: Record<string, unknown> }) {
@@ -298,8 +312,7 @@ export default function DashboardPage() {
           <div className="cq-ops-dashboard-kicker">OPERATION ANALYTICS</div>
           <h2>可视化面板</h2>
           <p>
-            欢迎回来，{user?.display_name || user?.username || '运营管理员'}。指标全部来自后端真实聚合，
-            T+1 批量为准 + 当日增量可配；空数据以数据表兜底、不画假曲线、不填假 0；计费依赖区块在计费未开通时显示「未开通」。
+            欢迎回来，{user?.display_name || user?.username || '运营管理员'}。这里汇总用户增长、活跃表现、使用趋势与经营数据；指标口径和数据范围以服务端统计结果为准。
           </p>
         </div>
         <div className="cq-ops-dashboard-welcome-meta">
@@ -317,7 +330,12 @@ export default function DashboardPage() {
         </div>
       </section>
 
-      <div className="cq-ops-filter-bar">
+      <div className="cq-ops-filter-bar cq-ops-dashboard-filter-bar">
+        <div className="cq-ops-dashboard-filter-heading">
+          <div><span className="cq-ops-dashboard-filter-icon"><FilterOutlined /></span><strong>数据筛选</strong><span>调整条件后自动刷新统计结果</span></div>
+          <span className="cq-ops-dashboard-filter-caption">FILTERS</span>
+        </div>
+        <div className="cq-ops-dashboard-filter-controls">
         <div className="cq-ops-filter-item">
           <span className="cq-ops-form-hint">统计日期范围</span>
           <DatePicker.RangePicker
@@ -372,6 +390,7 @@ export default function DashboardPage() {
             )}
           </div>
         </div>
+        </div>
       </div>
 
       {overview && !overview.stat_date && (
@@ -395,7 +414,7 @@ export default function DashboardPage() {
           <span className="cq-ops-dashboard-caption">OVERVIEW</span>
         </div>
         <div className="cq-ops-stat-grid">
-          {SECTIONS.map(({ key, label }) => {
+          {SECTIONS.map(({ key, label, icon }) => {
             const metric = metrics[key]
             const definition = definitionOf(key)
             return (
@@ -407,6 +426,7 @@ export default function DashboardPage() {
                 }
                 definition={definition}
                 hint={metric?.definition_status || undefined}
+                icon={icon}
               />
             )
           })}
@@ -417,7 +437,7 @@ export default function DashboardPage() {
         <section className="cq-ops-analytics-section">
           <div className="cq-ops-analytics-section-head">
             <div>
-              <h3>趋势（{TREND_METRIC_OPTIONS.find((item) => item.value === trendMetric)?.label}）</h3>
+              <h3><LineChartOutlined /> 趋势（{TREND_METRIC_OPTIONS.find((item) => item.value === trendMetric)?.label}）</h3>
               <DefinitionNote definition={trends?.definition} />
             </div>
           </div>
@@ -445,7 +465,7 @@ export default function DashboardPage() {
         <section className="cq-ops-analytics-section">
           <div className="cq-ops-analytics-section-head">
             <div>
-              <h3>活跃时间段分布</h3>
+              <h3><ClockCircleOutlined /> 活跃时间段分布</h3>
               <DefinitionNote definition={activity?.definition} />
             </div>
             {activity && (
@@ -479,7 +499,7 @@ export default function DashboardPage() {
         <section className="cq-ops-analytics-section">
           <div className="cq-ops-analytics-section-head">
             <div>
-              <h3>新用户留存（cohort）</h3>
+              <h3><BarChartOutlined /> 新用户留存（cohort）</h3>
               <DefinitionNote definition={retention?.definition} />
             </div>
           </div>
@@ -503,7 +523,7 @@ export default function DashboardPage() {
         <section className="cq-ops-analytics-section">
           <div className="cq-ops-analytics-section-head">
             <div>
-              <h3>用户画像分布</h3>
+              <h3><TeamOutlined /> 用户画像分布</h3>
               <DefinitionNote definition={distribution?.definition} />
             </div>
             {distribution && <Tag>最小分组阈值 {distribution.min_group_threshold}</Tag>}
@@ -532,7 +552,7 @@ export default function DashboardPage() {
       <section className="cq-ops-analytics-section">
         <div className="cq-ops-analytics-section-head">
           <div>
-            <h3>设备分布</h3>
+            <h3><BarChartOutlined /> 设备分布</h3>
             <DefinitionNote definition={devices?.definition} />
           </div>
           {devices && <Tag>最小分组阈值 {devices.min_group_threshold}</Tag>}
@@ -555,7 +575,7 @@ export default function DashboardPage() {
         <section className="cq-ops-analytics-section">
           <div className="cq-ops-analytics-section-head">
             <div>
-              <h3>付费转化率 / 会员转化率</h3>
+              <h3><WalletOutlined /> 付费转化率 / 会员转化率</h3>
               {conversion && <DefinitionNote definition={conversion as unknown as Record<string, unknown>} />}
             </div>
           </div>
@@ -589,7 +609,7 @@ export default function DashboardPage() {
         <section className="cq-ops-analytics-section">
           <div className="cq-ops-analytics-section-head">
             <div>
-              <h3>积分与金额</h3>
+              <h3><WalletOutlined /> 积分与金额</h3>
               {credits && <DefinitionNote definition={credits as unknown as Record<string, unknown>} />}
             </div>
           </div>
@@ -619,7 +639,7 @@ export default function DashboardPage() {
       <section className="cq-ops-analytics-section">
         <div className="cq-ops-analytics-section-head">
           <div>
-            <h3>成本</h3>
+            <h3><BarChartOutlined /> 成本</h3>
             {cost && <DefinitionNote definition={cost as unknown as Record<string, unknown>} />}
           </div>
         </div>
