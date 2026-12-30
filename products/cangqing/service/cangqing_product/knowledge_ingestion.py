@@ -1022,7 +1022,16 @@ def process_ingest_run(db: Any, tenant_id: str, run_id: str) -> dict[str, Any]:
                 "WHERE id = ? AND tenant_id = ?",
                 (dumps(parser_state), _now(), run_id, tenant_id),
             )
-    except Exception:  # noqa: BLE001 - 图谱任务不应回滚已经成功的文档加工
+    except Exception as exc:  # noqa: BLE001 - 图谱任务不应回滚已经成功的文档加工
+        parser_state["graph_extract_error"] = str(exc)[:400]
+        try:
+            db.execute(
+                "UPDATE knowledge_ingest_run SET parser_result = ?, updated_at = ? "
+                "WHERE id = ? AND tenant_id = ?",
+                (dumps(parser_state), _now(), run_id, tenant_id),
+            )
+        except Exception:  # noqa: BLE001
+            logger.debug("记录图谱抽取入队错误失败 run=%s", run_id, exc_info=True)
         logger.warning("知识图谱自动抽取任务入队失败 doc=%s", doc["id"], exc_info=True)
     reporter.stage("indexing", "completed", 100, force=True,
                    retrieval_health=retrieval_health, embedding_count=embedding_count,
