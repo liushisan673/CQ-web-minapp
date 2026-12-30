@@ -243,6 +243,10 @@ def test_wp12_document_asset_sync_review_lifecycle_and_backfill(env):
             "action": action, "reason": f"新版本{action}",
         })
     assert set(runtime._load_valid_chunks(db, scope, chunk_ids2)) == set(chunk_ids2)
+    assets.add_asset_review(db, TENANT, scene["id"], asset["id"], "ops-1", {
+        "action": "archive", "reason": "验证归档状态持久",
+    })
+    assert assets.get_asset_detail(db, TENANT, scene["id"], asset["id"])["status"] == "archived"
 
     # 回填：模拟历史文档缺少资产
     db.execute(
