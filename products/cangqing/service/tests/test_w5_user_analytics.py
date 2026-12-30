@@ -191,7 +191,8 @@ def test_o1_analytics_definitions_empty_and_export(db):
     assert audits
 
 
-def test_o1_dashboard_date_and_client_filters_are_applied(db):
+def test_o1_dashboard_date_and_client_filters_are_applied(db, monkeypatch):
+    monkeypatch.setenv("CQ_OPS_MIN_GROUP_THRESHOLD", "1")
     client = _client()
     _ops_login(client)
     now = datetime.now(timezone.utc)
