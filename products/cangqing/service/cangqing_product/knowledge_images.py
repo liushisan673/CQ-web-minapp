@@ -1125,7 +1125,8 @@ def list_images(
     q: str = "", image_type: str = "", stage: str = "", grade: str = "",
     subject: str = "", textbook_version: str = "", source_type: str = "",
     status: str = "", review_status: str = "", document_id: str = "",
-    published_only: bool = False, limit: Any = 20, offset: Any = 0,
+    knowledge_base_id: str = "", published_only: bool = False,
+    limit: Any = 20, offset: Any = 0,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     require_scene(db, tenant_id, scene_id)
     try:
@@ -1138,6 +1139,9 @@ def list_images(
         off = 0
     where = ["tenant_id = ?", "scene_id = ?"]
     params: list[Any] = [tenant_id, scene_id]
+    if knowledge_base_id:
+        where.append("knowledge_base_id = ?")
+        params.append(knowledge_base_id)
     if image_type:
         where.append("image_type = ?")
         params.append(_validate_image_type(image_type))
@@ -1191,12 +1195,17 @@ def list_images(
     }
 
 
-def get_image_facets(db: Any, tenant_id: str, scene_id: str) -> dict[str, Any]:
+def get_image_facets(
+    db: Any, tenant_id: str, scene_id: str, knowledge_base_id: str = "",
+) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
+    base_clause = " AND knowledge_base_id = ?" if knowledge_base_id else ""
+    base_params: tuple[Any, ...] = (tenant_id, scene_id, knowledge_base_id) if knowledge_base_id else (tenant_id, scene_id)
     rows = db.query(
         "SELECT stage, grade, subject, textbook_version, COUNT(*) FROM knowledge_image_asset "
-        "WHERE tenant_id = ? AND scene_id = ? GROUP BY stage, grade, subject, textbook_version",
-        (tenant_id, scene_id),
+        "WHERE tenant_id = ? AND scene_id = ?" + base_clause +
+        " GROUP BY stage, grade, subject, textbook_version",
+        base_params,
     )
     stage_order: list[str] = []
     stage_map: dict[str, dict[str, Any]] = {}
@@ -1252,9 +1261,9 @@ def get_image_facets(db: Any, tenant_id: str, scene_id: str) -> dict[str, Any]:
         hierarchy.append({"name": st, "count": node_stage["count"], "children": stage_children})
     def _group(column: str) -> list[dict[str, Any]]:
         g_rows = db.query(
-            f"SELECT {column}, COUNT(*) FROM knowledge_image_asset WHERE tenant_id = ? AND scene_id = ? "
-            f"GROUP BY {column} ORDER BY COUNT(*) DESC",
-            (tenant_id, scene_id),
+            f"SELECT {column}, COUNT(*) FROM knowledge_image_asset WHERE tenant_id = ? AND scene_id = ?"
+            + base_clause + f" GROUP BY {column} ORDER BY COUNT(*) DESC",
+            base_params,
         )
         return [{"name": str(r[0] or ""), "count": int(r[1] or 0)} for r in g_rows]
 
@@ -1263,8 +1272,8 @@ def get_image_facets(db: Any, tenant_id: str, scene_id: str) -> dict[str, Any]:
         "SUM(CASE WHEN source_type = 'manual_upload' THEN 1 ELSE 0 END), "
         "SUM(CASE WHEN source_type <> 'manual_upload' THEN 1 ELSE 0 END), "
         "SUM(CASE WHEN status = 'published' THEN 1 ELSE 0 END) "
-        "FROM knowledge_image_asset WHERE tenant_id = ? AND scene_id = ?",
-        (tenant_id, scene_id),
+        "FROM knowledge_image_asset WHERE tenant_id = ? AND scene_id = ?" + base_clause,
+        base_params,
     )[0]
     return {
         "scene_id": scene_id,
