@@ -2217,6 +2217,12 @@ function EmbeddingSettingsCard() {
             ]}
           />
         )}
+        <Alert
+          type="info"
+          showIcon
+          title="本地嵌入模型已统一为 BGE small zh v1.5（512 维）"
+          description="MiniLM 模型文件和本地模型预设已移除。历史 384 维配置会自动归一为 BGE；原有向量索引需通过知识库重建完成模型空间切换，不能与新向量混用。"
+        />
         <Form form={form} layout="vertical">
           <div className="cq-ops-form-grid">
             <Form.Item name="embedding_provider" label="Embedding Provider" rules={[{ required: true, message: '请选择 Provider' }]}>
