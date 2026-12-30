@@ -313,11 +313,44 @@ export default function KnowledgeSceneDetailPage({ sceneId, baseId, section }: P
         </div>
       </div>
 
-      <Tabs
-        activeKey={sectionKey}
-        onChange={(key) => go(key as SectionKey)}
-        items={SECTIONS.map((item) => ({ key: item.key, label: item.label }))}
-      />
+      {(() => {
+        const sectionGroups: Array<{ key: string; label: string; sections: SectionKey[] }> = [
+          { key: 'workbench', label: '工作台', sections: ['overview'] },
+          { key: 'knowledge', label: '知识库', sections: ['bases'] },
+          { key: 'assets', label: '知识资产', sections: ['assets', 'standards', 'textbooks', 'images', 'exams', 'graph'] },
+          { key: 'applications', label: '知识应用', sections: ['retrieval-test', 'agents'] },
+          { key: 'governance', label: '运行治理', sections: ['jobs', 'settings', 'quality'] },
+        ]
+        const activeGroup = sectionGroups.find((group) => group.sections.includes(sectionKey)) ?? sectionGroups[0]
+        const sectionOptions = sectionGroups.flatMap((group) =>
+          group.sections.map((key) => ({
+            value: key,
+            label: `${group.label} · ${SECTIONS.find((item) => item.key === key)?.label ?? key}`,
+          })),
+        )
+        return (
+          <div className="cq-ops-knowledge-nav">
+            <Tabs
+              activeKey={activeGroup.key}
+              onChange={(key) => {
+                const group = sectionGroups.find((item) => item.key === key)
+                if (group?.sections[0]) go(group.sections[0])
+              }}
+              items={sectionGroups.map((group) => ({
+                key: group.key,
+                label: group.label,
+              }))}
+            />
+            <Select
+              aria-label="知识场景功能"
+              value={sectionKey}
+              options={sectionOptions}
+              onChange={(key) => go(key as SectionKey)}
+              style={{ minWidth: 190, marginBottom: 16 }}
+            />
+          </div>
+        )
+      })()}
 
       {sectionKey === 'overview' && (
         <SceneOverview scene={scene} health={health} bases={bases} onGo={go} />
