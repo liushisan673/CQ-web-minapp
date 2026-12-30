@@ -181,7 +181,7 @@ export default function DashboardPage() {
     setLoading(true)
     setError(null)
     try {
-      const [ov, act, ret, conv, cred, costRes, dist, dev] = await Promise.all([
+      const results = await Promise.allSettled([
         analyticsApi.overview(filters, signal),
         analyticsApi.activity(filters, signal),
         analyticsApi.retention(filters, signal),
@@ -191,14 +191,18 @@ export default function DashboardPage() {
         analyticsApi.distribution(filters, signal),
         analyticsApi.devices(filters, signal),
       ])
-      setOverview(ov)
-      setActivity(act)
-      setRetention(ret)
-      setConversion(conv)
-      setCredits(cred)
-      setCost(costRes)
-      setDistribution(dist)
-      setDevices(dev)
+      if (signal?.aborted) return
+      const failed: string[] = []
+      const [ov, act, ret, conv, cred, costRes, dist, dev] = results
+      if (ov.status === 'fulfilled') setOverview(ov.value); else failed.push('总览')
+      if (act.status === 'fulfilled') setActivity(act.value); else failed.push('活跃时段')
+      if (ret.status === 'fulfilled') setRetention(ret.value); else failed.push('留存')
+      if (conv.status === 'fulfilled') setConversion(conv.value); else failed.push('转化')
+      if (cred.status === 'fulfilled') setCredits(cred.value); else failed.push('积分金额')
+      if (costRes.status === 'fulfilled') setCost(costRes.value); else failed.push('成本')
+      if (dist.status === 'fulfilled') setDistribution(dist.value); else failed.push('用户画像')
+      if (dev.status === 'fulfilled') setDevices(dev.value); else failed.push('设备分布')
+      setError(failed.length ? `部分数据区块加载失败：${failed.join('、')}` : null)
     } catch (err) {
       if (signal?.aborted) return
       setError(errorMessage(err, '可视化面板数据加载失败'))
@@ -265,7 +269,7 @@ export default function DashboardPage() {
     )
   }
 
-  if (error && !overview) {
+  if (error && !overview && !activity && !retention && !conversion && !credits && !cost && !distribution && !devices) {
     return (
       <div className="cq-ops-page cq-ops-dashboard">
         <div className="cq-ops-stack">
@@ -394,6 +398,10 @@ export default function DashboardPage() {
           </div>
         </div>
       </div>
+
+      {error && (overview || activity || retention || conversion || credits || cost || distribution || devices) && (
+        <Alert type="warning" showIcon title="部分数据区块暂不可用" description={error} />
+      )}
 
       {overview && !overview.stat_date && (
         <Alert
