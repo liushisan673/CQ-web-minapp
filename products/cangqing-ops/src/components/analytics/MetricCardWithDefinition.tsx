@@ -21,10 +21,11 @@ type Props = {
   value: ReactNode | null
   hint?: string
   definition?: MetricDefinition
+  icon?: ReactNode
 }
 
 /** 指标卡：带口径说明 tooltip；空数据/未开通不填假 0，明确标注。 */
-export default function MetricCardWithDefinition({ label, value, hint, definition }: Props) {
+export default function MetricCardWithDefinition({ label, value, hint, definition, icon }: Props) {
   const available = definition?.available !== false
   const empty = definition?.empty === true || value === null || value === undefined
   const display = !available ? '未开通' : empty ? '—' : value
@@ -75,13 +76,16 @@ export default function MetricCardWithDefinition({ label, value, hint, definitio
   return (
     <div className={`cq-ops-stat-card cq-ops-metric-card${available ? '' : ' is-unavailable'}`}>
       <div className="cq-ops-metric-card-head">
-        <div className="cq-ops-stat-label">
+        <div className="cq-ops-metric-card-title">
+          {icon && <span className="cq-ops-metric-icon" aria-hidden="true">{icon}</span>}
+          <div className="cq-ops-stat-label">
           {label}
           {tip && (
             <Tooltip title={tip} placement="top">
               <InfoCircleOutlined className="cq-ops-metric-info" aria-label={`${label}口径说明`} />
             </Tooltip>
           )}
+          </div>
         </div>
         {!available && <Tag color="default">未开通</Tag>}
       </div>
