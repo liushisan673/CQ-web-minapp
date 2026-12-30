@@ -118,6 +118,11 @@ def _setup_scene(db, key="s-wp17", name="统一资产场景", activate=True):
     )
     outcome = ingestion.process_ingest_run(db, TENANT, up["ingest_run_id"])
     assert outcome["status"] == "succeeded"
+    doc_asset = assets.sync_document_asset(db, TENANT, scene["id"], up["document_id"])
+    for action in ("submit_review", "approve", "publish"):
+        assets.add_asset_review(db, TENANT, scene["id"], doc_asset["id"], "ops-1", {
+            "action": action, "reason": f"文档{action}",
+        })
     if activate:
         scene = scenes.activate_scene(db, TENANT, "ops-1", scene["id"])
     return scene, base, up
@@ -262,7 +267,7 @@ def test_wp17_migration_unified_search_read_and_authorization(env):
     db, _store = env
     from cangqing_product.runtime.storage import db as db_mod
 
-    assert db_mod.CURRENT_VERSION == "091"
+    assert db_mod.CURRENT_VERSION == "092"
     assert "knowledge_asset_call_log" in db_mod.TABLES
     assert "knowledge_asset_call_log" in db.table_names()
     service_root = Path(__file__).resolve().parents[1]
@@ -270,7 +275,7 @@ def test_wp17_migration_unified_search_read_and_authorization(env):
     assert (service_root / "migrations" / "sqlite" / "090_o5_asset_call_log.sql").is_file()
     assert len(list((service_root / "migrations").glob("*.sql"))) == len(
         list((service_root / "migrations" / "sqlite").glob("*.sql"))
-    ) == 91
+     ) == 92
 
     scene, _base, up = _setup_scene(db, key="s-wp17-all", name="统一资产检索场景")
     assets = _setup_assets(db, scene["id"], up)
