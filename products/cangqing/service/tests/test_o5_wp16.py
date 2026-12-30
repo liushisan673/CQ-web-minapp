@@ -673,7 +673,7 @@ def test_wp16_extraction_no_fake_and_manual_lock_protection(env):
 def test_wp16_default_model_graph_extractor_requires_verifiable_evidence(monkeypatch):
     class _SourceDb:
         def query(self, sql, params=()):
-            if "SELECT id, asset_type FROM knowledge_asset" in sql:
+            if "SELECT id, asset_type, status FROM knowledge_asset" in sql:
                 return [("asset-1", "document", "ready")]
             if "SELECT d.id, d.file_name, d.current_version_id" in sql:
                 return [(
