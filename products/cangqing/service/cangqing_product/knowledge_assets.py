@@ -233,10 +233,7 @@ def _directory_tree_rows(
     db: Any, tenant_id: str, scene_id: str, knowledge_base_id: str = "",
 ) -> list[dict[str, Any]]:
     sql = f"SELECT {_DIRECTORY_COLUMNS} FROM knowledge_directory WHERE tenant_id = ? AND scene_id = ?"
-    params: tuple[Any, ...] = (tenant_id, scene_id)
-    if knowledge_base_id:
-        sql += " AND knowledge_base_id = ?"
-        params += (knowledge_base_id,)
+    params: tuple[Any, ...] = (tenant_id, scene_id, knowledge_base_id)
     sql += " ORDER BY order_index ASC, created_at ASC, id ASC"
     rows = db.query(sql, params)
     return [_directory_dict(row) for row in rows]
@@ -392,10 +389,8 @@ def _require_directory(
     db: Any, tenant_id: str, scene_id: str, directory_id: str, knowledge_base_id: str = "",
 ) -> dict[str, Any]:
     sql = f"SELECT {_DIRECTORY_COLUMNS} FROM knowledge_directory WHERE id = ? AND tenant_id = ? AND scene_id = ?"
-    params: tuple[Any, ...] = (directory_id, tenant_id, scene_id)
-    if knowledge_base_id:
-        sql += " AND knowledge_base_id = ?"
-        params += (knowledge_base_id,)
+    sql += " AND knowledge_base_id = ?"
+    params: tuple[Any, ...] = (directory_id, tenant_id, scene_id, knowledge_base_id)
     rows = db.query(sql, params)
     if not rows:
         raise O5Error("KNOWLEDGE_DIRECTORY_NOT_FOUND", "目录不存在", 404)
