@@ -2425,12 +2425,14 @@ def _load_graph_source_documents(
             f"AND id IN ({placeholders})",
             (tenant_id, scene_id, *source_asset_ids),
         )
-        asset_map = {str(row[0]): str(row[1] or "") for row in asset_rows}
+        asset_map = {str(row[0]): (str(row[1] or ""), str(row[2] or "")) for row in asset_rows}
         missing = [asset_id for asset_id in source_asset_ids if asset_id not in asset_map]
         if missing:
             raise RuntimeError("graph_extract_source_asset_not_found")
-        if any(asset_map.get(asset_id) != "document" for asset_id in source_asset_ids):
+        if any(asset_map.get(asset_id, ("", ""))[0] != "document" for asset_id in source_asset_ids):
             raise RuntimeError("graph_extract_source_must_be_document")
+        if any(asset_map.get(asset_id, ("", ""))[1] == "archived" for asset_id in source_asset_ids):
+            raise RuntimeError("graph_extract_source_asset_archived")
         selected_ids = source_asset_ids
     else:
         rows = db.query(
@@ -2438,7 +2440,7 @@ def _load_graph_source_documents(
             "JOIN knowledge_scene_document d ON d.asset_id = a.id AND d.tenant_id = a.tenant_id "
             "JOIN knowledge_document_version v ON v.id = d.current_version_id AND v.tenant_id = d.tenant_id "
             "WHERE a.tenant_id = ? AND a.scene_id = ? AND a.asset_type = 'document' "
-            "AND d.deleted_at IS NULL AND d.status = 'ready' AND v.status = 'ready' "
+            "AND d.deleted_at IS NULL AND d.status = 'ready' AND v.status = 'ready' AND a.status <> 'archived' "
             "ORDER BY d.updated_at DESC LIMIT 20",
             (tenant_id, scene_id),
         )
