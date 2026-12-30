@@ -409,8 +409,14 @@ export default function KnowledgeScenesPage() {
           <Form.Item name="icon" label="图标 key">
             <Input placeholder="例如 calculator" maxLength={64} />
           </Form.Item>
-          <Form.Item name="scene_type" label="场景类型" rules={[{ required: true }]}>
+          <Form.Item
+            name="scene_type"
+            label="场景类型"
+            extra={editing ? '场景类型创建后固定，避免既有目录与业务数据被错误转换。' : '选择场景能力模板；目录结构仍由运营人员自行创建。'}
+            rules={[{ required: true }]}
+          >
             <Select
+              disabled={Boolean(editing)}
               options={[
                 { value: 'education', label: '教育知识场景' },
                 { value: 'general', label: '通用知识场景' },
