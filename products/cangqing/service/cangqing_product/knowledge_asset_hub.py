@@ -1216,6 +1216,15 @@ def read_asset(
             if not target_doc and not target_file:
                 raise O5Error("KNOWLEDGE_INVALID_INPUT", "需要提供 doc_id（或 asset_id）或 file", 422)
             if target_doc:
+                published = db.query(
+                    "SELECT a.status, a.review_status FROM knowledge_asset a "
+                    "JOIN knowledge_scene_document d ON d.asset_id = a.id AND d.tenant_id = a.tenant_id "
+                    "WHERE d.id = ? AND d.tenant_id = ? AND d.deleted_at IS NULL",
+                    (target_doc, tenant_id),
+                )
+                if not published or str(published[0][0] or "") != "published" or str(published[0][1] or "") != "approved":
+                    raise O5Error("ASSET_NOT_PUBLISHED", "文档未审核发布，Agent 不可读取", 403)
+            if target_doc:
                 for scope in matched:
                     allow = _allow_ids(scope, "document")
                     if allow and target_doc not in allow:
