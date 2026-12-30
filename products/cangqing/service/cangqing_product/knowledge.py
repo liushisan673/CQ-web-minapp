@@ -13,7 +13,7 @@ import os
 import httpx
 from fastapi import APIRouter, Request, Response
 
-from cangqing_product.identity import gateway_actor
+from cangqing_product.identity import identity_guard
 from cangqing_product.legacy_proxy import forward_request
 
 
@@ -28,20 +28,23 @@ def create_knowledge_router(
     router = APIRouter()
 
     def _identity_headers(request: Request) -> dict[str, str]:
-        actor, role, tenant = gateway_actor(request)
-        return {
-            "x-cq-user": actor,
-            "x-cq-role": role,
-            "x-cq-tenant-id": tenant,
-        }
+        headers, error = identity_guard(request)
+        if error is not None:
+            raise error
+        assert headers is not None
+        return headers
 
     async def _kernel(request: Request, path: str) -> Response:
+        headers, error = identity_guard(request)
+        if error is not None:
+            return error
+        assert headers is not None
         return await forward_request(
             request,
             base_url=base_url,
             path=path,
             transport=kernel_transport,
-            headers=_identity_headers(request),
+            headers=headers,
         )
 
     @router.get("/api/knowledge/sources")

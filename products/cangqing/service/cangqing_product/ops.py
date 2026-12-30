@@ -129,8 +129,11 @@ PERMISSION_GROUPS: tuple[dict[str, Any], ...] = (
         "key": "knowledge",
         "label": "知识库管理",
         "items": (
-            {"code": "ops.knowledge.read", "name": "查看知识库管理", "description": "查看知识库列表/详情/文档/索引状态", "dangerous": False},
-            {"code": "ops.knowledge.manage", "name": "知识库管理", "description": "新建/编辑/上传文档/重建索引/检索配置与测试", "dangerous": True},
+            {"code": "ops.knowledge.read", "name": "查看知识场景", "description": "查看场景/知识库/文档/版本/任务/健康/检索测试", "dangerous": False},
+            {"code": "ops.knowledge.manage", "name": "知识场景管理", "description": "创建/编辑/启停/归档场景和知识库、配置 Schema 与检索策略", "dangerous": True},
+            {"code": "ops.knowledge.process", "name": "知识加工处理", "description": "上传文档、发起/重试加工、重建索引、处理加工任务", "dangerous": True},
+            {"code": "ops.knowledge.bind_agent", "name": "Agent 场景授权", "description": "创建/撤销 Agent 场景授权与知识访问模式", "dangerous": True},
+            {"code": "ops.knowledge.delete", "name": "知识资产删除", "description": "真正删除文档及不可逆清理（不自动授予 read/manage）", "dangerous": True},
         ),
     },
     {
@@ -597,6 +600,7 @@ def _system_status() -> dict[str, Any]:
         "reports",
         "audit",
         "ops_accounts",
+        "knowledge",
     )
     modules: dict[str, bool] = {key: False for key in module_keys}
     # 已落地模块如实标记；其余 O1–O6 业务模块接口未实现前保持未开通。
@@ -608,6 +612,10 @@ def _system_status() -> dict[str, Any]:
     modules["notifications"] = True
     modules["privacy"] = True
     modules["models"] = True
+    modules["analytics"] = True
+    modules["users"] = True
+    modules["feedback"] = True
+    modules["knowledge"] = True
     return {
         "billing_mode": billing_mode,
         "modules": modules,

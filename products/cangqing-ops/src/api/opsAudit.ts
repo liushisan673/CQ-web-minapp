@@ -86,6 +86,43 @@ export type LoginAttemptFilters = {
   page_size?: number
 }
 
+export type LoginRecordScope = 'ops' | 'consumer'
+
+export type ConsumerLoginRecord = {
+  session_id: string
+  user_id: string
+  username_masked: string
+  client_type: string
+  device_summary: string
+  created_at: string
+  last_seen_at: string
+  revoked_at: string | null
+  revoked_reason: string
+  status: 'active' | 'revoked' | 'expired' | string
+  ip_masked: string
+}
+
+export type UnifiedLoginRecord = LoginAttempt & Partial<ConsumerLoginRecord>
+
+export type UnifiedLoginRecordsResponse = {
+  scope: LoginRecordScope
+  items: UnifiedLoginRecord[]
+  total: number
+  page: number
+  page_size: number
+  boundary: string
+}
+
+export type UnifiedLoginRecordFilters = {
+  scope: LoginRecordScope
+  keyword?: string
+  result?: string
+  start?: string
+  end?: string
+  page?: number
+  page_size?: number
+}
+
 function toQuery(filters: Record<string, string | number | undefined>): string {
   const search = new URLSearchParams()
   for (const [key, value] of Object.entries(filters)) {
@@ -157,6 +194,13 @@ export const opsAuditApi = {
   loginAttempts: (filters: LoginAttemptFilters = {}, signal?: AbortSignal) =>
     request<LoginAttemptListResponse>(
       `/api/ops/auth/login-attempts${toQuery(filters)}`,
+      { signal },
+    ),
+
+  /** O9 统一登录记录：scope=ops 运营登录 / scope=consumer 消费端脱敏会话记录。 */
+  loginRecords: (filters: UnifiedLoginRecordFilters, signal?: AbortSignal) =>
+    request<UnifiedLoginRecordsResponse>(
+      `/api/ops/login-records${toQuery(filters as Record<string, string | number | undefined>)}`,
       { signal },
     ),
 }

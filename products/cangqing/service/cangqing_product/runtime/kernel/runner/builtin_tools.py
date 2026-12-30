@@ -227,8 +227,10 @@ def _consume_kb_budget(state: dict[str, Any] | None, text: str) -> tuple[str, bo
 
 
 def _kb_chunk_key(hit: dict[str, Any]) -> str:
+    if hit.get("chunk_id"):
+        return f"{hit.get('access_path') or 'scene'}:{hit['chunk_id']}"
     if hit.get("doc_id") and hit.get("chunk") is not None:
-        return f"{hit['doc_id']}:{hit['chunk']}"
+        return f"legacy:{hit['doc_id']}:{hit['chunk']}"
     return str(hit.get("id") or f"{hit.get('file')}:{hit.get('heading_path')}:{hit.get('locator')}")
 
 
@@ -249,19 +251,73 @@ async def _kb_search(
         return {"error": "query 不能为空"}
     top_k = int(tool_call.args.get("top_k", 5) or 5)
     top_k = max(1, min(top_k, 20))
+    from cangqing_product.knowledge_runtime import (
+        get_employee_access_mode,
+        search_for_agent,
+    )
     from cangqing_product.runtime.kernel.knowledge import KnowledgeStore
 
+    tenant_id = resolve_tenant_id(db=db)
+    access_mode = get_employee_access_mode(db, tenant_id, employee_id)
     search_cache = state.setdefault("search_cache", {}) if state is not None else None
-    cache_key = (query, top_k)
+    cache_key = (access_mode, query, top_k)
     hits = search_cache.get(cache_key) if search_cache is not None else None
     if hits is None:
-        hits = await _kb_offload(
-            KnowledgeStore(db).search,
-            employee_id,
-            query,
-            top_k=top_k,
-            max_chars=_kb_hit_chars(),
-        )
+        if access_mode == "legacy":
+            hits = await _kb_offload(
+                KnowledgeStore(db).search,
+                employee_id,
+                query,
+                top_k=top_k,
+                max_chars=_kb_hit_chars(),
+            )
+        else:
+            runtime_trace: dict[str, Any] = {}
+            try:
+                raw_hits = await _kb_offload(
+                    search_for_agent,
+                    db, tenant_id, employee_id, query,
+                    top_k=top_k,
+                    trace=runtime_trace,
+                )
+            except Exception as exc:  # noqa: BLE001 - 不隐式回退 legacy
+                code = str(getattr(exc, "code", "KNOWLEDGE_RETRIEVAL_FAILED"))
+                message = str(getattr(exc, "message", str(exc)))
+                return {
+                    "error": code,
+                    "message": message,
+                    "access_mode": access_mode,
+                    "details": getattr(exc, "details", {}) or {},
+                }
+            if state is not None:
+                state["knowledge_trace"] = runtime_trace
+            normalized: list[dict[str, Any]] = []
+            for hit in raw_hits or []:
+                if not isinstance(hit, dict):
+                    continue
+                if hit.get("source"):
+                    source = hit.get("source") or {}
+                    text = str(hit.get("text") or "")
+                    normalized.append({
+                        "id": str(hit.get("chunk_id") or ""),
+                        "chunk_id": str(hit.get("chunk_id") or ""),
+                        "file": str(source.get("file_name") or ""),
+                        "doc_id": str(source.get("document_id") or ""),
+                        "chunk": source.get("chunk_no"),
+                        "kind": str(source.get("kind") or "text"),
+                        "heading_path": str(source.get("heading_path") or ""),
+                        "locator": str(source.get("locator") or ""),
+                        "score": float(hit.get("score") or 0.0),
+                        "text": text,
+                        "total_chars": len(text),
+                        "source": source,
+                        "access_path": str(hit.get("access_path") or "scene"),
+                    })
+                else:
+                    entry = dict(hit)
+                    entry.setdefault("access_path", "legacy")
+                    normalized.append(entry)
+            hits = normalized
         if search_cache is not None:
             search_cache[cache_key] = hits
     seen = state.setdefault("seen", set()) if state is not None else None
@@ -278,6 +334,12 @@ async def _kb_search(
             "text": hit["text"],
             "total_chars": hit["total_chars"],
         }
+        if hit.get("source"):
+            entry["source"] = hit["source"]
+            entry["chunk_id"] = hit.get("chunk_id", "")
+            entry["access_path"] = hit.get("access_path", "scene")
+        elif hit.get("access_path"):
+            entry["access_path"] = hit.get("access_path")
         key = _kb_chunk_key(hit)
         if seen is not None and key in seen:
             entry["text"] = ""
@@ -290,7 +352,11 @@ async def _kb_search(
             elif seen is not None:
                 seen.add(key)
         out.append(entry)
-    if state is not None and int(state.get("used") or 0) >= int(state.get("budget") or 0):
+    if (
+        state is not None
+        and int(state.get("budget") or 0) > 0
+        and int(state.get("used") or 0) >= int(state.get("budget") or 0)
+    ):
         out.append({
             "note": "本轮知识库检索返回字数已达上限，请基于已返回片段作答，或请用户缩小问题范围",
         })
@@ -301,6 +367,10 @@ async def _kb_read(
     db: Database, employee_id: str, tool_call: ToolCall,
     state: dict[str, Any] | None = None,
 ) -> Any:
+    from cangqing_product.knowledge_runtime import (
+        get_employee_access_mode,
+        read_agent_chunks,
+    )
     from cangqing_product.runtime.kernel.knowledge import KnowledgeStore
 
     doc_id = str(tool_call.args.get("doc_id", "") or "").strip()
@@ -310,15 +380,35 @@ async def _kb_read(
     start = int(tool_call.args.get("start", 0) or 0)
     count = int(tool_call.args.get("count", 3) or 3)
     count = max(1, min(count, 8))
-    result = await _kb_offload(
-        KnowledgeStore(db).read_chunks,
-        employee_id,
-        doc_id=doc_id,
-        file=file,
-        start=max(0, start),
-        limit=count,
-        max_chars=_kb_read_chars(),
-    )
+    tenant_id = resolve_tenant_id(db=db)
+    access_mode = get_employee_access_mode(db, tenant_id, employee_id)
+    if access_mode == "legacy":
+        result = await _kb_offload(
+            KnowledgeStore(db).read_chunks,
+            employee_id,
+            doc_id=doc_id,
+            file=file,
+            start=max(0, start),
+            limit=count,
+            max_chars=_kb_read_chars(),
+        )
+    else:
+        try:
+            result = await _kb_offload(
+                read_agent_chunks,
+                db, tenant_id, employee_id,
+                doc_id=doc_id,
+                file=file,
+                start=max(0, start),
+                limit=count,
+                max_chars=_kb_read_chars(),
+            )
+        except Exception as exc:  # noqa: BLE001
+            return {
+                "error": str(getattr(exc, "code", "KNOWLEDGE_READ_FAILED")),
+                "message": str(getattr(exc, "message", str(exc))),
+                "access_mode": access_mode,
+            }
     if "error" in result or state is None:
         return result
     seen = state.setdefault("seen", set())

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
-  Alert, App, Button, Descriptions, Drawer, Form, Input, InputNumber, Modal, Select, Space, Table, Tag, Tooltip,
+  Alert, App, Button, Checkbox, Descriptions, Drawer, Form, Input, InputNumber, Modal, Select, Space, Table, Tag, Tooltip,
 } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { ReloadOutlined } from '@ant-design/icons'
@@ -30,6 +30,43 @@ const DIFF_TYPE_COLOR: Record<string, string> = {
 
 type CreateState = { batch_no: string; reason: string; error: string | null }
 
+type ImportState = {
+  mode: 'new' | 'existing'
+  reconciliation_id: string
+  batch_no: string
+  source: string
+  format: 'json' | 'csv'
+  text: string
+  note: string
+  include_missing_local: boolean
+  reason: string
+  error: string | null
+}
+
+const IMPORT_SOURCE_OPTIONS = [
+  { value: 'wechat_mock', label: '微信支付（测试替身/微信）' },
+  { value: 'alipay_mock', label: '支付宝（测试替身/支付宝）' },
+  { value: 'wechat_web', label: '微信支付（Web）' },
+  { value: 'wechat_miniapp', label: '微信支付（小程序）' },
+  { value: 'alipay_web', label: '支付宝（Web）' },
+  { value: 'bank', label: '对公/银行流水' },
+  { value: 'external', label: '其他外部账单' },
+]
+
+const IMPORT_SAMPLE_JSON = JSON.stringify([
+  {
+    out_trade_no: 'CQ20260101000000XXXXXXXX',
+    trade_no: '4200000000000000000000000000',
+    amount_cents: 1000,
+    status: 'success',
+  },
+], null, 2)
+
+const IMPORT_SAMPLE_CSV = [
+  'out_trade_no,trade_no,amount_cents,status',
+  'CQ20260101000000XXXXXXXX,4200000000000000000000000000,1000,success',
+].join('\n')
+
 type ResolveState = {
   diff: ReconciliationDiff
   resolution: 'mark_resolved' | 'manual_adjust'
@@ -54,6 +91,8 @@ export default function BillingReconciliationPage() {
 
   const [createState, setCreateState] = useState<CreateState | null>(null)
   const [creating, setCreating] = useState(false)
+  const [importState, setImportState] = useState<ImportState | null>(null)
+  const [importing, setImporting] = useState(false)
 
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [batch, setBatch] = useState<ReconciliationBatch | null>(null)
@@ -223,6 +262,85 @@ export default function BillingReconciliationPage() {
       setResolveState((prev) => (prev ? { ...prev, error: errorMessage(err, '差异处置失败') } : prev))
     } finally {
       setResolving(false)
+    }
+  }
+
+  function openImport() {
+    setImportState({
+      mode: 'new',
+      reconciliation_id: '',
+      batch_no: '',
+      source: 'wechat_mock',
+      format: 'json',
+      text: '',
+      note: '',
+      include_missing_local: false,
+      reason: '',
+      error: null,
+    })
+  }
+
+  function fillImportSample() {
+    if (!importState) return
+    setImportState({
+      ...importState,
+      text: importState.format === 'csv' ? IMPORT_SAMPLE_CSV : IMPORT_SAMPLE_JSON,
+    })
+  }
+
+  async function submitImport() {
+    if (!importState) return
+    const reason = importState.reason.trim()
+    if (!reason) {
+      setImportState({ ...importState, error: '请填写操作原因（将记入计费审计）' })
+      return
+    }
+    if (importState.mode === 'existing' && !importState.reconciliation_id) {
+      setImportState({ ...importState, error: '请选择要导入的目标批次' })
+      return
+    }
+    const text = importState.text.trim()
+    if (!text) {
+      setImportState({ ...importState, error: '请粘贴外部账单内容（JSON 或 CSV）' })
+      return
+    }
+    let rows: Array<Record<string, unknown>> | undefined
+    if (importState.format === 'json') {
+      try {
+        const parsed = JSON.parse(text)
+        if (!Array.isArray(parsed)) {
+          setImportState({ ...importState, error: 'JSON 内容需为数组（或 {"rows":[...]}）' })
+          return
+        }
+        rows = parsed as Array<Record<string, unknown>>
+      } catch {
+        setImportState({ ...importState, error: 'JSON 内容解析失败，请检查格式' })
+        return
+      }
+    }
+    setImporting(true)
+    setImportState({ ...importState, error: null })
+    try {
+      const res = await billingOpsApi.reconciliationImport({
+        ...(importState.mode === 'existing'
+          ? { reconciliation_id: importState.reconciliation_id }
+          : { batch_no: importState.batch_no.trim() || undefined }),
+        source: importState.source,
+        format: importState.format,
+        ...(importState.format === 'json' ? { rows } : { text }),
+        note: importState.note.trim(),
+        include_missing_local: importState.include_missing_local,
+      }, reason)
+      message.success(
+        `导入 ${res.imported_count} 行：匹配 ${res.matched_count} 行，新增差异 ${res.new_diffs} 条（差异只登记不改账）`,
+      )
+      setImportState(null)
+      await load()
+      await openBatch(res.reconciliation_id)
+    } catch (err) {
+      setImportState((prev) => (prev ? { ...prev, error: errorMessage(err, '导入外部账单失败') } : prev))
+    } finally {
+      setImporting(false)
     }
   }
 
@@ -396,9 +514,9 @@ export default function BillingReconciliationPage() {
         </div>
         <div className="cq-ops-page-actions">
           <Button icon={<ReloadOutlined />} onClick={() => void load()}>刷新</Button>
-          <Tooltip title="对账账单导入格式尚未经财务确认，暂不开放导入（不伪造外部账单数据）">
+          <Tooltip title={canManage ? '测试版外部账单导入（JSON/CSV），差异只登记不改账' : '缺少 billing.reconciliation.manage 权限'}>
             <span>
-              <Button disabled>导入外部账单</Button>
+              <Button disabled={!canManage} onClick={openImport}>导入外部账单</Button>
             </span>
           </Tooltip>
           {canManage && (
@@ -415,8 +533,8 @@ export default function BillingReconciliationPage() {
       <Alert
         type="info"
         showIcon
-        title="外部账单导入暂未开通"
-        description="外部渠道对账文件导入格式尚未经财务确认，后端导入接口返回 501（不伪造外部账单数据）。当前支持内部对账：以本地已支付订单与成功支付交易逐笔核对，差异登记后按实际状态处置。"
+        title="外部账单导入（测试版，格式待财务确认后调整）"
+        description="支持粘贴 JSON 数组或 CSV 文本导入外部对账单，与本地订单/成功支付交易逐笔核对，差异登记为：missing_order（外部有本地无）、missing_transaction（订单已支付但缺成功交易）、amount_mismatch（金额不一致）、status_mismatch（状态不一致）、missing_in_external（勾选完整账单时登记本地成功交易外部缺失）。差异只登记不改账，需按实际状态处置后关闭批次。"
       />
 
       {error && <Alert type="error" showIcon title={error} />}
@@ -560,6 +678,144 @@ export default function BillingReconciliationPage() {
                 value={createState.reason}
                 placeholder="例如：2026-12 月度内部对账"
                 onChange={(event) => setCreateState({ ...createState, reason: event.target.value })}
+              />
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      <Modal
+        open={Boolean(importState)}
+        title="导入外部账单（测试版）"
+        okText="提交导入"
+        cancelText="取消"
+        confirmLoading={importing}
+        onCancel={() => { if (!importing) setImportState(null) }}
+        onOk={() => void submitImport()}
+        width={680}
+        destroyOnHidden
+      >
+        {importState && (
+          <div className="cq-ops-stack">
+            {importState.error && <Alert type="error" showIcon title={importState.error} />}
+            <Alert
+              type="warning"
+              showIcon
+              title="导入只登记差异、不自动改账"
+              description="测试版导入格式（JSON/CSV），真实财务口径确认后再调整；导入不会修改订单、支付交易、钱包或流水。写操作需原因、二次验证并写入计费审计。"
+              action={(
+                <Button size="small" onClick={fillImportSample}>填入示例模板</Button>
+              )}
+            />
+            <Space size={8} wrap>
+              <div className="cq-ops-filter-item">
+                <div className="cq-ops-muted">目标</div>
+                <Select
+                  style={{ width: 220 }}
+                  value={importState.mode}
+                  options={[
+                    { value: 'new', label: '新建对账批次' },
+                    { value: 'existing', label: '导入到已有进行中批次' },
+                  ]}
+                  onChange={(value) => setImportState({
+                    ...importState,
+                    mode: value,
+                    reconciliation_id: '',
+                  })}
+                />
+              </div>
+              {importState.mode === 'new' ? (
+                <div className="cq-ops-filter-item">
+                  <div className="cq-ops-muted">批次号（可选，留空自动生成）</div>
+                  <Input
+                    style={{ width: 220 }}
+                    value={importState.batch_no}
+                    maxLength={64}
+                    placeholder="如 REC20261229-IMP"
+                    onChange={(event) => setImportState({ ...importState, batch_no: event.target.value })}
+                  />
+                </div>
+              ) : (
+                <div className="cq-ops-filter-item">
+                  <div className="cq-ops-muted">目标批次（仅进行中）</div>
+                  <Select
+                    style={{ width: 300 }}
+                    value={importState.reconciliation_id || undefined}
+                    placeholder={items.filter((item) => item.status === 'open').length === 0
+                      ? '暂无进行中批次' : '选择批次'}
+                    options={items.filter((item) => item.status === 'open').map((item) => ({
+                      value: item.reconciliation_id,
+                      label: `${item.batch_no}（匹配 ${item.matched_count} / 差异 ${item.diff_count}）`,
+                    }))}
+                    onChange={(value) => setImportState({ ...importState, reconciliation_id: value })}
+                  />
+                </div>
+              )}
+            </Space>
+            <Space size={8} wrap>
+              <div className="cq-ops-filter-item">
+                <div className="cq-ops-muted">账单来源</div>
+                <Select
+                  style={{ width: 220 }}
+                  value={importState.source}
+                  options={IMPORT_SOURCE_OPTIONS}
+                  onChange={(value) => setImportState({ ...importState, source: value })}
+                />
+              </div>
+              <div className="cq-ops-filter-item">
+                <div className="cq-ops-muted">内容格式</div>
+                <Select
+                  style={{ width: 160 }}
+                  value={importState.format}
+                  options={[
+                    { value: 'json', label: 'JSON 数组' },
+                    { value: 'csv', label: 'CSV（首行表头）' },
+                  ]}
+                  onChange={(value) => setImportState({ ...importState, format: value, text: '' })}
+                />
+              </div>
+            </Space>
+            <div>
+              <div className="cq-ops-muted">
+                {importState.format === 'csv'
+                  ? 'CSV 内容（表头：out_trade_no,trade_no,amount_cents,status，可选 transaction_id/order_id/channel/paid_at）'
+                  : 'JSON 数组（字段：out_trade_no / order_id / trade_no / transaction_id / amount_cents / status 等）'}
+              </div>
+              <Input.TextArea
+                rows={8}
+                value={importState.text}
+                onChange={(event) => setImportState({ ...importState, text: event.target.value })}
+                placeholder={importState.format === 'csv'
+                  ? IMPORT_SAMPLE_CSV
+                  : IMPORT_SAMPLE_JSON}
+              />
+            </div>
+            <Checkbox
+              checked={importState.include_missing_local}
+              onChange={(event) => setImportState({
+                ...importState,
+                include_missing_local: Boolean(event.target.checked),
+              })}
+            >
+              同时登记「本地成功交易但外部账单未提供」差异（missing_in_external，仅导入完整账单时勾选，分批导入会产生误报）
+            </Checkbox>
+            <div>
+              <div className="cq-ops-muted">备注（可选，写入批次摘要）</div>
+              <Input
+                maxLength={200}
+                value={importState.note}
+                placeholder="例如：2026-12 微信账单导出文件"
+                onChange={(event) => setImportState({ ...importState, note: event.target.value })}
+              />
+            </div>
+            <div>
+              <div className="cq-ops-muted">操作原因（必填，将记入计费审计）</div>
+              <Input.TextArea
+                rows={2}
+                maxLength={500}
+                value={importState.reason}
+                placeholder="例如：导入外部对账单核对差异"
+                onChange={(event) => setImportState({ ...importState, reason: event.target.value })}
               />
             </div>
           </div>

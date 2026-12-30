@@ -21,8 +21,10 @@
 
 from __future__ import annotations
 
+import csv
 import hashlib
 import hmac
+import io
 import json
 import math
 import os
@@ -1061,6 +1063,285 @@ def run_reconciliation(db: Any, reconciliation_id: str, *, actor: str = "") -> d
             "matched_count": matched, "diff_count": diffs}
 
 
+# ------------------------------------------------------------------ 外部账单导入（测试版）
+_IMPORT_STRING_FIELDS = (
+    "out_trade_no", "order_id", "trade_no", "transaction_id", "channel", "paid_at",
+)
+_IMPORT_SUCCESS_STATUSES = frozenset({"success", "paid", "succeeded", "1", "true", "ok"})
+
+
+def _normalize_import_row(raw: dict[str, Any], index: int) -> dict[str, Any]:
+    row: dict[str, Any] = {}
+    for field in _IMPORT_STRING_FIELDS:
+        value = raw.get(field, "")
+        row[field] = str(value if value is not None else "").strip()[:200]
+    amount_raw = raw.get("amount_cents")
+    try:
+        row["amount_cents"] = int(float(amount_raw if amount_raw not in (None, "") else 0))
+    except (TypeError, ValueError):
+        raise ValueError(f"第 {index} 行 amount_cents 不是有效整数") from None
+    if row["amount_cents"] < 0:
+        raise ValueError(f"第 {index} 行 amount_cents 不能为负")
+    status = str(raw.get("status") or "success").strip().lower()[:32] or "success"
+    row["status"] = status
+    if not (row["out_trade_no"] or row["order_id"] or row["trade_no"] or row["transaction_id"]):
+        raise ValueError(
+            f"第 {index} 行缺少订单/交易标识（out_trade_no/order_id/trade_no/transaction_id 至少一个）"
+        )
+    return row
+
+
+def _parse_import_rows(body: "ReconciliationImportIn") -> list[dict[str, Any]]:
+    """测试版解析：JSON（rows 或 text 为数组）或 CSV 文本（首行表头）。"""
+    fmt = str(body.format or "json").strip().lower()
+    rows: list[dict[str, Any]] = []
+    if fmt == "csv":
+        text = str(body.text or "").strip()
+        if not text:
+            raise ValueError("CSV 导入内容为空")
+        reader = csv.DictReader(io.StringIO(text))
+        if not reader.fieldnames:
+            raise ValueError("CSV 缺少表头行")
+        field_map = {str(name or "").strip(): str(name) for name in reader.fieldnames}
+        for index, raw in enumerate(reader, start=1):
+            if not any(str(v or "").strip() for v in raw.values()):
+                continue
+            mapped = {key: raw.get(src, "") for key, src in field_map.items()}
+            rows.append(_normalize_import_row(mapped, index))
+    elif fmt == "json":
+        raw_rows: list[Any] = list(body.rows or [])
+        if not raw_rows and str(body.text or "").strip():
+            try:
+                parsed = json.loads(str(body.text))
+            except ValueError:
+                raise ValueError("JSON 导入内容解析失败") from None
+            if isinstance(parsed, dict):
+                parsed = parsed.get("rows")
+            if not isinstance(parsed, list):
+                raise ValueError("JSON 导入内容需为数组，或 {\"rows\": [...]}")
+            raw_rows = parsed
+        if not raw_rows:
+            raise ValueError("导入内容为空（rows 或 text 至少提供一个）")
+        for index, raw in enumerate(raw_rows, start=1):
+            if not isinstance(raw, dict):
+                raise ValueError(f"第 {index} 行不是 JSON 对象")
+            rows.append(_normalize_import_row(raw, index))
+    else:
+        raise ValueError("format 仅支持 json|csv")
+    if not rows:
+        raise ValueError("导入内容为空")
+    if len(rows) > 5000:
+        raise ValueError("单次导入行数过多（最多 5000 行）")
+    return rows
+
+
+def import_reconciliation_statement(
+    db: Any,
+    *,
+    reconciliation_id: str = "",
+    batch_no: str = "",
+    source: str = "external",
+    rows: list[dict[str, Any]] | None = None,
+    note: str = "",
+    actor: str = "",
+    include_missing_local: bool = False,
+) -> dict[str, Any]:
+    """外部账单导入（测试版）：与本地订单/支付交易核对，差异只登记、不自动改账。
+
+    差异类型：missing_order（外部有本地无订单）、missing_transaction（订单已支付但缺成功交易）、
+    amount_mismatch（金额不一致）、status_mismatch（状态不一致）、missing_in_external（本地成功交易外部账单缺失）。
+    """
+    rows = rows or []
+    now = _iso()
+    if reconciliation_id:
+        existing = db.query(
+            "SELECT reconciliation_id, batch_no, status FROM payment_reconciliation "
+            "WHERE reconciliation_id = ?", (reconciliation_id,),
+        )
+        if not existing:
+            return {"status": "not_found"}
+        if str(existing[0][2]) == "closed":
+            return {"status": "closed"}
+        rec_id, rec_no = str(existing[0][0]), str(existing[0][1])
+        source_label = ""
+    else:
+        rec_no = str(batch_no or "").strip()[:64] or (
+            f"REC{_now_dt().strftime('%Y%m%d%H%M%S')}-{_uid()[:6].upper()}"
+        )
+        if db.query("SELECT reconciliation_id FROM payment_reconciliation WHERE batch_no = ?", (rec_no,)):
+            return {"status": "duplicate_batch"}
+        rec_id = f"rec-{_uid()}"
+        source_label = f"import:{source}"[:40]
+        db.execute(
+            "INSERT INTO payment_reconciliation (reconciliation_id, batch_no, status, source, "
+            "imported_count, created_by, created_at) VALUES (?,?, 'open', ?, 0, ?, ?)",
+            (rec_id, rec_no, source_label, actor[:64], now),
+        )
+
+    new_diff_ids: list[str] = []
+
+    def _add_diff(*, order_id: str, diff_type: str, payment_transaction_id: str = "",
+                  expected: dict[str, Any] | None = None, actual: dict[str, Any] | None = None) -> bool:
+        dup = db.query(
+            "SELECT diff_id FROM payment_reconciliation_diff WHERE reconciliation_id = ? "
+            "AND order_id = ? AND diff_type = ?",
+            (rec_id, order_id, diff_type),
+        )
+        if dup:
+            return False
+        diff_id = f"diff-{_uid()}"
+        db.execute(
+            "INSERT INTO payment_reconciliation_diff (diff_id, reconciliation_id, order_id, "
+            "payment_transaction_id, diff_type, expected_json, actual_json, status, created_at, updated_at) "
+            "VALUES (?,?,?,?,?,?,?,'open',?,?)",
+            (diff_id, rec_id, order_id, payment_transaction_id, diff_type,
+             json.dumps(expected or {}, ensure_ascii=False),
+             json.dumps(actual or {}, ensure_ascii=False), now, now),
+        )
+        new_diff_ids.append(diff_id)
+        return True
+
+    def _find_order(row: dict[str, Any]) -> Any:
+        for column in ("out_trade_no", "order_id"):
+            value = row.get(column) or ""
+            if not value:
+                continue
+            found = db.query(
+                f"SELECT order_id, amount_cents, status FROM commerce_order WHERE {column} = ? LIMIT 1",
+                (value,),
+            )
+            if found:
+                return found[0]
+        for column in ("transaction_id", "channel_trade_no"):
+            value = (row.get("transaction_id") if column == "transaction_id" else row.get("trade_no")) or ""
+            if not value:
+                continue
+            found = db.query(
+                f"SELECT order_id FROM payment_transaction WHERE {column} = ? LIMIT 1", (value,),
+            )
+            if found:
+                order = db.query(
+                    "SELECT order_id, amount_cents, status FROM commerce_order WHERE order_id = ?",
+                    (str(found[0][0]),),
+                )
+                if order:
+                    return order[0]
+        return None
+
+    matched = 0
+    external_orders: set[str] = set()
+    for row in rows:
+        order = _find_order(row)
+        if order is None:
+            _add_diff(
+                order_id=str(row.get("order_id") or row.get("out_trade_no") or row.get("trade_no") or "unknown"),
+                diff_type="missing_order",
+                expected={"amount_cents": int(row["amount_cents"]), "status": row["status"],
+                          "out_trade_no": row.get("out_trade_no", ""), "trade_no": row.get("trade_no", "")},
+                actual={},
+            )
+            continue
+        order_id, order_amount, order_status = str(order[0]), int(order[1]), str(order[2])
+        external_orders.add(order_id)
+        tx_rows: list[Any] = []
+        if row.get("transaction_id"):
+            tx_rows = db.query(
+                "SELECT transaction_id, amount_cents, status FROM payment_transaction "
+                "WHERE transaction_id = ?", (row["transaction_id"],),
+            )
+        if not tx_rows and row.get("trade_no"):
+            tx_rows = db.query(
+                "SELECT transaction_id, amount_cents, status FROM payment_transaction "
+                "WHERE channel_trade_no = ? ORDER BY created_at DESC LIMIT 1", (row["trade_no"],),
+            )
+        if not tx_rows:
+            tx_rows = db.query(
+                "SELECT transaction_id, amount_cents, status FROM payment_transaction "
+                "WHERE order_id = ? AND status = 'success' ORDER BY created_at DESC LIMIT 1",
+                (order_id,),
+            )
+        tx = tx_rows[0] if tx_rows else None
+        tx_id = str(tx[0]) if tx else ""
+        tx_amount = int(tx[1]) if tx else None
+        tx_status = str(tx[2]) if tx else ""
+        external_success = str(row["status"]) in _IMPORT_SUCCESS_STATUSES
+        order_paid = order_status in ("paid", "fulfilled", "partially_refunded", "refunded")
+        if not external_success:
+            if order_paid or (tx is not None and tx_status == "success"):
+                _add_diff(
+                    order_id=order_id, payment_transaction_id=tx_id, diff_type="status_mismatch",
+                    expected={"external_status": row["status"], "amount_cents": int(row["amount_cents"])},
+                    actual={"order_status": order_status, "transaction_status": tx_status},
+                )
+            else:
+                matched += 1
+            continue
+        if not order_paid:
+            _add_diff(
+                order_id=order_id, payment_transaction_id=tx_id, diff_type="status_mismatch",
+                expected={"external_status": row["status"], "amount_cents": int(row["amount_cents"])},
+                actual={"order_status": order_status, "transaction_status": tx_status},
+            )
+        elif tx is None:
+            _add_diff(
+                order_id=order_id, diff_type="missing_transaction",
+                expected={"amount_cents": int(row["amount_cents"]), "trade_no": row.get("trade_no", "")},
+                actual={"order_status": order_status, "order_amount_cents": order_amount},
+            )
+        elif tx_status != "success":
+            _add_diff(
+                order_id=order_id, payment_transaction_id=tx_id, diff_type="status_mismatch",
+                expected={"external_status": row["status"]},
+                actual={"transaction_status": tx_status},
+            )
+        elif tx_amount is not None and int(tx_amount) != int(row["amount_cents"]):
+            _add_diff(
+                order_id=order_id, payment_transaction_id=tx_id, diff_type="amount_mismatch",
+                expected={"amount_cents": int(row["amount_cents"]), "source": "external"},
+                actual={"amount_cents": int(tx_amount), "source": "local"},
+            )
+        else:
+            matched += 1
+
+    # 本地成功支付交易但外部账单未提供 → 可选登记 missing_in_external
+    # （仅在导入完整账单时传入 include_missing_local=true，避免多次分批导入误报）
+    if include_missing_local:
+        local_txs = db.query(
+            "SELECT transaction_id, order_id, amount_cents FROM payment_transaction WHERE status = 'success'",
+        )
+        for tx_id_raw, tx_order_id, tx_amount_raw in local_txs:
+            if str(tx_order_id) not in external_orders:
+                _add_diff(
+                    order_id=str(tx_order_id), payment_transaction_id=str(tx_id_raw),
+                    diff_type="missing_in_external",
+                    expected={"amount_cents": int(tx_amount_raw), "source": "local"},
+                    actual={},
+                )
+
+    total_diffs_row = db.query(
+        "SELECT COUNT(*) FROM payment_reconciliation_diff WHERE reconciliation_id = ?", (rec_id,),
+    )
+    total_diffs = int(total_diffs_row[0][0]) if total_diffs_row else len(new_diff_ids)
+    summary = {
+        "import": {
+            "rows": len(rows), "matched": matched, "new_diffs": len(new_diff_ids),
+            "source": source[:40], "note": note[:200],
+        },
+    }
+    db.execute(
+        "UPDATE payment_reconciliation SET imported_count = imported_count + ?, matched_count = ?, "
+        "diff_count = ?, summary_json = ?, created_by = CASE WHEN created_by = '' THEN ? ELSE created_by END "
+        "WHERE reconciliation_id = ?",
+        (len(rows), matched, total_diffs, json.dumps(summary, ensure_ascii=False),
+         actor[:64], rec_id),
+    )
+    return {
+        "status": "imported", "reconciliation_id": rec_id, "batch_no": rec_no,
+        "imported_count": len(rows), "matched_count": matched,
+        "diff_count": total_diffs, "new_diffs": len(new_diff_ids),
+    }
+
+
 # ------------------------------------------------------------------ 注销期满清理
 def complete_account_deletion(db: Any, row: dict[str, Any], *, actor: str = "") -> dict[str, Any]:
     """J-04 注销期满完成：停用账号/解绑微信/清理消费端个人数据/计费账户 closed。
@@ -1278,6 +1559,19 @@ class DiffResolveIn(BaseModel):
     adjust_type: str = "grant"
     amount_micro: int = 0
     note: str = ""
+
+
+class ReconciliationImportIn(BaseModel):
+    """外部对账单导入（测试版）：JSON 数组或 CSV 文本；格式经财务确认后再调整。"""
+
+    reconciliation_id: str = ""
+    batch_no: str = ""
+    source: str = "external"
+    format: str = "json"
+    rows: list[Any] = Field(default_factory=list)
+    text: str = ""
+    note: str = ""
+    include_missing_local: bool = False
 
 
 def _ops_audit(db: Any, request: Request, session: dict[str, Any], *, action: str,
@@ -2524,16 +2818,54 @@ def create_billing_commerce_router() -> APIRouter:
             return _storage_unavailable()
 
     @router.post("/api/billing/ops/reconciliation/import")
-    async def ops_reconciliation_import(request: Request) -> JSONResponse:
+    async def ops_reconciliation_import(request: Request,
+                                       body: ReconciliationImportIn | None = None) -> JSONResponse:
+        """外部账单导入（测试版）：JSON/CSV → 核对登记差异，不自动改账；写操作需原因+reauth+幂等+审计。"""
         db = billing._db()
-        _session, error = billing._ops_guard(db, request, "billing.reconciliation.manage")
+        session, reason, _idem, error = billing._ops_write_guard(
+            db, request, "billing.reconciliation.manage",
+        )
         if error is not None:
             return error
-        return JSONResponse(
-            {"detail": "对账导入格式尚未经财务确认，暂不启用导入（不伪造外部账单数据）",
-             "code": "reconciliation_import_unavailable"},
-            status_code=501,
-        )
+        assert session is not None
+        payload = body or ReconciliationImportIn()
+        try:
+            rows = _parse_import_rows(payload)
+        except ValueError as exc:
+            return JSONResponse({"detail": str(exc), "code": "invalid_import"}, status_code=400)
+        try:
+            result = import_reconciliation_statement(
+                db,
+                reconciliation_id=payload.reconciliation_id.strip(),
+                batch_no=payload.batch_no.strip(),
+                source=(payload.source or "external").strip() or "external",
+                rows=rows,
+                note=payload.note,
+                actor=session["account"]["username"],
+                include_missing_local=bool(payload.include_missing_local),
+            )
+            if result["status"] == "not_found":
+                return JSONResponse({"detail": "对账批次不存在"}, status_code=404)
+            if result["status"] == "closed":
+                return JSONResponse({"detail": "对账批次已关闭，不可导入",
+                                     "code": "reconciliation_closed"}, status_code=409)
+            if result["status"] == "duplicate_batch":
+                return JSONResponse({"detail": "对账批次号已存在"}, status_code=409)
+            _ops_audit(
+                db, request, session, action="billing.reconciliation.import",
+                target_type="payment_reconciliation", target_id=result["reconciliation_id"],
+                reason=reason,
+                after={"imported_count": result["imported_count"],
+                       "matched_count": result["matched_count"],
+                       "diff_count": result["diff_count"],
+                       "source": payload.source, "format": payload.format},
+            )
+            return JSONResponse({
+                **result,
+                "note": "测试版外部对账单导入（格式待财务确认后调整）；差异只登记、不自动改账",
+            }, status_code=201)
+        except Exception:  # noqa: BLE001
+            return _storage_unavailable()
 
     return router
 

@@ -608,9 +608,10 @@ def test_reconciliation_diff_no_auto_adjust_and_close_guard(db, monkeypatch):
     # 重复批次号 409
     assert client.post("/api/billing/ops/reconciliation", json={"batch_no": "REC-W4-1"},
                        headers=_write(client, "rec-create-dup")).status_code == 409
-    # 导入格式未确认：501 不伪造外部账单
-    assert client.post("/api/billing/ops/reconciliation/import",
-                       headers=_write(client, "rec-import-1")).status_code == 501
+    # 测试版外部账单导入：空内容返回 400 invalid_import，不伪造导入结果
+    empty_import = client.post("/api/billing/ops/reconciliation/import", json={},
+                               headers=_write(client, "rec-import-1"))
+    assert empty_import.status_code == 400 and empty_import.json()["code"] == "invalid_import"
 
     run = client.post(f"/api/billing/ops/reconciliation/{rec_id}/run",
                       headers=_write(client, "rec-run-1"))

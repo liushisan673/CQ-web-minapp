@@ -18,7 +18,7 @@ from typing import Any, Literal
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request, Response
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from cangqing_product.admin import create_admin_router
@@ -28,9 +28,11 @@ from cangqing_product.core_client import CoreAPIError, CoreClient
 from cangqing_product.governance import create_governance_router
 from cangqing_product.identity import CoreTokenIssuer, create_auth_router, gateway_actor
 from cangqing_product.knowledge import create_knowledge_router
+from cangqing_product.knowledge_scenes import O5Error
 from cangqing_product.ops import create_ops_router
 from cangqing_product.ops_agents import create_ops_agents_router
 from cangqing_product.ops_center import create_ops_center_router
+from cangqing_product.ops_knowledge import create_ops_knowledge_router
 from cangqing_product.ops_models import create_ops_models_router
 from cangqing_product.packs import create_packs_router
 from cangqing_product.projects import create_projects_router
@@ -86,6 +88,13 @@ def create_app(
     tenant_key: str | None = None,
 ) -> FastAPI:
     app = FastAPI(title="Cangqing product BFF", version="0.1.0")
+
+    @app.exception_handler(O5Error)
+    async def _o5_error_handler(_request: Request, exc: O5Error) -> JSONResponse:
+        return JSONResponse(
+            {"error": {"code": exc.code, "message": exc.message, "details": exc.details}},
+            status_code=int(exc.status or 400),
+        )
     core_url = core_base_url or os.environ.get("AICORE_URL", "http://127.0.0.1:8100")
     kernel_url = kernel_base_url or os.environ.get(
         "CQ_KERNEL_URL", "http://127.0.0.1:8001"
@@ -417,6 +426,17 @@ def create_app(
     from cangqing_product.billing_commerce import create_billing_commerce_router
 
     app.include_router(create_billing_commerce_router())
+    # W5/B9-2 活跃事件采集、经营日聚合与 O1 指标接口 + O2 运营用户管理（migration 080）
+    from cangqing_product.user_analytics import create_user_analytics_router
+    from cangqing_product.ops_users import create_ops_users_router
+    # W5/B6 收尾：用户反馈/补偿联动 + 未成年人模式配置结构占位（migration 081）
+    from cangqing_product.ops_feedback import create_ops_feedback_router
+    from cangqing_product.minor_mode import create_minor_mode_router
+
+    app.include_router(create_user_analytics_router())
+    app.include_router(create_ops_users_router())
+    app.include_router(create_ops_feedback_router())
+    app.include_router(create_minor_mode_router())
     # 运营端独立身份/会话/权限（B3-1 最小闭环；见 migration 070）
     app.include_router(create_ops_router())
     # 运营端 O9 操作审计与运营账号/角色管理（复用 migration 070 ops_* 表）
@@ -437,6 +457,8 @@ def create_app(
             tenant_key=default_tenant,
         )
     )
+    # 运营端 O5 知识场景平台（独立领域表 + KnowledgeStorage + RBAC 五权限）
+    app.include_router(create_ops_knowledge_router())
     app.include_router(
         create_admin_router(
             kernel_base_url=kernel_url,

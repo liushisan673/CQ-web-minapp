@@ -4,6 +4,8 @@ import { useAuth } from '../auth/AuthContext'
 import AppShell from '../layout/AppShell'
 import AgentDetailPage from '../pages/agents/AgentDetailPage'
 import AgentsPage from '../pages/agents/AgentsPage'
+import KnowledgeSceneDetailPage from '../pages/knowledge/KnowledgeSceneDetailPage'
+import KnowledgeScenesPage from '../pages/knowledge/KnowledgeScenesPage'
 import AuditCenterPage from '../pages/audit/AuditCenterPage'
 import AnnouncementsPage from '../pages/content/AnnouncementsPage'
 import BackgroundJobsPage from '../pages/content/BackgroundJobsPage'
@@ -16,6 +18,7 @@ import BillingOrdersPage, { BillingOrderDetailPage } from '../pages/billing/Bill
 import BillingPackagesPage from '../pages/billing/BillingPackagesPage'
 import BillingReconciliationPage from '../pages/billing/BillingReconciliationPage'
 import BillingRefundsPage from '../pages/billing/BillingRefundsPage'
+import BillingPricingPage from '../pages/billing/BillingPricingPage'
 import BillingRulesPage from '../pages/billing/BillingRulesPage'
 import BillingSimulatorPage from '../pages/billing/BillingSimulatorPage'
 import DashboardPage from '../pages/DashboardPage'
@@ -26,6 +29,10 @@ import ModuleSkeletonPage from '../pages/ModuleSkeletonPage'
 import NotFoundPage from '../pages/NotFoundPage'
 import ModelsPage from '../pages/models/ModelsPage'
 import OpsAccountsPage from '../pages/ops-accounts/OpsAccountsPage'
+import FeedbackPage from '../pages/users/FeedbackPage'
+import MinorModePage from '../pages/users/MinorModePage'
+import UserDetailPage from '../pages/users/UserDetailPage'
+import UsersPage from '../pages/users/UsersPage'
 import SettingsPage from '../pages/SettingsPage'
 import { navigate, useHashLocation } from './hash'
 import { matchRoute } from './routes'
@@ -129,6 +136,8 @@ export default function RouterView({ themeMode, onToggleTheme }: Props) {
     content = <BillingPackagesPage />
   } else if (route.kind === 'billing-rules') {
     content = <BillingRulesPage />
+  } else if (route.kind === 'billing-pricing') {
+    content = <BillingPricingPage />
   } else if (route.kind === 'billing-channels') {
     content = <BillingChannelsPage />
   } else if (route.kind === 'billing-simulator') {
@@ -145,6 +154,25 @@ export default function RouterView({ themeMode, onToggleTheme }: Props) {
     content = <BillingRefundsPage />
   } else if (route.kind === 'billing-reconciliation') {
     content = <BillingReconciliationPage />
+  } else if (route.kind === 'users') {
+    content = <UsersPage />
+  } else if (route.kind === 'user-detail') {
+    content = <UserDetailPage userId={params.userId ?? ''} />
+  } else if (route.kind === 'feedback') {
+    content = <FeedbackPage />
+  } else if (route.kind === 'minor-mode') {
+    content = <MinorModePage />
+  } else if (route.kind === 'knowledge-scenes') {
+    content = <KnowledgeScenesPage />
+  } else if (route.kind === 'knowledge-scene-detail') {
+    const segments = location.path.split('?')[0].split('/').filter(Boolean)
+    content = (
+      <KnowledgeSceneDetailPage
+        sceneId={params.sceneId ?? ''}
+        baseId={params.baseId}
+        section={segments[2] || 'overview'}
+      />
+    )
   } else {
     content = <ModuleSkeletonPage route={route} />
   }

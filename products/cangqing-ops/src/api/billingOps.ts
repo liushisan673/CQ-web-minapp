@@ -2,7 +2,7 @@
  * 运营端 O3 计费运营接口（全部 `/api/billing/ops/*`）。
  * - 仅以独立运营会话 Cookie 访问；写操作统一携带 `X-Ops-Reason`（URL 编码）；
  * - 一次性 `X-Ops-Reauth` 由 client.ts 的 reauth 处理器自动补齐，幂等键由 client.ts 自动生成（可显式覆盖）；
- * - 后端尚未实现的定价版本/模型倍率/资源定价/报表接口不在此封装，对应页面显示「暂未开通」。
+ * - 定价管理（价格版本/模型倍率/资源定价）与对账外部导入为测试版接口；报表接口尚未实现，对应页面显示「暂未开通」。
  */
 import { request } from './client'
 
@@ -390,6 +390,90 @@ export type ReconciliationDiff = {
   updated_at: string
 }
 
+// ------------------------------------------------------------------ 定价（测试版）
+export type RoundingMode = 'ceil' | 'round' | 'floor'
+export type PricingVersionStatus = 'draft' | 'active' | 'archived'
+
+export type PricingVersion = {
+  pricing_version_id: string
+  version_no: number
+  base_tokens_per_credit: number
+  rounding_mode: RoundingMode | string
+  status: PricingVersionStatus | string
+  effective_at: string
+  created_by: string
+  created_at: string
+  model_count: number
+  resource_count: number
+}
+
+export type ModelPricing = {
+  model_pricing_id: string
+  pricing_version_id: string
+  model_name: string
+  input_multiplier: string
+  output_multiplier: string
+  cache_read_multiplier: string
+  cache_write_multiplier: string
+  reasoning_multiplier: string
+  cost_input_micro: number
+  cost_output_micro: number
+  created_at: string
+}
+
+export type ResourcePricing = {
+  resource_pricing_id: string
+  pricing_version_id: string
+  resource_key: string
+  unit_price_micro: number
+  created_at: string
+}
+
+export type PricingVersionListResponse = {
+  items: PricingVersion[]
+  active_version_id: string
+  total: number
+}
+
+export type PricingVersionDetail = {
+  pricing_version: PricingVersion
+  models: ModelPricing[]
+  resources: ResourcePricing[]
+}
+
+export type ModelPricingInput = {
+  model_name: string
+  input_multiplier: string
+  output_multiplier: string
+  cache_read_multiplier: string
+  cache_write_multiplier: string
+  reasoning_multiplier: string
+  cost_input_micro: number
+  cost_output_micro: number
+}
+
+export type ReconciliationImportInput = {
+  reconciliation_id?: string
+  batch_no?: string
+  source?: string
+  format?: 'json' | 'csv'
+  rows?: Array<Record<string, unknown>>
+  text?: string
+  note?: string
+  include_missing_local?: boolean
+}
+
+export type ReconciliationImportResult = {
+  status: string
+  reconciliation_id: string
+  batch_no: string
+  imported_count: number
+  matched_count: number
+  diff_count: number
+  new_diffs: number
+  note?: string
+}
+
 // ------------------------------------------------------------------ 审计
 export type BillingAuditItem = {
   audit_id: string
@@ -569,6 +653,65 @@ export const billingOpsApi = {
     request<{ diff_id: string; status: string; resolution: string; adjust: CreditAdjustResult | null }>(
       `/api/billing/ops/reconciliation/diffs/${enc(diffId)}/resolve`,
       { method: 'POST', json: payload, headers: reasonHeaders(reason) },
+    ),
+  reconciliationImport: (payload: ReconciliationImportInput, reason: string) =>
+    request<ReconciliationImportResult>('/api/billing/ops/reconciliation/import', {
+      method: 'POST', json: payload, headers: reasonHeaders(reason),
+    }),
+
+  // 定价（测试版接口：价格版本/模型倍率/资源定价）
+  listPricingVersions: (signal?: AbortSignal) =>
+    request<PricingVersionListResponse>('/api/billing/ops/pricing-versions', { signal }),
+  getPricingVersion: (versionId: string, signal?: AbortSignal) =>
+    request<PricingVersionDetail>(`/api/billing/ops/pricing-versions/${enc(versionId)}`, { signal }),
+  createPricingVersion: (payload: { base_tokens_per_credit: number; rounding_mode: RoundingMode }, reason: string) =>
+    request<{ pricing_version: PricingVersion }>('/api/billing/ops/pricing-versions', {
+      method: 'POST', json: payload, headers: reasonHeaders(reason),
+    }),
+  updatePricingVersion: (
+    versionId: string,
+    payload: { base_tokens_per_credit?: number; rounding_mode?: RoundingMode; effective_at?: string },
+    reason: string,
+  ) =>
+    request<{ pricing_version: PricingVersion }>(`/api/billing/ops/pricing-versions/${enc(versionId)}`, {
+      method: 'PATCH', json: payload, headers: reasonHeaders(reason),
+    }),
+  publishPricingVersion: (versionId: string, payload: { effective_at?: string }, reason: string) =>
+    request<{ pricing_version_id: string; status: string; version_no: number; effective_at: string }>(
+      `/api/billing/ops/pricing-versions/${enc(versionId)}/publish`,
+      { method: 'POST', json: payload, headers: reasonHeaders(reason) },
+    ),
+  archivePricingVersion: (versionId: string, reason: string) =>
+    request<{ pricing_version_id: string; status: string }>(
+      `/api/billing/ops/pricing-versions/${enc(versionId)}/archive`,
+      { method: 'POST', headers: reasonHeaders(reason) },
+    ),
+  copyPricingVersion: (versionId: string, reason: string) =>
+    request<{ pricing_version: PricingVersion }>(
+      `/api/billing/ops/pricing-versions/${enc(versionId)}/copy`,
+      { method: 'POST', headers: reasonHeaders(reason) },
+    ),
+  upsertModelPricing: (versionId: string, payload: ModelPricingInput, reason: string) =>
+    request<{ model: ModelPricing }>(`/api/billing/ops/pricing-versions/${enc(versionId)}/models`, {
+      method: 'PUT', json: payload, headers: reasonHeaders(reason),
+    }),
+  deleteModelPricing: (versionId: string, modelName: string, reason: string) =>
+    request<{ deleted: boolean; model_name: string }>(
+      `/api/billing/ops/pricing-versions/${enc(versionId)}/models${toQuery({ model_name: modelName })}`,
+      { method: 'DELETE', headers: reasonHeaders(reason) },
+    ),
+  upsertResourcePricing: (versionId: string, payload: { resource_key: string; unit_price_micro: number }, reason: string) =>
+    request<{ resource: ResourcePricing }>(`/api/billing/ops/pricing-versions/${enc(versionId)}/resources`, {
+      method: 'PUT', json: payload, headers: reasonHeaders(reason),
+    }),
+  deleteResourcePricing: (versionId: string, resourceKey: string, reason: string) =>
+    request<{ deleted: boolean; resource_key: string }>(
+      `/api/billing/ops/pricing-versions/${enc(versionId)}/resources${toQuery({ resource_key: resourceKey })}`,
+      { method: 'DELETE', headers: reasonHeaders(reason) },
+    ),
+  listModelOptions: (signal?: AbortSignal) =>
+    request<{ items: Array<{ model_name: string }>; sources: string[]; note: string }>(
+      '/api/billing/ops/model-options', { signal },
     ),
 
   // 计费审计（只读）

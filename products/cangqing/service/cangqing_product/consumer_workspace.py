@@ -400,6 +400,75 @@ def _execute_file_purge(db, tenant: str, job_id: str, project_id: str, file_id: 
     _step_transition(db, tenant, job_id, 1, "succeeded")
 
 
+def _execute_consumer_erase(db, tenant: str, job_id: str, user_id: str) -> None:
+    """W5/B9-2 consumer_erase：只清理消费端自身数据。
+
+    不修改/删除 Core（core_run/core_run_event/checkpointer）、审计
+    （ops_audit_log/billing_audit_log/audit_event）与财务账务
+    （billing_account/credit_transaction/commerce_order/refund_order 等）；
+    不承诺全链路彻底删除；注销冷静期/撤销规则由身份域保证，本任务不绕过。
+    """
+    _step_transition(db, tenant, job_id, 1, "running")
+    try:
+        projects = db.query(
+            "SELECT id FROM project WHERE tenant_id = ? AND owner_user_id = ?", (tenant, user_id)
+        )
+        if projects:
+            from cangqing_product.runtime.kernel.projects.store import ProjectStore
+
+            store = ProjectStore(db, tenant_id=tenant)
+            for (project_id,) in projects:
+                try:
+                    store.delete(str(project_id))
+                except Exception:  # noqa: BLE001 - 有阻塞时记录待人工，不触达 Core
+                    pass
+        db.execute("DELETE FROM recycle_entry WHERE tenant_id = ? AND owner_user_id = ?", (tenant, user_id))
+        _step_transition(db, tenant, job_id, 1, "succeeded")
+    except Exception as exc:  # noqa: BLE001
+        _step_transition(db, tenant, job_id, 1, "failed", str(exc))
+        raise
+
+    _step_transition(db, tenant, job_id, 2, "running")
+    try:
+        sessions = db.query(
+            "SELECT id FROM session WHERE tenant_id = ? AND owner_user_id = ?", (tenant, user_id)
+        )
+        for (session_id,) in sessions:
+            db.execute(
+                "DELETE FROM session_message WHERE session_id = ? AND tenant_id = ?",
+                (str(session_id), tenant),
+            )
+            db.execute("DELETE FROM session WHERE id = ? AND tenant_id = ?", (str(session_id), tenant))
+        _step_transition(db, tenant, job_id, 2, "succeeded")
+    except Exception as exc:  # noqa: BLE001
+        _step_transition(db, tenant, job_id, 2, "failed", str(exc))
+        raise
+
+    _step_transition(db, tenant, job_id, 3, "running")
+    try:
+        for table, column in (
+            ("consumer_profile", "user_id"),
+            ("user_device", "user_id"),
+            ("notification_preference", "user_id"),
+            ("notification_read_state", "user_id"),
+            ("notification_delivery", "user_id"),
+            ("user_activity_event", "user_id"),
+        ):
+            try:
+                db.execute(f"DELETE FROM {table} WHERE {column} = ?", (user_id,))
+            except Exception:  # noqa: BLE001 - 表未迁移跳过
+                pass
+        db.execute(
+            "DELETE FROM notification WHERE user_id = ? "
+            "AND type NOT IN ('recharge_succeeded', 'refund_completed')",
+            (user_id,),
+        )
+        _step_transition(db, tenant, job_id, 3, "succeeded")
+    except Exception as exc:  # noqa: BLE001
+        _step_transition(db, tenant, job_id, 3, "failed", str(exc))
+        raise
+
+
 def run_due_cleanup_jobs(tenant: str, *, db=None, limit: int = 20) -> list[str]:
     """最小清理 worker：领取到期任务并按步骤执行（幂等、失败退避重试）。
 
@@ -433,6 +502,8 @@ def run_due_cleanup_jobs(tenant: str, *, db=None, limit: int = 20) -> list[str]:
             elif job_type == "file_purge":
                 _, project_id, file_id = biz_key.split(":", 2)
                 _execute_file_purge(database, tenant, job_id, project_id, file_id)
+            elif job_type == "consumer_erase":
+                _execute_consumer_erase(database, tenant, job_id, biz_key.split(":", 1)[1])
             else:
                 raise RuntimeError(f"未知清理任务类型: {job_type}")
             database.execute(

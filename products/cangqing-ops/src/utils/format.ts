@@ -31,6 +31,12 @@ export function formatPercent(value?: number | null): string {
   return `${(value * 100).toFixed(1)}%`
 }
 
+/** 数字千分位展示（无数据返回「—」，不填假 0）。 */
+export function formatNumber(value?: number | null): string {
+  if (value === null || value === undefined || Number.isNaN(value)) return '—'
+  return value.toLocaleString('zh-CN', { maximumFractionDigits: 2 })
+}
+
 /** 秒 → 中文可读时长。 */
 export function formatDuration(seconds?: number | null): string {
   if (seconds === null || seconds === undefined) return '—'

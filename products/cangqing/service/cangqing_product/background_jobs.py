@@ -24,6 +24,11 @@ JOB_TYPES = (
     "announcement_read_cleanup",
     "announcement_expire",
     "notification_archive",
+    "analytics_daily_aggregate",
+    "knowledge_ingest",
+    "knowledge_index_cleanup",
+    "knowledge_index_repair",
+    "knowledge_index_rebuild",
 )
 
 _JOB_COLUMNS = (
@@ -421,3 +426,58 @@ def job_events(db: Any, job_id: str, tenant: str) -> list[dict[str, Any]]:
         ))
         for row in rows
     ]
+
+
+def default_handlers(tenant: str, *, db: Any = None) -> dict[str, Callable[[dict[str, Any]], None]]:
+    """统一业务 handler 注册表：通知/公告 + O5 知识加工/索引 + 经营日聚合。
+
+    仅在调度/任务扫描时惰性组装，避免模块导入环。
+    """
+    handlers: dict[str, Callable[[dict[str, Any]], None]] = {}
+    try:
+        from cangqing_product.notifications import HANDLERS as notification_handlers
+
+        handlers.update(notification_handlers)
+    except Exception:  # noqa: BLE001 - 可选模块未就绪不影响其他任务
+        logger.warning("加载通知类后台任务 handler 失败", exc_info=True)
+    try:
+        from cangqing_product.knowledge_ingestion import HANDLERS as knowledge_handlers
+
+        handlers.update(knowledge_handlers)
+    except Exception:  # noqa: BLE001
+        logger.warning("加载知识加工后台任务 handler 失败", exc_info=True)
+    try:
+        from cangqing_product.user_analytics import aggregate_daily
+
+        def _analytics(payload: dict[str, Any]) -> None:
+            aggregate_daily(
+                str(payload.get("stat_date") or ""),
+                str(payload.get("tenant") or tenant),
+                db=db,
+            )
+
+        handlers["analytics_daily_aggregate"] = _analytics
+    except Exception:  # noqa: BLE001
+        logger.debug("经营日聚合 handler 不可用", exc_info=True)
+    return handlers
+
+
+def run_due_for_tenant(tenant: str, *, db: Any = None, limit: int = 20) -> dict[str, int]:
+    """扫描并执行指定租户到期的统一后台任务（供 Scheduler 维护循环调用）。"""
+    database = db if db is not None else _db(tenant)
+    return run_due_jobs(
+        tenant, default_handlers(tenant, db=database), db=database, limit=limit,
+    )
+
+
+def due_tenants(db: Any, *, limit: int = 20) -> list[str]:
+    """列出当前存在到期 pending 或租约过期 running 任务的租户（跨租户维护扫描用）。"""
+    now_iso = _iso()
+    rows = db.query(
+        "SELECT DISTINCT tenant_id FROM background_job WHERE "
+        "(status = 'pending' AND (run_at IS NULL OR run_at <= ?)) OR "
+        "(status = 'running' AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?) "
+        "ORDER BY tenant_id LIMIT ?",
+        (now_iso, now_iso, max(1, min(int(limit or 20), 100))),
+    )
+    return [str(row[0]) for row in rows if row and row[0]]

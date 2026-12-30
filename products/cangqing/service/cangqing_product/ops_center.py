@@ -99,6 +99,42 @@ ACTION_LABELS: dict[str, str] = {
     "ops.role.delete": "删除运营角色",
     "ops.audit.view": "查看审计详情",
     "ops.audit.export": "导出操作审计",
+    "ops.user.read": "查看用户列表/详情",
+    "ops.user.pii.view": "查看用户完整手机号",
+    "ops.user.disable": "封禁用户",
+    "ops.user.enable": "解封用户",
+    "ops.user.force_logout": "强制用户下线",
+    "ops.user.deletion_process": "注销处理",
+    "ops.user.erase_consumer_data": "消费端数据清理",
+    "ops.analytics.export": "导出经营分析",
+    "ops.feedback.update": "处理用户反馈",
+    "ops.minor_mode.pending": "未成年人模式配置待确认拦截",
+    "ops.minor_mode.publish_pending": "未成年人模式发布待确认拦截",
+    "knowledge.scene.create": "新建知识场景",
+    "knowledge.scene.update": "编辑知识场景",
+    "knowledge.scene.activate": "启用知识场景",
+    "knowledge.scene.disable": "停用知识场景",
+    "knowledge.scene.archive": "归档知识场景",
+    "knowledge.scene.delete": "删除知识场景",
+    "knowledge.base.create": "新建知识库",
+    "knowledge.base.update": "编辑知识库",
+    "knowledge.base.activate": "启用知识库",
+    "knowledge.base.disable": "停用知识库",
+    "knowledge.base.archive": "归档知识库",
+    "knowledge.base.delete": "删除知识库",
+    "knowledge.document.upload": "上传知识文档",
+    "knowledge.document.download": "下载知识文档",
+    "knowledge.document.delete": "删除知识文档",
+    "knowledge.document.retry": "重试知识加工",
+    "knowledge.metadata_schema.update": "更新元数据 Schema",
+    "knowledge.metadata_schema.rollback": "回滚元数据 Schema",
+    "knowledge.retrieval_config.update": "更新检索配置",
+    "knowledge.retrieval_config.rollback": "回滚检索配置",
+    "knowledge.agent_binding.create": "授权 Agent 知识场景",
+    "knowledge.agent_binding.revoke": "撤销 Agent 知识场景授权",
+    "knowledge.agent_access_mode.update": "变更 Agent 知识访问模式",
+    "knowledge.index.rebuild": "重建知识库索引",
+    "knowledge.index.cleanup": "清理知识索引",
 }
 
 TARGET_TYPE_LABELS: dict[str, str] = {
@@ -109,6 +145,16 @@ TARGET_TYPE_LABELS: dict[str, str] = {
     "ops_skill": "技能",
     "privacy_document": "隐私协议",
     "ops_audit": "审计记录",
+    "consumer_user": "消费用户",
+    "ops_analytics": "经营分析",
+    "ops_feedback": "用户反馈",
+    "minor_mode_policy": "未成年人模式策略",
+    "knowledge_scene": "知识场景",
+    "knowledge_base": "知识库",
+    "knowledge_scene_document": "知识场景文档",
+    "knowledge_document_version": "知识文档版本",
+    "knowledge_scene_agent_binding": "Agent 场景绑定",
+    "knowledge_index_outbox": "知识索引补偿",
 }
 
 FIELD_LABELS: dict[str, str] = {
@@ -152,6 +198,22 @@ def _mask_text(value: str) -> str:
     text = _PHONE_RE.sub(lambda m: f"{m.group(1)}****{m.group(3)}", value)
     text = _EMAIL_RE.sub(lambda m: f"{m.group(1)}***{m.group(2)}", text)
     return text
+
+
+def _mask_account(value: str) -> str:
+    """登录记录账号脱敏（手机号/邮箱/其他标识均不返回原文）。"""
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    if "@" in text:
+        local, _, domain = text.partition("@")
+        return f"{local[:2]}***@{domain}"
+    digits = re.sub(r"\D", "", text)
+    if len(digits) >= 7:
+        return f"{digits[:3]}****{digits[-4:]}"
+    if len(text) <= 2:
+        return "***"
+    return f"{text[:2]}***{text[-2:]}"
 
 
 def _readable(value: Any) -> str:
@@ -781,6 +843,149 @@ def create_ops_center_router() -> APIRouter:
                     after={"action": item["action"], "target_type": item["target_type"]},
                 )
                 return JSONResponse({"item": item})
+        except Exception:  # noqa: BLE001
+            return _storage_unavailable()
+
+    # =============================================== O9 统一登录记录（运营 / 消费脱敏）
+    @router.get("/api/ops/login-records")
+    async def ops_login_records(
+        request: Request,
+        scope: str = "ops",
+        keyword: str | None = None,
+        username: str | None = None,
+        result: str | None = None,
+        start: str | None = None,
+        end: str | None = None,
+        page: int = 1,
+        page_size: int = 20,
+    ) -> JSONResponse:
+        """统一登录记录：scope=ops 读 ops_login_attempt（ops.audit.read）；
+        scope=consumer 读 auth_session 脱敏会话摘要（ops.user.read 或 ops.audit.read），
+        不暴露私人会话内容，IP/账号脱敏，不伪造数据。
+        """
+        try:
+            if scope not in ("ops", "consumer"):
+                return JSONResponse({"detail": "scope 仅支持 ops|consumer"}, status_code=400)
+            with _ops_db() as db:
+                perms = ("ops.audit.read",) if scope == "ops" else ("ops.user.read", "ops.audit.read")
+                context, _granted, error = _guard(db, request, perms)
+                if error is not None:
+                    return error
+                assert context is not None
+                kw = str(keyword or username or "").strip()[:64]
+                res = str(result or "").strip()
+                start_iso, ok = _parse_time(start)
+                if not ok:
+                    return JSONResponse({"detail": "开始时间格式不正确"}, status_code=400)
+                end_iso, ok = _parse_time(end)
+                if not ok:
+                    return JSONResponse({"detail": "结束时间格式不正确"}, status_code=400)
+                page_no = max(1, int(page or 1))
+                size = max(1, min(int(page_size or 20), 100))
+
+                if scope == "ops":
+                    clauses = ["1=1"]
+                    params: list[Any] = []
+                    if kw:
+                        clauses.append("LOWER(username) LIKE ?")
+                        params.append(f"%{kw.lower()}%")
+                    if res:
+                        clauses.append("result = ?")
+                        params.append(res)
+                    if start_iso:
+                        clauses.append("created_at >= ?")
+                        params.append(start_iso)
+                    if end_iso:
+                        clauses.append("created_at <= ?")
+                        params.append(end_iso)
+                    where = " WHERE " + " AND ".join(clauses)
+                    total_rows = db.query(f"SELECT COUNT(*) FROM ops_login_attempt{where}", params)
+                    total = int(total_rows[0][0]) if total_rows else 0
+                    rows = db.query(
+                        "SELECT attempt_id, username, ip, result, reason, created_at "
+                        f"FROM ops_login_attempt{where} ORDER BY created_at DESC, attempt_id DESC "
+                        "LIMIT ? OFFSET ?",
+                        [*params, size, (page_no - 1) * size],
+                    )
+                    items = [{
+                        "attempt_id": str(r[0]),
+                        "username": str(r[1] or ""),
+                        "ip": _mask_ip(str(r[2] or "")),
+                        "result": str(r[3] or ""),
+                        "reason": str(r[4] or ""),
+                        "created_at": r[5],
+                    } for r in rows]
+                    return JSONResponse({
+                        "scope": "ops", "items": items, "total": total,
+                        "page": page_no, "page_size": size,
+                        "boundary": "运营端登录记录（账号/结果/原因/IP 脱敏）",
+                    })
+
+                now_iso = _iso(_now())
+                clauses = ["1=1", "COALESCE(user_id, '') <> ''"]
+                params = []
+                if kw:
+                    clauses.append("(user_id LIKE ? OR username LIKE ?)")
+                    params.extend([f"%{kw}%", f"%{kw}%"])
+                if res == "active":
+                    clauses.append("revoked_at IS NULL AND expires_at > ?")
+                    params.append(now_iso)
+                elif res == "revoked":
+                    clauses.append("revoked_at IS NOT NULL")
+                elif res == "expired":
+                    clauses.append("revoked_at IS NULL AND expires_at <= ?")
+                    params.append(now_iso)
+                if start_iso:
+                    clauses.append("created_at >= ?")
+                    params.append(start_iso)
+                if end_iso:
+                    clauses.append("created_at <= ?")
+                    params.append(end_iso)
+                where = " WHERE " + " AND ".join(clauses)
+                total_rows = db.query(f"SELECT COUNT(*) FROM auth_session{where}", params)
+                total = int(total_rows[0][0]) if total_rows else 0
+                try:
+                    rows = db.query(
+                        "SELECT id, user_id, username, client_type, device_info, user_agent, "
+                        "created_at, last_seen_at, expires_at, revoked_at, revoked_reason "
+                        f"FROM auth_session{where} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
+                        [*params, size, (page_no - 1) * size],
+                    )
+                except Exception:  # noqa: BLE001 - 074 未迁移时退回基础列
+                    rows = db.query(
+                        "SELECT id, '', username, '', '', user_agent, created_at, last_seen_at, "
+                        "expires_at, revoked_at, revoked_reason "
+                        f"FROM auth_session{where} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
+                        [*params, size, (page_no - 1) * size],
+                    )
+                items = []
+                for r in rows:
+                    revoked_at = r[9]
+                    expires_at = str(r[8] or "")
+                    if revoked_at:
+                        status = "revoked"
+                    elif expires_at and expires_at <= now_iso:
+                        status = "expired"
+                    else:
+                        status = "active"
+                    items.append({
+                        "session_id": str(r[0]),
+                        "user_id": str(r[1] or ""),
+                        "username_masked": _mask_account(str(r[2] or "")),
+                        "client_type": str(r[3] or ""),
+                        "device_summary": (str(r[4] or "") or str(r[5] or ""))[:120],
+                        "created_at": r[6],
+                        "last_seen_at": r[7],
+                        "revoked_at": revoked_at,
+                        "revoked_reason": str(r[10] or "")[:120],
+                        "status": status,
+                        "ip_masked": "",
+                    })
+                return JSONResponse({
+                    "scope": "consumer", "items": items, "total": total,
+                    "page": page_no, "page_size": size,
+                    "boundary": "消费端登录/会话记录（user_id 与账号脱敏、设备摘要、会话状态；不展示私人会话与文件内容）",
+                })
         except Exception:  # noqa: BLE001
             return _storage_unavailable()
 

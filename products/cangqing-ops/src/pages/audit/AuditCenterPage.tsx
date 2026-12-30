@@ -7,6 +7,7 @@ import {
   Descriptions,
   Drawer,
   Input,
+  Segmented,
   Select,
   Table,
   Tabs,
@@ -22,7 +23,8 @@ import {
   type AuditFacet,
   type AuditFilters,
   type AuditListItem,
-  type LoginAttempt,
+  type LoginRecordScope,
+  type UnifiedLoginRecord,
 } from '../../api/opsAudit'
 import { useAuth } from '../../auth/AuthContext'
 import DiffSummary, { type DiffItem } from '../../components/sensitive/DiffSummary'
@@ -45,6 +47,24 @@ const LOGIN_RESULT_OPTIONS = [
   { value: 'locked', label: '锁定' },
 ]
 
+const CONSUMER_LOGIN_STATUS_OPTIONS = [
+  { value: 'active', label: '有效会话' },
+  { value: 'revoked', label: '已下线' },
+  { value: 'expired', label: '已过期' },
+]
+
+const CONSUMER_LOGIN_STATUS_MAP: Record<string, string> = {
+  active: '有效会话',
+  revoked: '已下线',
+  expired: '已过期',
+}
+
+const CLIENT_TYPE_MAP: Record<string, string> = {
+  web: '网页版',
+  miniapp: '小程序',
+  wechat_channel: '微信渠道',
+}
+
 const LOGIN_REASON_MAP: Record<string, string> = {
   ok: '登录成功',
   invalid_credentials: '账号或密码错误',
@@ -62,6 +82,10 @@ const TARGET_TYPE_OPTIONS = [
   { value: 'ops_skill', label: '技能' },
   { value: 'privacy_document', label: '隐私协议' },
   { value: 'ops_audit', label: '审计记录' },
+  { value: 'consumer_user', label: '消费用户' },
+  { value: 'ops_feedback', label: '用户反馈' },
+  { value: 'minor_mode_policy', label: '未成年人模式策略' },
+  { value: 'ops_analytics', label: '经营分析' },
 ]
 
 function rangeToIso(range: RangeValue): { start?: string; end?: string } {
@@ -84,6 +108,7 @@ export default function AuditCenterPage() {
   const { hasPerm } = useAuth()
   const canOpsAudit = hasPerm('ops.audit.read')
   const canBillingAudit = hasPerm('billing.audit.read')
+  const canUserRead = hasPerm('ops.user.read')
 
   const tabItems = useMemo(() => {
     const items: Array<{ key: string; label: string; children: React.ReactNode }> = []
@@ -93,13 +118,13 @@ export default function AuditCenterPage() {
     if (canBillingAudit) {
       items.push({ key: 'billing', label: '计费审计', children: <BillingAuditTab /> })
     }
-    if (canOpsAudit) {
+    if (canOpsAudit || canUserRead) {
       items.push({ key: 'login', label: '登录记录', children: <LoginAuditTab /> })
     }
     return items
-  }, [canOpsAudit, canBillingAudit])
+  }, [canOpsAudit, canBillingAudit, canUserRead])
 
-  const defaultKey = canOpsAudit ? 'ops' : 'billing'
+  const defaultKey = canOpsAudit ? 'ops' : canBillingAudit ? 'billing' : 'login'
 
   return (
     <div className="cq-ops-page">
@@ -542,19 +567,24 @@ function OpsAuditTab() {
 }
 
 function LoginAuditTab() {
-  const [draftUsername, setDraftUsername] = useState('')
+  const { hasPerm } = useAuth()
+  const canOps = hasPerm('ops.audit.read')
+  const canConsumer = hasPerm('ops.user.read') || hasPerm('ops.audit.read')
+  const [scope, setScope] = useState<LoginRecordScope>(canOps ? 'ops' : 'consumer')
+  const [draftKeyword, setDraftKeyword] = useState('')
   const [draftResult, setDraftResult] = useState<string | undefined>(undefined)
   const [draftRange, setDraftRange] = useState<RangeValue>(null)
   const [filters, setFilters] = useState<{
-    username?: string
+    keyword?: string
     result?: string
     start?: string
     end?: string
   }>({})
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
-  const [items, setItems] = useState<LoginAttempt[]>([])
+  const [items, setItems] = useState<UnifiedLoginRecord[]>([])
   const [total, setTotal] = useState(0)
+  const [boundary, setBoundary] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<unknown>(null)
 
@@ -563,12 +593,13 @@ function LoginAuditTab() {
       setLoading(true)
       setError(null)
       try {
-        const response = await opsAuditApi.loginAttempts(
-          { ...filters, page, page_size: pageSize },
+        const response = await opsAuditApi.loginRecords(
+          { scope, ...filters, page, page_size: pageSize },
           signal,
         )
         setItems(response.items ?? [])
         setTotal(response.total ?? 0)
+        setBoundary(response.boundary ?? '')
       } catch (err) {
         if (signal?.aborted) return
         setError(err)
@@ -578,7 +609,7 @@ function LoginAuditTab() {
         if (!signal?.aborted) setLoading(false)
       }
     },
-    [filters, page, pageSize],
+    [scope, filters, page, pageSize],
   )
 
   useEffect(() => {
@@ -590,7 +621,7 @@ function LoginAuditTab() {
   function applyFilters() {
     const range = rangeToIso(draftRange)
     setFilters({
-      username: draftUsername.trim() || undefined,
+      keyword: draftKeyword.trim() || undefined,
       result: draftResult || undefined,
       start: range.start,
       end: range.end,
@@ -599,14 +630,28 @@ function LoginAuditTab() {
   }
 
   function resetFilters() {
-    setDraftUsername('')
+    setDraftKeyword('')
     setDraftResult(undefined)
     setDraftRange(null)
     setFilters({})
     setPage(1)
   }
 
-  const columns: ColumnsType<LoginAttempt> = [
+  function switchScope(next: LoginRecordScope) {
+    setScope(next)
+    setDraftResult(undefined)
+    setFilters({})
+    setPage(1)
+  }
+
+  const scopeOptions = [
+    ...(canOps ? [{ value: 'ops', label: '运营端登录' }] : []),
+    ...(canConsumer ? [{ value: 'consumer', label: '消费端登录 / 会话（脱敏）' }] : []),
+  ]
+
+  const resultOptions = scope === 'ops' ? LOGIN_RESULT_OPTIONS : CONSUMER_LOGIN_STATUS_OPTIONS
+
+  const opsColumns: ColumnsType<UnifiedLoginRecord> = [
     {
       title: '时间',
       dataIndex: 'created_at',
@@ -614,7 +659,7 @@ function LoginAuditTab() {
       width: 180,
       render: (value: string) => formatDateTime(value),
     },
-    { title: '账号', dataIndex: 'username', key: 'username' },
+    { title: '账号', dataIndex: 'username', key: 'username', render: (value: string) => value || '—' },
     {
       title: '结果',
       dataIndex: 'result',
@@ -636,32 +681,96 @@ function LoginAuditTab() {
     },
   ]
 
+  const consumerColumns: ColumnsType<UnifiedLoginRecord> = [
+    {
+      title: '会话创建时间',
+      dataIndex: 'created_at',
+      key: 'created_at',
+      width: 180,
+      render: (value: string) => formatDateTime(value),
+    },
+    {
+      title: '用户（脱敏）',
+      key: 'user',
+      width: 240,
+      render: (_, record) => (
+        <div className="cq-ops-stack-tight">
+          <span className="cq-ops-code">{record.user_id || '—'}</span>
+          <span className="cq-ops-inline-muted">{record.username_masked || '—'}</span>
+        </div>
+      ),
+    },
+    {
+      title: '客户端',
+      dataIndex: 'client_type',
+      key: 'client_type',
+      width: 100,
+      render: (value: string) => CLIENT_TYPE_MAP[value] ?? (value || '—'),
+    },
+    {
+      title: '设备摘要',
+      dataIndex: 'device_summary',
+      key: 'device_summary',
+      render: (value: string) => value || '—',
+    },
+    {
+      title: '最近活跃',
+      dataIndex: 'last_seen_at',
+      key: 'last_seen_at',
+      width: 180,
+      render: (value: string) => formatDateTime(value),
+    },
+    {
+      title: '会话状态',
+      key: 'status',
+      width: 180,
+      render: (_, record) => (
+        <Tag color={record.status === 'active' ? 'green' : record.status === 'revoked' ? 'default' : 'orange'}>
+          {CONSUMER_LOGIN_STATUS_MAP[record.status ?? ''] ?? (record.status || '—')}
+          {record.status === 'revoked' && record.revoked_reason ? `（${record.revoked_reason}）` : ''}
+        </Tag>
+      ),
+    },
+  ]
+
   return (
     <div className="cq-ops-stack">
       <Alert
         type="info"
         showIcon
-        title="当前展示运营端登录记录（账号/结果/原因/IP 脱敏）"
-        description="消费端登录记录按权限边界随 O2 用户管理接入，当前暂未开通，不伪造数据。"
+        title="运营端登录记录（账号/结果/原因/IP 脱敏）与消费端登录/会话记录（脱敏摘要，不展示私人会话与文件内容）"
+        description={
+          boundary ||
+          '消费端登录记录按权限边界展示脱敏/合规字段（user_id、账号脱敏、客户端、设备摘要、会话状态）；分页与筛选由服务端控制。'
+        }
       />
+      <div className="cq-ops-row">
+        <Segmented
+          value={scope}
+          options={scopeOptions}
+          onChange={(value) => switchScope(value as LoginRecordScope)}
+        />
+      </div>
       <div className="cq-ops-filter-bar">
         <div className="cq-ops-filter-item">
-          <span className="cq-ops-form-hint">账号</span>
+          <span className="cq-ops-form-hint">
+            {scope === 'ops' ? '运营账号' : '用户 user_id / 手机号关键字'}
+          </span>
           <Input
             allowClear
-            placeholder="运营账号"
-            value={draftUsername}
-            onChange={(event) => setDraftUsername(event.target.value)}
+            placeholder={scope === 'ops' ? '运营账号' : 'user_id 或手机号'}
+            value={draftKeyword}
+            onChange={(event) => setDraftKeyword(event.target.value)}
             onPressEnter={applyFilters}
           />
         </div>
         <div className="cq-ops-filter-item">
-          <span className="cq-ops-form-hint">结果</span>
+          <span className="cq-ops-form-hint">{scope === 'ops' ? '结果' : '会话状态'}</span>
           <Select
             allowClear
-            placeholder="全部结果"
+            placeholder="全部"
             style={{ width: 140 }}
-            options={LOGIN_RESULT_OPTIONS}
+            options={resultOptions}
             value={draftResult}
             onChange={(value) => setDraftResult(value)}
           />
@@ -699,15 +808,23 @@ function LoginAuditTab() {
           onRetry={() => void load()}
         />
       ) : (
-        <Table<LoginAttempt>
+        <Table<UnifiedLoginRecord>
           size="small"
-          rowKey="attempt_id"
+          rowKey={(record) => record.attempt_id || record.session_id || ''}
           loading={loading}
-          columns={columns}
+          columns={scope === 'ops' ? opsColumns : consumerColumns}
           dataSource={items}
+          scroll={scope === 'ops' ? undefined : { x: 1100 }}
           locale={{
             emptyText: (
-              <EmptyState title="暂无登录记录" description="运营账号登录后将在此记录结果与脱敏 IP" />
+              <EmptyState
+                title="暂无登录记录"
+                description={
+                  scope === 'ops'
+                    ? '运营账号登录后将在此记录结果与脱敏 IP'
+                    : '消费端 Web / 小程序登录会话将在此展示脱敏摘要'
+                }
+              />
             ),
           }}
           pagination={{

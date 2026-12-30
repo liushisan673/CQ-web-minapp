@@ -851,6 +851,41 @@ class SimulateIn(BaseModel):
     reasoning_tokens: int = 0
 
 
+ROUNDING_MODES = ("ceil", "round", "floor")
+
+
+class PricingVersionIn(BaseModel):
+    base_tokens_per_credit: int = Field(gt=0)
+    rounding_mode: str = "ceil"
+    effective_at: str = ""
+
+
+class PricingVersionPatchIn(BaseModel):
+    base_tokens_per_credit: int | None = None
+    rounding_mode: str | None = None
+    effective_at: str | None = None
+
+
+class PublishIn(BaseModel):
+    effective_at: str = ""
+
+
+class ModelPricingIn(BaseModel):
+    model_name: str = Field(min_length=1, max_length=120)
+    input_multiplier: Any = "1"
+    output_multiplier: Any = "1"
+    cache_read_multiplier: Any = "1"
+    cache_write_multiplier: Any = "1"
+    reasoning_multiplier: Any = "1"
+    cost_input_micro: int = Field(default=0, ge=0)
+    cost_output_micro: int = Field(default=0, ge=0)
+
+
+class ResourcePricingIn(BaseModel):
+    resource_key: str = Field(min_length=1, max_length=120)
+    unit_price_micro: int = Field(default=0, ge=0)
+
+
 def create_billing_router() -> APIRouter:
     router = APIRouter()
 
@@ -1336,6 +1371,545 @@ def create_billing_router() -> APIRouter:
         except Exception:  # noqa: BLE001
             return _storage_unavailable()
 
+    # ---------------------------------------------------------- 运营端：定价（价格版本/模型倍率/资源定价）
+    # 测试版接口：结构先行，真实财务/产品口径确认后再调整；草稿不影响生效版本，发布后立即生效。
+    @router.get("/api/billing/ops/pricing-versions")
+    async def ops_pricing_versions(request: Request) -> JSONResponse:
+        db = _db()
+        _session, error = _ops_guard(db, request, "billing.read")
+        if error is not None:
+            return error
+        try:
+            rows = db.query(
+                "SELECT v.pricing_version_id, v.version_no, v.base_tokens_per_credit, v.rounding_mode, "
+                "v.status, v.effective_at, v.created_by, v.created_at, "
+                "(SELECT COUNT(*) FROM model_pricing m WHERE m.pricing_version_id = v.pricing_version_id) AS model_count, "
+                "(SELECT COUNT(*) FROM resource_pricing r WHERE r.pricing_version_id = v.pricing_version_id) AS resource_count "
+                "FROM pricing_version v ORDER BY v.version_no DESC",
+            )
+            items = [_pricing_version_dict(r) for r in rows]
+            active_id = next((item["pricing_version_id"] for item in items if item["status"] == "active"), "")
+            return JSONResponse({"items": items, "active_version_id": active_id, "total": len(items)})
+        except Exception:  # noqa: BLE001
+            return _storage_unavailable()
+
+    @router.post("/api/billing/ops/pricing-versions")
+    async def ops_pricing_version_create(body: PricingVersionIn, request: Request) -> JSONResponse:
+        db = _db()
+        session, reason, _idem, error = _ops_write_guard(db, request, "billing.pricing.manage")
+        if error is not None:
+            return error
+        assert session is not None
+        rounding = str(body.rounding_mode or "ceil").strip().lower()
+        if rounding not in ROUNDING_MODES:
+            return JSONResponse({"detail": "rounding_mode 仅支持 ceil|round|floor"}, status_code=400)
+        if int(body.base_tokens_per_credit or 0) <= 0:
+            return JSONResponse({"detail": "base_tokens_per_credit 必须大于 0"}, status_code=400)
+        try:
+            max_rows = db.query("SELECT COALESCE(MAX(version_no), 0) FROM pricing_version")
+            next_no = int(max_rows[0][0]) + 1 if max_rows else 1
+            version_id = f"pv-{_uid()}"
+            now = _iso()
+            db.execute(
+                "INSERT INTO pricing_version (pricing_version_id, version_no, base_tokens_per_credit, "
+                "rounding_mode, status, effective_at, created_by, created_at) "
+                "VALUES (?,?,?,?,'draft',?,?,?)",
+                (version_id, next_no, int(body.base_tokens_per_credit), rounding,
+                 body.effective_at or None, session["account"]["username"], now),
+            )
+            billing_audit(
+                db, request, action="billing.pricing_version.create", target_type="pricing_version",
+                target_id=version_id, actor_account_id=session["account"]["account_id"],
+                actor_name=session["account"]["username"], reason=reason,
+                after={"version_no": next_no, "base_tokens_per_credit": int(body.base_tokens_per_credit),
+                       "rounding_mode": rounding},
+            )
+            rows = db.query(
+                "SELECT v.pricing_version_id, v.version_no, v.base_tokens_per_credit, v.rounding_mode, "
+                "v.status, v.effective_at, v.created_by, v.created_at, 0, 0 FROM pricing_version v "
+                "WHERE v.pricing_version_id = ?", (version_id,),
+            )
+            return JSONResponse({"pricing_version": _pricing_version_dict(rows[0])}, status_code=201)
+        except Exception:  # noqa: BLE001
+            return _storage_unavailable()
+
+    @router.get("/api/billing/ops/pricing-versions/{version_id}")
+    async def ops_pricing_version_detail(version_id: str, request: Request) -> JSONResponse:
+        db = _db()
+        _session, error = _ops_guard(db, request, "billing.read")
+        if error is not None:
+            return error
+        try:
+            rows = db.query(
+                "SELECT v.pricing_version_id, v.version_no, v.base_tokens_per_credit, v.rounding_mode, "
+                "v.status, v.effective_at, v.created_by, v.created_at, "
+                "(SELECT COUNT(*) FROM model_pricing m WHERE m.pricing_version_id = v.pricing_version_id), "
+                "(SELECT COUNT(*) FROM resource_pricing r WHERE r.pricing_version_id = v.pricing_version_id) "
+                "FROM pricing_version v WHERE v.pricing_version_id = ?", (version_id,),
+            )
+            if not rows:
+                return JSONResponse({"detail": "价格版本不存在"}, status_code=404)
+            models = db.query(
+                "SELECT model_pricing_id, pricing_version_id, model_name, input_multiplier, "
+                "output_multiplier, cache_read_multiplier, cache_write_multiplier, reasoning_multiplier, "
+                "cost_input_micro, cost_output_micro, created_at FROM model_pricing "
+                "WHERE pricing_version_id = ? ORDER BY model_name", (version_id,),
+            )
+            resources = db.query(
+                "SELECT resource_pricing_id, pricing_version_id, resource_key, unit_price_micro, created_at "
+                "FROM resource_pricing WHERE pricing_version_id = ? ORDER BY resource_key", (version_id,),
+            )
+            return JSONResponse({
+                "pricing_version": _pricing_version_dict(rows[0]),
+                "models": [_model_pricing_dict(r) for r in models],
+                "resources": [_resource_pricing_dict(r) for r in resources],
+            })
+        except Exception:  # noqa: BLE001
+            return _storage_unavailable()
+
+    @router.patch("/api/billing/ops/pricing-versions/{version_id}")
+    async def ops_pricing_version_patch(version_id: str, body: PricingVersionPatchIn, request: Request) -> JSONResponse:
+        db = _db()
+        session, reason, _idem, error = _ops_write_guard(db, request, "billing.pricing.manage")
+        if error is not None:
+            return error
+        assert session is not None
+        try:
+            rows = db.query(
+                "SELECT status, base_tokens_per_credit, rounding_mode, effective_at FROM pricing_version "
+                "WHERE pricing_version_id = ?", (version_id,),
+            )
+            if not rows:
+                return JSONResponse({"detail": "价格版本不存在"}, status_code=404)
+            if str(rows[0][0]) != "draft":
+                return JSONResponse({"detail": "仅草稿价格版本可编辑；改价请复制新版本", "code": "pricing_version_not_draft"},
+                                    status_code=409)
+            updates: list[str] = []
+            params: list[Any] = []
+            after: dict[str, Any] = {}
+            before: dict[str, Any] = {
+                "base_tokens_per_credit": int(rows[0][1]), "rounding_mode": str(rows[0][2]),
+                "effective_at": str(rows[0][3] or ""),
+            }
+            if body.base_tokens_per_credit is not None:
+                if int(body.base_tokens_per_credit) <= 0:
+                    return JSONResponse({"detail": "base_tokens_per_credit 必须大于 0"}, status_code=400)
+                updates.append("base_tokens_per_credit = ?")
+                params.append(int(body.base_tokens_per_credit))
+                after["base_tokens_per_credit"] = int(body.base_tokens_per_credit)
+            if body.rounding_mode is not None:
+                rounding = str(body.rounding_mode).strip().lower()
+                if rounding not in ROUNDING_MODES:
+                    return JSONResponse({"detail": "rounding_mode 仅支持 ceil|round|floor"}, status_code=400)
+                updates.append("rounding_mode = ?")
+                params.append(rounding)
+                after["rounding_mode"] = rounding
+            if body.effective_at is not None:
+                updates.append("effective_at = ?")
+                params.append(body.effective_at or None)
+                after["effective_at"] = body.effective_at or ""
+            if not updates:
+                return JSONResponse({"detail": "无可更新字段"}, status_code=400)
+            db.execute(
+                f"UPDATE pricing_version SET {', '.join(updates)} WHERE pricing_version_id = ?",
+                (*params, version_id),
+            )
+            billing_audit(
+                db, request, action="billing.pricing_version.update", target_type="pricing_version",
+                target_id=version_id, actor_account_id=session["account"]["account_id"],
+                actor_name=session["account"]["username"], reason=reason, before=before, after=after,
+            )
+            updated = db.query(
+                "SELECT v.pricing_version_id, v.version_no, v.base_tokens_per_credit, v.rounding_mode, "
+                "v.status, v.effective_at, v.created_by, v.created_at, "
+                "(SELECT COUNT(*) FROM model_pricing m WHERE m.pricing_version_id = v.pricing_version_id), "
+                "(SELECT COUNT(*) FROM resource_pricing r WHERE r.pricing_version_id = v.pricing_version_id) "
+                "FROM pricing_version v WHERE v.pricing_version_id = ?", (version_id,),
+            )
+            return JSONResponse({"pricing_version": _pricing_version_dict(updated[0])})
+        except Exception:  # noqa: BLE001
+            return _storage_unavailable()
+
+    @router.post("/api/billing/ops/pricing-versions/{version_id}/publish")
+    async def ops_pricing_version_publish(version_id: str, request: Request,
+                                          body: PublishIn | None = None) -> JSONResponse:
+        db = _db()
+        session, reason, _idem, error = _ops_write_guard(db, request, "billing.pricing.manage")
+        if error is not None:
+            return error
+        assert session is not None
+        try:
+            rows = db.query(
+                "SELECT status, base_tokens_per_credit, version_no FROM pricing_version "
+                "WHERE pricing_version_id = ?", (version_id,),
+            )
+            if not rows:
+                return JSONResponse({"detail": "价格版本不存在"}, status_code=404)
+            if str(rows[0][0]) != "draft":
+                return JSONResponse({"detail": "仅草稿价格版本可发布；已发布/已归档版本不可重复发布",
+                                     "code": "pricing_version_not_draft"}, status_code=409)
+            if int(rows[0][1]) <= 0:
+                return JSONResponse({"detail": "基础兑换比例必须大于 0 才能发布"}, status_code=409)
+            now = _iso()
+            effective = (body.effective_at if body and body.effective_at else "") or now
+            old_active = db.query("SELECT pricing_version_id, version_no FROM pricing_version WHERE status = 'active'")
+            with db.transaction():
+                db.execute(
+                    "UPDATE pricing_version SET status = 'archived' WHERE status = 'active' AND pricing_version_id <> ?",
+                    (version_id,),
+                )
+                db.execute(
+                    "UPDATE pricing_version SET status = 'active', effective_at = ? WHERE pricing_version_id = ?",
+                    (effective, version_id),
+                )
+            billing_audit(
+                db, request, action="billing.pricing_version.publish", target_type="pricing_version",
+                target_id=version_id, actor_account_id=session["account"]["account_id"],
+                actor_name=session["account"]["username"], reason=reason,
+                before={"active_version_id": str(old_active[0][0]) if old_active else ""},
+                after={"active_version_id": version_id, "version_no": int(rows[0][2]),
+                       "effective_at": effective},
+            )
+            return JSONResponse({"pricing_version_id": version_id, "status": "active",
+                                 "version_no": int(rows[0][2]), "effective_at": effective})
+        except Exception:  # noqa: BLE001
+            return _storage_unavailable()
+
+    @router.post("/api/billing/ops/pricing-versions/{version_id}/archive")
+    async def ops_pricing_version_archive(version_id: str, request: Request) -> JSONResponse:
+        db = _db()
+        session, reason, _idem, error = _ops_write_guard(db, request, "billing.pricing.manage")
+        if error is not None:
+            return error
+        assert session is not None
+        try:
+            rows = db.query("SELECT status FROM pricing_version WHERE pricing_version_id = ?", (version_id,))
+            if not rows:
+                return JSONResponse({"detail": "价格版本不存在"}, status_code=404)
+            before_status = str(rows[0][0])
+            if before_status == "archived":
+                return JSONResponse({"pricing_version_id": version_id, "status": "archived"})
+            db.execute(
+                "UPDATE pricing_version SET status = 'archived' WHERE pricing_version_id = ?",
+                (version_id,),
+            )
+            billing_audit(
+                db, request, action="billing.pricing_version.archive", target_type="pricing_version",
+                target_id=version_id, actor_account_id=session["account"]["account_id"],
+                actor_name=session["account"]["username"], reason=reason,
+                before={"status": before_status}, after={"status": "archived"},
+            )
+            return JSONResponse({"pricing_version_id": version_id, "status": "archived"})
+        except Exception:  # noqa: BLE001
+            return _storage_unavailable()
+
+    @router.post("/api/billing/ops/pricing-versions/{version_id}/copy")
+    async def ops_pricing_version_copy(version_id: str, request: Request) -> JSONResponse:
+        db = _db()
+        session, reason, _idem, error = _ops_write_guard(db, request, "billing.pricing.manage")
+        if error is not None:
+            return error
+        assert session is not None
+        try:
+            rows = db.query(
+                "SELECT pricing_version_id, version_no, base_tokens_per_credit, rounding_mode "
+                "FROM pricing_version WHERE pricing_version_id = ?", (version_id,),
+            )
+            if not rows:
+                return JSONResponse({"detail": "价格版本不存在"}, status_code=404)
+            max_rows = db.query("SELECT COALESCE(MAX(version_no), 0) FROM pricing_version")
+            next_no = int(max_rows[0][0]) + 1 if max_rows else 1
+            new_id = f"pv-{_uid()}"
+            now = _iso()
+            db.execute(
+                "INSERT INTO pricing_version (pricing_version_id, version_no, base_tokens_per_credit, "
+                "rounding_mode, status, effective_at, created_by, created_at) "
+                "VALUES (?,?,?,?,'draft',NULL,?,?)",
+                (new_id, next_no, int(rows[0][2]), str(rows[0][3]),
+                 session["account"]["username"], now),
+            )
+            models = db.query(
+                "SELECT model_name, input_multiplier, output_multiplier, cache_read_multiplier, "
+                "cache_write_multiplier, reasoning_multiplier, cost_input_micro, cost_output_micro "
+                "FROM model_pricing WHERE pricing_version_id = ?", (version_id,),
+            )
+            for m in models:
+                db.execute(
+                    "INSERT INTO model_pricing (model_pricing_id, pricing_version_id, model_name, "
+                    "input_multiplier, output_multiplier, cache_read_multiplier, cache_write_multiplier, "
+                    "reasoning_multiplier, cost_input_micro, cost_output_micro, created_at) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                    (f"mp-{_uid()}", new_id, str(m[0]), str(m[1]), str(m[2]), str(m[3]),
+                     str(m[4]), str(m[5]), int(m[6]), int(m[7]), now),
+                )
+            resources = db.query(
+                "SELECT resource_key, unit_price_micro FROM resource_pricing WHERE pricing_version_id = ?",
+                (version_id,),
+            )
+            for r in resources:
+                db.execute(
+                    "INSERT INTO resource_pricing (resource_pricing_id, pricing_version_id, resource_key, "
+                    "unit_price_micro, created_at) VALUES (?,?,?,?,?)",
+                    (f"rp-{_uid()}", new_id, str(r[0]), int(r[1]), now),
+                )
+            billing_audit(
+                db, request, action="billing.pricing_version.copy", target_type="pricing_version",
+                target_id=new_id, actor_account_id=session["account"]["account_id"],
+                actor_name=session["account"]["username"], reason=reason,
+                before={"source_version_id": version_id, "version_no": int(rows[0][1])},
+                after={"version_no": next_no, "models": len(models), "resources": len(resources)},
+            )
+            created = db.query(
+                "SELECT v.pricing_version_id, v.version_no, v.base_tokens_per_credit, v.rounding_mode, "
+                "v.status, v.effective_at, v.created_by, v.created_at, "
+                "(SELECT COUNT(*) FROM model_pricing m WHERE m.pricing_version_id = v.pricing_version_id), "
+                "(SELECT COUNT(*) FROM resource_pricing r WHERE r.pricing_version_id = v.pricing_version_id) "
+                "FROM pricing_version v WHERE v.pricing_version_id = ?", (new_id,),
+            )
+            return JSONResponse({"pricing_version": _pricing_version_dict(created[0])}, status_code=201)
+        except Exception:  # noqa: BLE001
+            return _storage_unavailable()
+
+    @router.put("/api/billing/ops/pricing-versions/{version_id}/models")
+    async def ops_model_pricing_upsert(version_id: str, body: ModelPricingIn, request: Request) -> JSONResponse:
+        db = _db()
+        session, reason, _idem, error = _ops_write_guard(db, request, "billing.pricing.manage")
+        if error is not None:
+            return error
+        assert session is not None
+        try:
+            rows = db.query("SELECT status FROM pricing_version WHERE pricing_version_id = ?", (version_id,))
+            if not rows:
+                return JSONResponse({"detail": "价格版本不存在"}, status_code=404)
+            if str(rows[0][0]) != "draft":
+                return JSONResponse({"detail": "仅草稿价格版本可编辑模型倍率；请先复制新版本",
+                                     "code": "pricing_version_not_draft"}, status_code=409)
+            model_name = str(body.model_name or "").strip()[:120]
+            if not model_name:
+                return JSONResponse({"detail": "model_name 不能为空"}, status_code=400)
+            multipliers: dict[str, str] = {}
+            for field_name in ("input_multiplier", "output_multiplier", "cache_read_multiplier",
+                               "cache_write_multiplier", "reasoning_multiplier"):
+                raw = getattr(body, field_name)
+                try:
+                    val = float(raw)
+                except (TypeError, ValueError):
+                    return JSONResponse({"detail": f"{field_name} 需为有效数字"}, status_code=400)
+                if val < 0:
+                    return JSONResponse({"detail": f"{field_name} 不能为负"}, status_code=400)
+                multipliers[field_name] = str(raw).strip()
+            existing = db.query(
+                "SELECT model_pricing_id FROM model_pricing WHERE pricing_version_id = ? AND model_name = ?",
+                (version_id, model_name),
+            )
+            now = _iso()
+            before = None
+            if existing:
+                before_row = db.query(
+                    "SELECT input_multiplier, output_multiplier, cache_read_multiplier, "
+                    "cache_write_multiplier, reasoning_multiplier, cost_input_micro, cost_output_micro "
+                    "FROM model_pricing WHERE model_pricing_id = ?", (str(existing[0][0]),),
+                )
+                if before_row:
+                    before = {
+                        "input_multiplier": str(before_row[0][0]), "output_multiplier": str(before_row[0][1]),
+                        "cache_read_multiplier": str(before_row[0][2]),
+                        "cache_write_multiplier": str(before_row[0][3]),
+                        "reasoning_multiplier": str(before_row[0][4]),
+                        "cost_input_micro": int(before_row[0][5]),
+                        "cost_output_micro": int(before_row[0][6]),
+                    }
+                db.execute(
+                    "UPDATE model_pricing SET input_multiplier = ?, output_multiplier = ?, "
+                    "cache_read_multiplier = ?, cache_write_multiplier = ?, reasoning_multiplier = ?, "
+                    "cost_input_micro = ?, cost_output_micro = ? WHERE model_pricing_id = ?",
+                    (multipliers["input_multiplier"], multipliers["output_multiplier"],
+                     multipliers["cache_read_multiplier"], multipliers["cache_write_multiplier"],
+                     multipliers["reasoning_multiplier"], int(body.cost_input_micro),
+                     int(body.cost_output_micro), str(existing[0][0])),
+                )
+                mp_id = str(existing[0][0])
+            else:
+                mp_id = f"mp-{_uid()}"
+                db.execute(
+                    "INSERT INTO model_pricing (model_pricing_id, pricing_version_id, model_name, "
+                    "input_multiplier, output_multiplier, cache_read_multiplier, cache_write_multiplier, "
+                    "reasoning_multiplier, cost_input_micro, cost_output_micro, created_at) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                    (mp_id, version_id, model_name, multipliers["input_multiplier"],
+                     multipliers["output_multiplier"], multipliers["cache_read_multiplier"],
+                     multipliers["cache_write_multiplier"], multipliers["reasoning_multiplier"],
+                     int(body.cost_input_micro), int(body.cost_output_micro), now),
+                )
+            after = {"model_name": model_name, **multipliers,
+                     "cost_input_micro": int(body.cost_input_micro),
+                     "cost_output_micro": int(body.cost_output_micro)}
+            billing_audit(
+                db, request, action="billing.model_pricing.upsert", target_type="model_pricing",
+                target_id=mp_id, actor_account_id=session["account"]["account_id"],
+                actor_name=session["account"]["username"], reason=reason, before=before, after=after,
+            )
+            row = db.query(
+                "SELECT model_pricing_id, pricing_version_id, model_name, input_multiplier, output_multiplier, "
+                "cache_read_multiplier, cache_write_multiplier, reasoning_multiplier, cost_input_micro, "
+                "cost_output_micro, created_at FROM model_pricing WHERE model_pricing_id = ?", (mp_id,),
+            )
+            return JSONResponse({"model": _model_pricing_dict(row[0])})
+        except Exception:  # noqa: BLE001
+            return _storage_unavailable()
+
+    @router.delete("/api/billing/ops/pricing-versions/{version_id}/models")
+    async def ops_model_pricing_delete(version_id: str, request: Request, model_name: str = "") -> JSONResponse:
+        db = _db()
+        session, reason, _idem, error = _ops_write_guard(db, request, "billing.pricing.manage")
+        if error is not None:
+            return error
+        assert session is not None
+        name = str(model_name or "").strip()
+        if not name:
+            return JSONResponse({"detail": "缺少 model_name"}, status_code=400)
+        try:
+            rows = db.query("SELECT status FROM pricing_version WHERE pricing_version_id = ?", (version_id,))
+            if not rows:
+                return JSONResponse({"detail": "价格版本不存在"}, status_code=404)
+            if str(rows[0][0]) != "draft":
+                return JSONResponse({"detail": "仅草稿价格版本可删除模型倍率", "code": "pricing_version_not_draft"},
+                                    status_code=409)
+            db.execute(
+                "DELETE FROM model_pricing WHERE pricing_version_id = ? AND model_name = ?",
+                (version_id, name),
+            )
+            billing_audit(
+                db, request, action="billing.model_pricing.delete", target_type="model_pricing",
+                target_id=f"{version_id}:{name}", actor_account_id=session["account"]["account_id"],
+                actor_name=session["account"]["username"], reason=reason,
+                before={"model_name": name}, after={"deleted": True},
+            )
+            return JSONResponse({"deleted": True, "model_name": name})
+        except Exception:  # noqa: BLE001
+            return _storage_unavailable()
+
+    @router.put("/api/billing/ops/pricing-versions/{version_id}/resources")
+    async def ops_resource_pricing_upsert(version_id: str, body: ResourcePricingIn, request: Request) -> JSONResponse:
+        db = _db()
+        session, reason, _idem, error = _ops_write_guard(db, request, "billing.pricing.manage")
+        if error is not None:
+            return error
+        assert session is not None
+        try:
+            rows = db.query("SELECT status FROM pricing_version WHERE pricing_version_id = ?", (version_id,))
+            if not rows:
+                return JSONResponse({"detail": "价格版本不存在"}, status_code=404)
+            if str(rows[0][0]) != "draft":
+                return JSONResponse({"detail": "仅草稿价格版本可编辑资源定价；请先复制新版本",
+                                     "code": "pricing_version_not_draft"}, status_code=409)
+            key = str(body.resource_key or "").strip()[:120]
+            if not key:
+                return JSONResponse({"detail": "resource_key 不能为空"}, status_code=400)
+            existing = db.query(
+                "SELECT resource_pricing_id, unit_price_micro FROM resource_pricing "
+                "WHERE pricing_version_id = ? AND resource_key = ?", (version_id, key),
+            )
+            if existing:
+                db.execute(
+                    "UPDATE resource_pricing SET unit_price_micro = ? WHERE resource_pricing_id = ?",
+                    (int(body.unit_price_micro), str(existing[0][0])),
+                )
+                rp_id = str(existing[0][0])
+                before = {"unit_price_micro": int(existing[0][1])}
+            else:
+                rp_id = f"rp-{_uid()}"
+                db.execute(
+                    "INSERT INTO resource_pricing (resource_pricing_id, pricing_version_id, resource_key, "
+                    "unit_price_micro, created_at) VALUES (?,?,?,?,?)",
+                    (rp_id, version_id, key, int(body.unit_price_micro), _iso()),
+                )
+                before = None
+            billing_audit(
+                db, request, action="billing.resource_pricing.upsert", target_type="resource_pricing",
+                target_id=rp_id, actor_account_id=session["account"]["account_id"],
+                actor_name=session["account"]["username"], reason=reason, before=before,
+                after={"resource_key": key, "unit_price_micro": int(body.unit_price_micro)},
+            )
+            row = db.query(
+                "SELECT resource_pricing_id, pricing_version_id, resource_key, unit_price_micro, created_at "
+                "FROM resource_pricing WHERE resource_pricing_id = ?", (rp_id,),
+            )
+            return JSONResponse({"resource": _resource_pricing_dict(row[0])})
+        except Exception:  # noqa: BLE001
+            return _storage_unavailable()
+
+    @router.delete("/api/billing/ops/pricing-versions/{version_id}/resources")
+    async def ops_resource_pricing_delete(version_id: str, request: Request, resource_key: str = "") -> JSONResponse:
+        db = _db()
+        session, reason, _idem, error = _ops_write_guard(db, request, "billing.pricing.manage")
+        if error is not None:
+            return error
+        assert session is not None
+        key = str(resource_key or "").strip()
+        if not key:
+            return JSONResponse({"detail": "缺少 resource_key"}, status_code=400)
+        try:
+            rows = db.query("SELECT status FROM pricing_version WHERE pricing_version_id = ?", (version_id,))
+            if not rows:
+                return JSONResponse({"detail": "价格版本不存在"}, status_code=404)
+            if str(rows[0][0]) != "draft":
+                return JSONResponse({"detail": "仅草稿价格版本可删除资源定价", "code": "pricing_version_not_draft"},
+                                    status_code=409)
+            db.execute(
+                "DELETE FROM resource_pricing WHERE pricing_version_id = ? AND resource_key = ?",
+                (version_id, key),
+            )
+            billing_audit(
+                db, request, action="billing.resource_pricing.delete", target_type="resource_pricing",
+                target_id=f"{version_id}:{key}", actor_account_id=session["account"]["account_id"],
+                actor_name=session["account"]["username"], reason=reason,
+                before={"resource_key": key}, after={"deleted": True},
+            )
+            return JSONResponse({"deleted": True, "resource_key": key})
+        except Exception:  # noqa: BLE001
+            return _storage_unavailable()
+
+    @router.get("/api/billing/ops/model-options")
+    async def ops_billing_model_options(request: Request) -> JSONResponse:
+        """模型名候选（供模型倍率配置输入提示）：来自模型供应商配置与既有模型倍率记录。"""
+        db = _db()
+        _session, error = _ops_guard(db, request, "billing.read")
+        if error is not None:
+            return error
+        try:
+            names: set[str] = set()
+            try:
+                for row in db.query("SELECT name, models_json, default_model FROM llm_provider"):
+                    raw = _json(row[1], [])
+                    if isinstance(raw, list):
+                        for item in raw:
+                            candidates: list[Any] = []
+                            if isinstance(item, str):
+                                candidates = [item]
+                            elif isinstance(item, dict):
+                                candidates = [item.get("id"), item.get("model"), item.get("name")]
+                            for candidate in candidates:
+                                if isinstance(candidate, str) and candidate.strip():
+                                    names.add(candidate.strip()[:120])
+                                    break
+                    default_model = str(row[2] or "").strip()
+                    if default_model:
+                        names.add(default_model[:120])
+            except Exception:  # noqa: BLE001 - 模型配置表未就绪时跳过
+                pass
+            for row in db.query("SELECT DISTINCT model_name FROM model_pricing"):
+                if str(row[0] or "").strip():
+                    names.add(str(row[0]).strip()[:120])
+            items = [{"model_name": name} for name in sorted(names)][:200]
+            return JSONResponse({
+                "items": items,
+                "sources": ["llm_provider.models_json/default_model", "model_pricing.model_name"],
+                "note": "测试版候选来源；可直接输入任意模型名",
+            })
+        except Exception:  # noqa: BLE001
+            return _storage_unavailable()
+
     @router.post("/api/billing/ops/simulate")
     async def ops_simulate(body: SimulateIn, request: Request) -> JSONResponse:
         db = _db()
@@ -1394,6 +1968,35 @@ def create_billing_router() -> APIRouter:
             return _storage_unavailable()
 
     return router
+
+
+def _pricing_version_dict(r: Any) -> dict[str, Any]:
+    return {
+        "pricing_version_id": str(r[0]), "version_no": int(r[1]),
+        "base_tokens_per_credit": int(r[2]), "rounding_mode": str(r[3]),
+        "status": str(r[4]), "effective_at": str(r[5] or ""),
+        "created_by": str(r[6] or ""), "created_at": str(r[7] or ""),
+        "model_count": int(r[8] or 0), "resource_count": int(r[9] or 0),
+    }
+
+
+def _model_pricing_dict(r: Any) -> dict[str, Any]:
+    return {
+        "model_pricing_id": str(r[0]), "pricing_version_id": str(r[1]),
+        "model_name": str(r[2]), "input_multiplier": str(r[3]),
+        "output_multiplier": str(r[4]), "cache_read_multiplier": str(r[5]),
+        "cache_write_multiplier": str(r[6]), "reasoning_multiplier": str(r[7]),
+        "cost_input_micro": int(r[8] or 0), "cost_output_micro": int(r[9] or 0),
+        "created_at": str(r[10] or ""),
+    }
+
+
+def _resource_pricing_dict(r: Any) -> dict[str, Any]:
+    return {
+        "resource_pricing_id": str(r[0]), "pricing_version_id": str(r[1]),
+        "resource_key": str(r[2]), "unit_price_micro": int(r[3] or 0),
+        "created_at": str(r[4] or ""),
+    }
 
 
 def _lot_dict(r: Any) -> dict[str, Any]:

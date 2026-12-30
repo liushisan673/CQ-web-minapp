@@ -91,7 +91,33 @@ class SchedulerService:
                 continue  # 其他实例已领取或已被修改
             result = await self._execute(item, store)
             executed.append(result)
+        try:
+            await asyncio.to_thread(self.run_background_jobs)
+        except Exception:  # noqa: BLE001 - 统一后台任务扫描失败不影响定时任务心跳
+            logger.warning("统一后台任务扫描失败", exc_info=True)
         return executed
+
+    def run_background_jobs(self, *, limit: int = 20) -> dict[str, int]:
+        """统一后台任务维护扫描（复用 background_job；含 O5 知识加工/索引补偿）。
+
+        缺少常驻 worker 时在原 Scheduler 心跳内补齐触发与恢复能力，不另建任务系统。
+        """
+        from cangqing_product import background_jobs as jobs
+
+        total: dict[str, int] = {}
+        for tenant in jobs.due_tenants(self.db, limit=50):
+            database = self.db if tenant == self.db.tenant_id else self.db.for_tenant(tenant)
+            try:
+                summary = jobs.run_due_for_tenant(tenant, db=database, limit=limit)
+            finally:
+                if database is not self.db:
+                    try:
+                        database.close()
+                    except Exception:  # noqa: BLE001
+                        pass
+            for key, value in summary.items():
+                total[key] = total.get(key, 0) + int(value or 0)
+        return total
 
     # --------------------------------------------------------------- 结果推送
     def _push_result(

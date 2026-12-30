@@ -49,7 +49,7 @@ def _record_db_duration(duration_ms: float) -> None:
     _metrics_module().record_db_duration(duration_ms)
 
 #: 迁移版本（与 deploy/migrations 文件名前缀对应）
-CURRENT_VERSION = "079"
+CURRENT_VERSION = "082"
 
 _DEFAULT_DATA_DIR = Path(os.environ.get("CQ_DATA_DIR", "data"))
 
@@ -72,6 +72,15 @@ TABLES = [
     "knowledge_document",
     "knowledge_chunk",
     "knowledge_folder",
+    "knowledge_scene",
+    "knowledge_base",
+    "knowledge_scene_document",
+    "knowledge_document_version",
+    "knowledge_scene_chunk",
+    "knowledge_scene_agent_binding",
+    "knowledge_ingest_run",
+    "knowledge_index_outbox",
+    "knowledge_config_version",
     "mcp_connector",
     "project",
     "project_file",
@@ -201,6 +210,14 @@ TABLES = [
     "payment_reconciliation_diff",
     "billing_payment_channel",
     "user_checkin",
+    "user_daily_stat",
+    "ops_metric_daily",
+    "client_daily_stat",
+    "device_stat_daily",
+    "ops_action_idempotency",
+    "ops_feedback",
+    "minor_mode_policy",
+    "minor_mode_policy_version",
 ]
 
 

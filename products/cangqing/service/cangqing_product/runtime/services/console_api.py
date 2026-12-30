@@ -4691,7 +4691,8 @@ def build_console_kernel_routes(app: FastAPI) -> None:
         return {"provider": provider.public()}
 
     @app.get("/knowledge/sources")
-    async def knowledge_sources(employee_id: str) -> dict[str, Any]:
+    async def knowledge_sources(request: Request, employee_id: str) -> dict[str, Any]:
+        _require_admin(request)
         db = _db()
         row = _get_employee_row(db, employee_id)
         if row is None:
@@ -4705,7 +4706,8 @@ def build_console_kernel_routes(app: FastAPI) -> None:
         }
 
     @app.post("/knowledge/search")
-    async def knowledge_search(body: KnowledgeSearchIn) -> dict[str, Any]:
+    async def knowledge_search(request: Request, body: KnowledgeSearchIn) -> dict[str, Any]:
+        _require_admin(request)
         db = _db()
         if _get_employee_row(db, body.employee_id) is None:
             raise HTTPException(404, f"员工不存在: {body.employee_id}")
@@ -4740,12 +4742,14 @@ def build_console_kernel_routes(app: FastAPI) -> None:
 
     @app.get("/knowledge/documents")
     async def knowledge_documents(
+        request: Request,
         employee_id: str,
         folder_id: str | None = None,
         keyword: str = "",
         page: int = 1,
         page_size: int = 10,
     ) -> dict[str, Any]:
+        _require_admin(request)
         db = _db()
         if _get_employee_row(db, employee_id) is None:
             raise HTTPException(404, f"员工不存在: {employee_id}")
@@ -4771,8 +4775,9 @@ def build_console_kernel_routes(app: FastAPI) -> None:
 
     @app.get("/knowledge/documents/{doc_id}")
     async def knowledge_document_detail(
-        employee_id: str, doc_id: str
+        request: Request, employee_id: str, doc_id: str
     ) -> dict[str, Any]:
+        _require_admin(request)
         db = _db()
         if _get_employee_row(db, employee_id) is None:
             raise HTTPException(404, f"员工不存在: {employee_id}")
@@ -4793,7 +4798,8 @@ def build_console_kernel_routes(app: FastAPI) -> None:
         }
 
     @app.get("/knowledge/documents/{doc_id}/download")
-    async def knowledge_document_download(employee_id: str, doc_id: str) -> Response:
+    async def knowledge_document_download(request: Request, employee_id: str, doc_id: str) -> Response:
+        _require_admin(request)
         db = _db()
         if _get_employee_row(db, employee_id) is None:
             raise HTTPException(404, f"员工不存在: {employee_id}")
@@ -4830,7 +4836,8 @@ def build_console_kernel_routes(app: FastAPI) -> None:
         )
 
     @app.get("/knowledge/folders")
-    async def knowledge_folders(employee_id: str) -> dict[str, Any]:
+    async def knowledge_folders(request: Request, employee_id: str) -> dict[str, Any]:
+        _require_admin(request)
         db = _db()
         if _get_employee_row(db, employee_id) is None:
             raise HTTPException(404, f"员工不存在: {employee_id}")

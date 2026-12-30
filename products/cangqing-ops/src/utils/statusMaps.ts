@@ -78,6 +78,44 @@ export const ANNOUNCEMENT_LEVEL_MAP: Record<string, string> = {
   warning: '重要',
 }
 
+// ------------------------------------------------------------------ O2 用户运营
+export const USER_STATUS_MAP: Record<string, string> = {
+  active: '正常',
+  disabled: '已封禁',
+  pending_deletion: '注销冷静期',
+  deleted: '已注销',
+}
+
+export const FEEDBACK_STATUS_MAP: Record<string, string> = {
+  pending: '待处理',
+  in_progress: '处理中',
+  resolved: '已解决',
+  rejected: '已驳回',
+}
+
+export const FEEDBACK_CATEGORY_MAP: Record<string, string> = {
+  other: '其他',
+  bug: '功能异常',
+  suggestion: '建议',
+  complaint: '投诉',
+  content: '内容问题',
+  account: '账号问题',
+}
+
+export const FEEDBACK_CLIENT_MAP: Record<string, string> = {
+  web: '网页版',
+  miniapp: '小程序',
+  wechat_channel: '微信渠道',
+}
+
+export const CLEANUP_JOB_STATUS_MAP: Record<string, string> = {
+  pending: '待执行',
+  running: '执行中',
+  succeeded: '已完成',
+  failed: '失败',
+  cancelled: '已取消',
+}
+
 // ------------------------------------------------------------------ O3 计费运营
 export const BILLING_PACKAGE_STATUS_MAP: Record<string, string> = {
   draft: '草稿',
