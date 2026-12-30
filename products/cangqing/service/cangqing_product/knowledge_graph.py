@@ -2740,8 +2740,8 @@ def enqueue_graph_extract(
         "job_type": JOB_TYPE,
         "status": str(job.get("status") or "pending"),
         "biz_key": biz_key,
-        "provider": config["provider"],
-        "model": config["model"],
+        "provider": provider,
+        "model": str(config.get("model") or "default"),
     }
 
 
