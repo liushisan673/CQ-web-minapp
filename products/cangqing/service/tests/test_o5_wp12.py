@@ -220,6 +220,30 @@ def test_wp12_document_asset_sync_review_lifecycle_and_backfill(env):
     assert len(detail2["reviews"]) == 3 and any(r["reason"] == "正式发布" for r in detail2["reviews"])
     assert set(runtime._load_valid_chunks(db, scope, chunk_ids)) == set(chunk_ids)
 
+    # 新版本加工期间继续使用旧发布版本；新版本切换后撤销旧审核并重新走发布门槛。
+    up2 = _upload(
+        db, scene["id"], base["id"], filename="note.md",
+        content="# 函数新版本\\n\\n函数单调性更新内容与示例。\\n",
+    )
+    during = assets.get_asset_detail(db, TENANT, scene["id"], asset["id"])
+    assert during["status"] == "published" and during["review_status"] == "approved"
+    outcome2 = ingestion.process_ingest_run(db, TENANT, up2["ingest_run_id"])
+    assert outcome2["status"] == "succeeded"
+    after_reprocess = assets.get_asset_detail(db, TENANT, scene["id"], asset["id"])
+    assert after_reprocess["status"] == "ready"
+    assert after_reprocess["review_status"] == "none"
+    chunk_ids2 = [str(row[0]) for row in db.query(
+        "SELECT id FROM knowledge_scene_chunk WHERE document_id = ? AND document_version_id = ?",
+        (up2["document_id"], up2["version_id"]),
+    )]
+    assert chunk_ids2 and runtime._load_valid_chunks(db, scope, chunk_ids2) == {}
+    assert runtime._load_valid_chunks(db, scope, chunk_ids) == {}
+    for action in ("submit_review", "approve", "publish"):
+        assets.add_asset_review(db, TENANT, scene["id"], asset["id"], "ops-1", {
+            "action": action, "reason": f"新版本{action}",
+        })
+    assert set(runtime._load_valid_chunks(db, scope, chunk_ids2)) == set(chunk_ids2)
+
     # 回填：模拟历史文档缺少资产
     db.execute(
         "UPDATE knowledge_scene_document SET asset_id = '' WHERE id = ? AND tenant_id = ?",
