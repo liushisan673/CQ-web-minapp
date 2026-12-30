@@ -83,7 +83,7 @@ const BASE_STATUS_LABEL: Record<string, string> = {
   active: '已启用', disabled: '已停用', archived: '已归档',
 }
 const DOC_STATUS_LABEL: Record<string, string> = {
-  uploaded: '待处理', queued: '排队中', processing: '处理中', ready: '可检索',
+  uploaded: '待处理', queued: '排队中', processing: '处理中', ready: '加工完成',
   failed: '失败', paused: '已暂停', deleted: '已删除',
 }
 const RUN_STATUS_LABEL: Record<string, string> = {
