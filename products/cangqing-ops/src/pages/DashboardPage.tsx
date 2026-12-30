@@ -185,9 +185,9 @@ export default function DashboardPage() {
         analyticsApi.overview(filters, signal),
         analyticsApi.activity(filters, signal),
         analyticsApi.retention(filters, signal),
-        analyticsApi.conversion({ from: filters.from, to: filters.to }, signal),
+        analyticsApi.conversion({}, signal),
         analyticsApi.credits({ from: filters.from, to: filters.to }, signal),
-        analyticsApi.cost({ from: filters.from, to: filters.to }, signal),
+        analyticsApi.cost({}, signal),
         analyticsApi.distribution(filters, signal),
         analyticsApi.devices(filters, signal),
       ])
