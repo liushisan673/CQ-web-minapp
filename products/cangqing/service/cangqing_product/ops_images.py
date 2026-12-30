@@ -87,7 +87,7 @@ def create_ops_images_router() -> APIRouter:
         q: str = "", image_type: str = "", stage: str = "", grade: str = "",
         subject: str = "", textbook_version: str = "", source_type: str = "",
         status: str = "", review_status: str = "", document_id: str = "",
-        limit: str = "20", offset: str = "0",
+        knowledge_base_id: str = "", limit: str = "20", offset: str = "0",
     ) -> JSONResponse:
         tenant = platform_tenant()
         with _ops_db() as db:
@@ -96,18 +96,20 @@ def create_ops_images_router() -> APIRouter:
                 db, tenant, scene_id, q=q, image_type=image_type, stage=stage,
                 grade=grade, subject=subject, textbook_version=textbook_version,
                 source_type=source_type, status=status, review_status=review_status,
-                document_id=document_id, limit=limit, offset=offset,
+                document_id=document_id, knowledge_base_id=knowledge_base_id, limit=limit, offset=offset,
             )
             return _page(
                 request, [_with_content_url(scene_id, item) for item in items], page,
             )
 
     @router.get("/api/ops/knowledge/scenes/{scene_id}/images/facets")
-    async def image_facets(scene_id: str, request: Request) -> JSONResponse:
+    async def image_facets(
+        scene_id: str, request: Request, knowledge_base_id: str = "",
+    ) -> JSONResponse:
         tenant = platform_tenant()
         with _ops_db() as db:
             _auth(db, request, "ops.knowledge.read")
-            return _ok(request, images_mod.get_image_facets(db, tenant, scene_id))
+            return _ok(request, images_mod.get_image_facets(db, tenant, scene_id, knowledge_base_id))
 
     @router.post("/api/ops/knowledge/scenes/{scene_id}/images")
     async def upload_image(
@@ -126,6 +128,7 @@ def create_ops_images_router() -> APIRouter:
         license_type: str = Form(""),
         source_note: str = Form(""),
         metadata: str = Form(""),
+        knowledge_base_id: str = Form(""),
     ) -> JSONResponse:
         tenant = platform_tenant()
         with _ops_db() as db:
@@ -137,6 +140,7 @@ def create_ops_images_router() -> APIRouter:
                 "textbook_version": textbook_version, "chapter_path": chapter_path,
                 "knowledge_points": knowledge_points, "tags": tags,
                 "license_type": license_type, "source_note": source_note,
+                "knowledge_base_id": knowledge_base_id,
                 "metadata": _parse_json_object(metadata, "metadata"),
             }
             data = images_mod.create_image_from_upload(
