@@ -615,6 +615,11 @@ def create_image_from_upload(
 ) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
     payload = body if isinstance(body, dict) else {}
+    knowledge_base_id = _resolve_image_base_id(
+        db, tenant_id, scene_id,
+        str(payload.get("knowledge_base_id") or ""),
+        str(payload.get("source_document_id") or ""),
+    )
     clean_name = os.path.basename(str(file_name or "").replace("\\", "/")).strip()
     if not clean_name or len(clean_name) > 200:
         raise O5Error("KNOWLEDGE_INVALID_INPUT", "图片文件名不合法", 422)
@@ -636,8 +641,8 @@ def create_image_from_upload(
     now = _now()
     existing_rows = db.query(
         f"SELECT {_IMAGE_COLUMNS} FROM knowledge_image_asset "
-        "WHERE tenant_id = ? AND scene_id = ? AND sha256 = ?",
-        (tenant_id, scene_id, sha256),
+        "WHERE tenant_id = ? AND scene_id = ? AND knowledge_base_id = ? AND sha256 = ?",
+        (tenant_id, scene_id, knowledge_base_id, sha256),
     )
     if existing_rows:
         existing = _image_dict(existing_rows[0])
@@ -663,7 +668,7 @@ def create_image_from_upload(
     asset_id = new_id()
     storage = get_knowledge_storage()
     key = storage.generate_object_key(
-        tenant_id=tenant_id, scene_id=scene_id, knowledge_base_id="images",
+        tenant_id=tenant_id, scene_id=scene_id, knowledge_base_id=knowledge_base_id or "legacy-images",
         document_id=image_id, version_id="img",
     )
     try:
@@ -691,7 +696,7 @@ def create_image_from_upload(
             source_page=0, source_bbox={}, source_file_name=clean_name, caption="",
             extraction_method="manual_upload", extractor_version="v1", ocr_text="",
             description_source="", license_type=license_type, source_note=source_note,
-            metadata=extra_meta, now=now,
+            metadata=extra_meta, now=now, knowledge_base_id=knowledge_base_id,
         )
         _append_source(
             db, tenant_id, scene_id, asset_id,
@@ -725,14 +730,17 @@ def register_extracted_image(
 ) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
     source_type = _validate_source_type(source_type)
+    knowledge_base_id = _resolve_image_base_id(
+        db, tenant_id, scene_id, "", source_document_id,
+    )
     sha = str(sha256 or "").strip().lower()
     if not sha:
         raise O5Error("KNOWLEDGE_INVALID_INPUT", "缺少图片 sha256", 422)
     now = _now()
     existing_rows = db.query(
         f"SELECT {_IMAGE_COLUMNS} FROM knowledge_image_asset "
-        "WHERE tenant_id = ? AND scene_id = ? AND sha256 = ?",
-        (tenant_id, scene_id, sha),
+        "WHERE tenant_id = ? AND scene_id = ? AND knowledge_base_id = ? AND sha256 = ?",
+        (tenant_id, scene_id, knowledge_base_id, sha),
     )
     if existing_rows:
         existing = _image_dict(existing_rows[0])
@@ -797,7 +805,7 @@ def register_extracted_image(
             source_file_name=file_name, caption=caption, extraction_method=extraction_method or source_type,
             extractor_version=extractor_version, ocr_text=ocr_text,
             description_source="", license_type="", source_note="",
-            metadata=metadata or {}, now=now,
+            metadata=metadata or {}, now=now, knowledge_base_id=knowledge_base_id,
         )
         _append_source(
             db, tenant_id, scene_id, asset_id,
