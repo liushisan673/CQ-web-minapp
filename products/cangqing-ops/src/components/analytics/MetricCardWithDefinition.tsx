@@ -79,12 +79,12 @@ export default function MetricCardWithDefinition({ label, value, hint, definitio
         <div className="cq-ops-metric-card-title">
           {icon && <span className="cq-ops-metric-icon" aria-hidden="true">{icon}</span>}
           <div className="cq-ops-stat-label">
-          {label}
-          {tip && (
-            <Tooltip title={tip} placement="top">
-              <InfoCircleOutlined className="cq-ops-metric-info" aria-label={`${label}口径说明`} />
-            </Tooltip>
-          )}
+            {label}
+            {tip && (
+              <Tooltip title={tip} placement="top">
+                <InfoCircleOutlined className="cq-ops-metric-info" aria-label={`${label}口径说明`} />
+              </Tooltip>
+            )}
           </div>
         </div>
         {!available && <Tag color="default">未开通</Tag>}
