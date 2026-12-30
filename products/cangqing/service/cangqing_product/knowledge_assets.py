@@ -650,7 +650,11 @@ def sync_document_asset(
         # 新版本完成后必须重新审核；同一已发布版本的普通列表/详情同步不得撤销发布。
         next_review_status = "none" if version_changed else old_review_status
         next_status = status
-        if not version_changed and old_status == "published" and status != "archived" and version_id:
+        if old_status == "archived":
+            # 资产归档是运营决策，文档列表/详情同步不能将其自动恢复。
+            next_status = "archived"
+            next_review_status = old_review_status
+        elif not version_changed and old_status == "published" and status != "archived" and version_id:
             # 新版本尚未切换 current_version_id 时继续服务旧的已发布版本；新版本切换后必须重新审核。
             next_status = "published"
         if (
