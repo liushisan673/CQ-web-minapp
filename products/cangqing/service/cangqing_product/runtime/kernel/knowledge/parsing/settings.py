@@ -41,7 +41,7 @@ DEFAULTS: dict[str, Any] = {
     "ocr_suspected_filter": True,
     "ocr_image_min_width": 80,
     "ocr_image_min_height": 40,
-    "ocr_image_min_edge_ratio": 0.015,
+    "ocr_image_min_edge_ratio": 0.0035,
     "memory_high_watermark_percent": 85,
     "max_queue": 20,
     "docx_heading_heuristic": True,
