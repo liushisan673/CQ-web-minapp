@@ -16,6 +16,7 @@ from cangqing_product import knowledge_exams as exams
 from cangqing_product import knowledge_graph as graph
 from cangqing_product import knowledge_images as images
 from cangqing_product import knowledge_ingestion as ingestion
+from cangqing_product import knowledge_assets as assets
 from cangqing_product import knowledge_scene_documents as docs
 from cangqing_product import knowledge_scenes as scenes
 from cangqing_product import knowledge_standards as standards
@@ -101,6 +102,15 @@ def _png(color: str = "#3366cc", size: tuple[int, int] = (64, 48)) -> bytes:
     return out.getvalue()
 
 
+def _publish_document(db, scene_id, document_id):
+    asset = assets.sync_document_asset(db, TENANT, scene_id, document_id)
+    for action in ("submit_review", "approve", "publish"):
+        assets.add_asset_review(db, TENANT, scene_id, asset["id"], "ops-1", {
+            "action": action, "reason": f"文档{action}",
+        })
+    return asset
+
+
 def _setup_scene(db, key="s-wp18", name="调用质量场景"):
     scene = scenes.create_scene(db, TENANT, "ops-1", {
         "scene_key": key, "name": name, "scene_type": "education",
@@ -111,6 +121,7 @@ def _setup_scene(db, key="s-wp18", name="调用质量场景"):
         raw="# 第一章 力学\n\n力是物体对物体的作用，浮力方向竖直向上。\n".encode("utf-8"),
     )
     assert ingestion.process_ingest_run(db, TENANT, up["ingest_run_id"])["status"] == "succeeded"
+    _publish_document(db, scene["id"], up["document_id"])
     scene = scenes.activate_scene(db, TENANT, "ops-1", scene["id"])
     return scene, base, up
 
