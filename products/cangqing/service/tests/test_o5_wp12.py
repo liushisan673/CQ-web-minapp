@@ -223,7 +223,7 @@ def test_wp12_document_asset_sync_review_lifecycle_and_backfill(env):
     # 新版本加工期间继续使用旧发布版本；新版本切换后撤销旧审核并重新走发布门槛。
     up2 = _upload(
         db, scene["id"], base["id"], filename="note.md",
-        content="# 函数新版本\\n\\n函数单调性更新内容与示例。\\n",
+        content="# 函数新版本\n\n函数单调性更新内容与示例。\n",
     )
     during = assets.get_asset_detail(db, TENANT, scene["id"], asset["id"])
     assert during["status"] == "published" and during["review_status"] == "approved"
