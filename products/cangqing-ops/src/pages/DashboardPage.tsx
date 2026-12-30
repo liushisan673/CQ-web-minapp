@@ -591,6 +591,7 @@ export default function DashboardPage() {
           <div className="cq-ops-analytics-section-head">
             <div>
               <h3><WalletOutlined /> 付费转化与会员概况（全量）</h3>
+            <p>累计口径，不受日期和客户端筛选；转化率分子/分母尚待财务确认，因此只展示可核对计数。</p>
               {conversion && <DefinitionNote definition={conversion as unknown as Record<string, unknown>} />}
             </div>
           </div>
@@ -625,6 +626,7 @@ export default function DashboardPage() {
           <div className="cq-ops-analytics-section-head">
             <div>
               <h3><WalletOutlined /> 积分与金额（所选日期范围）</h3>
+            <p>按日期范围汇总，当前账务指标不按 Web / 小程序拆分。</p>
               {credits && <DefinitionNote definition={credits as unknown as Record<string, unknown>} />}
             </div>
           </div>
@@ -655,6 +657,7 @@ export default function DashboardPage() {
         <div className="cq-ops-analytics-section-head">
           <div>
             <h3><BarChartOutlined /> 成本（全量累计）</h3>
+            <p>当前成本数据为累计值，尚未提供可靠的日期维度，避免显示误导性的筛选结果。</p>
             {cost && <DefinitionNote definition={cost as unknown as Record<string, unknown>} />}
           </div>
         </div>
