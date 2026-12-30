@@ -1,6 +1,6 @@
 """知识库检索配置：嵌入模型与向量库（控制台页面可配置）。
 
-默认离线可用：内置本地 ONNX 嵌入（``all-MiniLM-L6-v2``，384 维）+
+默认离线可用：内置本地 ONNX BGE small zh v1.5（512 维）+
 Chroma 持久化向量库（``CQ_DATA_DIR/chroma``，可用 ``CQ_CHROMA_DIR`` 覆盖）；
 配置存在 ``system_setting`` 的 ``retrieval`` 键，不写入代码。
 旧配置 ``embedding.provider=hash`` / ``vector.backend=local`` 读取时自动映射为
@@ -107,10 +107,12 @@ class RetrievalSettingsStore:
         raw_provider = str(item.get("provider") or DEFAULT_EMBEDDING["provider"])
         provider = _normalize_provider(raw_provider)
         model = str(item.get("model") or "").strip()
+        legacy_local_model = provider == "local_onnx" and model not in (
+            "", "BAAI/bge-small-zh-v1.5", "bge-small-zh-v1.5"
+        )
         if provider == "local_onnx":
-            # 旧 hash 配置（或未填模型名）映射到新默认模型（WP11：BGE-small-zh-v1.5）
-            if raw_provider == "hash" or not model:
-                model = str(DEFAULT_EMBEDDING["model"])
+            # 所有历史本地模型配置统一归一到唯一 BGE 模型，禁止沿用旧模型维度/池化参数。
+            model = str(DEFAULT_EMBEDDING["model"])
         default_tokens = int(DEFAULT_EMBEDDING["max_tokens"])
         if provider == "local_onnx":
             try:
@@ -122,7 +124,10 @@ class RetrievalSettingsStore:
             except Exception:  # noqa: BLE001
                 pass
         stored_tokens = item.get("max_tokens")
-        resolved_tokens = int(stored_tokens) if stored_tokens not in (None, "", 0) else default_tokens
+        resolved_tokens = (
+            DEFAULT_EMBEDDING["max_tokens"] if provider == "local_onnx"
+            else (int(stored_tokens) if stored_tokens not in (None, "", 0) else default_tokens)
+        )
         preset: dict[str, Any] = {}
         if provider == "local_onnx":
             try:
@@ -133,27 +138,29 @@ class RetrievalSettingsStore:
                 preset = {}
         stored_dim = item.get("dimension")
         resolved_dim = (
-            int(stored_dim) if stored_dim not in (None, "", 0)
-            else int(preset.get("dimension") or 0)
+            512 if provider == "local_onnx"
+            else (int(stored_dim) if stored_dim not in (None, "", 0) else int(preset.get("dimension") or 0))
         )
         stored_pooling = str(item.get("pooling") or "").strip().lower()
-        resolved_pooling = stored_pooling or str(preset.get("pooling") or "").strip().lower()
+        resolved_pooling = "cls" if provider == "local_onnx" else (
+            stored_pooling or str(preset.get("pooling") or "").strip().lower()
+        )
         stored_prefix = item.get("query_prefix")
         resolved_prefix = (
-            str(stored_prefix) if stored_prefix not in (None, "")
-            else str(preset.get("query_prefix") or "")
+            str(preset.get("query_prefix") or "") if provider == "local_onnx"
+            else (str(stored_prefix) if stored_prefix not in (None, "") else str(preset.get("query_prefix") or ""))
         )
         return {
             "provider": provider,
             "model": model,
             "base_url": str(item.get("base_url") or DEFAULT_EMBEDDING["base_url"]).rstrip("/"),
             "timeout": int(item.get("timeout") or DEFAULT_EMBEDDING["timeout"]),
-            "model_dir": str(item.get("model_dir") or "").strip(),
+            "model_dir": "" if legacy_local_model else str(item.get("model_dir") or "").strip(),
             "max_tokens": max(16, min(resolved_tokens, 8192)),
             "dimension": max(0, min(resolved_dim, 16384)),
             "pooling": resolved_pooling,
             "query_prefix": resolved_prefix,
-            "model_version": str(item.get("model_version") or preset.get("model_version") or "").strip(),
+            "model_version": str(preset.get("model_version") or "") if provider == "local_onnx" else str(item.get("model_version") or preset.get("model_version") or "").strip(),
         }
 
     def vector(self) -> dict[str, Any]:
@@ -261,7 +268,7 @@ class RetrievalSettingsStore:
             raise ValueError(f"不支持的向量库: {vector_backend}")
         model = str(embedding_model).strip()
         if provider == "local_onnx":
-            model = model or str(DEFAULT_EMBEDDING["model"])
+            model = str(DEFAULT_EMBEDDING["model"])
         elif provider == "ollama" and not model:
             raise ValueError("Ollama 嵌入需要填写模型名，如 nomic-embed-text")
         if vector_value == "qdrant" and not str(vector_url).strip():
@@ -277,8 +284,7 @@ class RetrievalSettingsStore:
 
             cipher = CredentialCipher().encrypt(str(rerank_api_key).strip())
 
-        # WP11：未显式传入的模型参数按模型预设补齐（默认 BGE small zh：512/cls/query 前缀），
-        # 显式传入的值保持兼容（如旧测试 save(MiniLM) 仍按 MiniLM 预设 256/mean）。
+        # 本地 ONNX 固定使用 BGE small zh v1.5 参数，忽略旧模型残留的维度/池化/前缀。
         preset: dict[str, Any] = {}
         if provider == "local_onnx":
             try:
@@ -287,15 +293,16 @@ class RetrievalSettingsStore:
                 preset = get_model_preset(model)
             except Exception:  # noqa: BLE001
                 preset = {}
-        resolved_max_tokens = int(embedding_max_tokens or preset.get("max_tokens") or DEFAULT_EMBEDDING["max_tokens"])
-        resolved_dimension = int(embedding_dimension or preset.get("dimension") or 0)
-        resolved_pooling = str(embedding_pooling or preset.get("pooling") or "").strip().lower()
+        resolved_max_tokens = int(preset.get("max_tokens") or DEFAULT_EMBEDDING["max_tokens"]) if provider == "local_onnx" else int(embedding_max_tokens or preset.get("max_tokens") or DEFAULT_EMBEDDING["max_tokens"])
+        resolved_dimension = int(preset.get("dimension") or 512) if provider == "local_onnx" else int(embedding_dimension or preset.get("dimension") or 0)
+        resolved_pooling = str(preset.get("pooling") or "cls") if provider == "local_onnx" else str(embedding_pooling or preset.get("pooling") or "").strip().lower()
         resolved_prefix = (
-            str(embedding_query_prefix)
-            if str(embedding_query_prefix or "") != ""
-            else str(preset.get("query_prefix") or "")
+            str(preset.get("query_prefix") or "") if provider == "local_onnx" else (
+                str(embedding_query_prefix) if str(embedding_query_prefix or "") != ""
+                else str(preset.get("query_prefix") or "")
+            )
         )
-        resolved_version = str(embedding_model_version or preset.get("model_version") or "").strip()
+        resolved_version = str(preset.get("model_version") or "") if provider == "local_onnx" else str(embedding_model_version or preset.get("model_version") or "").strip()
 
         value = {
             "embedding": {
