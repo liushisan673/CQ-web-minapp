@@ -263,6 +263,48 @@ def _setup_assets(db, scene_id, up):
     }
 
 
+def test_wp17_ingestion_queues_optional_graph_extraction(env, monkeypatch):
+    db, _store = env
+    scene = scenes.create_scene(db, TENANT, "ops-1", {
+        "scene_key": "s-wp17-auto-graph", "name": "自动图谱抽取场景",
+        "scene_type": "education",
+    })
+    base = scenes.create_base(db, TENANT, "ops-1", scene["id"], {
+        "base_key": "kb-auto-graph", "name": "自动图谱抽取知识库",
+    })
+    graph.save_graph_config(
+        db, {"enabled": True}, actor="ops-1", reason="开启自动图谱抽取",
+    )
+    captured = []
+
+    def _enqueue(_db, tenant_id, scene_id, actor, body):
+        captured.append({
+            "tenant_id": tenant_id, "scene_id": scene_id, "actor": actor, "body": body,
+        })
+        return {"job_id": "graph-job-test", "status": "pending"}
+
+    monkeypatch.setattr(graph, "enqueue_graph_extract", _enqueue)
+    up = docs.upload_document(
+        db, TENANT, "ops-1", scene["id"], base["id"],
+        file_name="graph-source.md",
+        raw="# 浮力\n\n浮力方向竖直向上，浮力大小等于排开液体的重力。\n".encode("utf-8"),
+    )
+    outcome = ingestion.process_ingest_run(db, TENANT, up["ingest_run_id"])
+    assert outcome["status"] == "succeeded"
+    assert len(captured) == 1
+    queued = captured[0]
+    assert queued["tenant_id"] == TENANT and queued["scene_id"] == scene["id"]
+    assert queued["body"]["source_asset_ids"]
+    assert queued["body"]["idempotency_key"] == f"ingest:{up['document_id']}:{up['version_id']}"
+    asset = db.query(
+        "SELECT status FROM knowledge_asset WHERE id = ? AND tenant_id = ?",
+        (queued["body"]["source_asset_ids"][0], TENANT),
+    )[0]
+    assert asset[0] == "ready"
+    detail = docs.get_document_detail(db, TENANT, scene["id"], base["id"], up["document_id"])
+    assert detail["latest_ingest_run"]["parser_result"]["graph_extract_job_id"] == "graph-job-test"
+
+
 def test_wp17_migration_unified_search_read_and_authorization(env):
     db, _store = env
     from cangqing_product.runtime.storage import db as db_mod
