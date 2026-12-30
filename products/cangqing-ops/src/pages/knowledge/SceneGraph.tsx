@@ -164,7 +164,7 @@ function computeNodePositions(nodes: GraphEntitySummary[], edges: GraphRelation[
       vy: 0,
     }
   })
-  const indexById = new Map(state.map((item, index) => [item.id, index]))
+  const indexById = new Map<string, number>(state.map((item, index) => [item.id, index] as const))
   const area = width * height
   const repulsion = Math.sqrt(area / Math.max(state.length, 1)) * 1.35
   const idealLength = Math.max(54, Math.min(112, 520 / Math.sqrt(Math.max(state.length, 1))))
