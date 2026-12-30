@@ -55,6 +55,38 @@ def test_default_settings_are_local_onnx_and_chroma(db) -> None:
     assert get_vector_store(db=db).backend == "chroma"
 
 
+def test_legacy_minilm_config_is_forced_to_bge_profile(db) -> None:
+    db.execute(
+        "INSERT INTO system_setting (tenant_id, key, value, updated_at) VALUES (?,?,?,?)",
+        (
+            "default",
+            "retrieval",
+            json.dumps({
+                "embedding": {
+                    "provider": "local_onnx",
+                    "model": "all-MiniLM-L6-v2",
+                    "model_dir": "/old/models/all-MiniLM-L6-v2/onnx",
+                    "max_tokens": 256,
+                    "dimension": 384,
+                    "pooling": "mean",
+                    "query_prefix": "",
+                },
+                "vector": {"backend": "chroma"},
+            }),
+            "now",
+        ),
+    )
+    store = RetrievalSettingsStore(db)
+    config = store.embedding()
+    assert config["model"] == "BAAI/bge-small-zh-v1.5"
+    assert config["model_dir"] == ""
+    assert config["max_tokens"] == 512
+    assert config["dimension"] == 512
+    assert config["pooling"] == "cls"
+    assert config["query_prefix"]
+    assert list(store.get()["embedding"]["model_presets"]) == ["BAAI/bge-small-zh-v1.5"]
+
+
 def test_legacy_hash_local_config_mapped(db) -> None:
     db.execute(
         "INSERT INTO system_setting (tenant_id, key, value, updated_at) VALUES (?,?,?,?)",
