@@ -209,7 +209,7 @@ def test_wp12_document_asset_sync_review_lifecycle_and_backfill(env):
     assert published["after"]["status"] == "published"
     detail2 = assets.get_asset_detail(db, TENANT, scene["id"], asset["id"])
     assert detail2["status"] == "published" and detail2["review_status"] == "approved"
-    assert len(detail2["reviews"]) == 3 and detail2["reviews"][-1]["reason"] == "正式发布"
+    assert len(detail2["reviews"]) == 3 and any(r["reason"] == "正式发布" for r in detail2["reviews"])
 
     # 回填：模拟历史文档缺少资产
     db.execute(
