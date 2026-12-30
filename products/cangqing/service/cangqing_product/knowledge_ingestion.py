@@ -1007,7 +1007,7 @@ def process_ingest_run(db: Any, tenant_id: str, run_id: str) -> dict[str, Any]:
         from cangqing_product import knowledge_graph as graph_mod
 
         graph_config = graph_mod.get_graph_config(db)
-        if graph_config.get("enabled") and document_asset:
+        if graph_config.get("enabled") and document_asset and document_asset.get("status") != "archived":
             graph_job = graph_mod.enqueue_graph_extract(
                 db, tenant_id, scene_id, "system:knowledge_ingestion",
                 {
