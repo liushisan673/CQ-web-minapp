@@ -1,4 +1,4 @@
-"""本地离线 ONNX 嵌入（默认 BAAI/bge-small-zh-v1.5，512 维；MiniLM 仅作历史可选预设）测试。"""
+"""本地离线 ONNX 嵌入（仅 BAAI/bge-small-zh-v1.5，512 维）测试。"""
 
 from __future__ import annotations
 
@@ -50,6 +50,11 @@ def test_onnx_session_is_cached_per_process() -> None:
     assert again._load()[1] is first_bundle[1]
     assert len(embeddings_module._ONNX_CACHE) == 1
     clear_onnx_cache()
+
+
+def test_local_onnx_rejects_non_bge_model() -> None:
+    with pytest.raises(EmbeddingError, match="仅支持 BAAI/bge-small-zh-v1.5"):
+        LocalOnnxEmbedding(model="all-MiniLM-L6-v2")
 
 
 def test_local_onnx_embedding_raises_when_model_missing(tmp_path) -> None:
