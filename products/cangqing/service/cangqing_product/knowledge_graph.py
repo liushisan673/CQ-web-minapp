@@ -2662,12 +2662,16 @@ def enqueue_graph_extract(
             "KG_EXTRACT_DISABLED", "知识图谱抽取未开启，请先在配置中启用", 409,
             {"enabled": False},
         )
-    if not config["provider"] or not config["model"]:
+    try:
+        _resolve_graph_model({
+            "db": db, "tenant_id": tenant_id, "config": config,
+        })
+    except Exception as exc:  # noqa: BLE001 - 入队前校验默认模型配置，避免任务无意义重试
         raise O5Error(
-            "KG_EXTRACT_NOT_CONFIGURED",
-            "未配置抽取模型供应商/模型，不生成或伪造图谱候选", 501,
-            {"status": "not_configured"},
-        )
+            "KG_EXTRACT_MODEL_UNAVAILABLE",
+            f"模型管理中尚无可用默认模型，无法启动知识图谱抽取：{exc}", 409,
+            {"status": "model_unavailable"},
+        ) from exc
     payload_in = body if isinstance(body, dict) else {}
     allowed = {"idempotency_key", "instructions", "source_asset_ids", "max_entities", "max_relations"}
     unknown = set(payload_in) - allowed
@@ -2768,14 +2772,11 @@ def process_graph_extract(
     scene_id = str(payload.get("scene_id") or "")
     require_scene(db, tenant_id, scene_id)
     config = get_graph_config(db)
-    provider = config["provider"]
-    model = config["model"]
-    if not provider or not model:
-        raise RuntimeError("graph_extract_not_configured")
-    extractor = _EXTRACTORS.get(provider)
-    if extractor is None:
-        raise RuntimeError(f"graph_extract_not_integrated:{provider}")
+    provider = str(config.get("provider") or "database")
+    model = str(config.get("model") or "default")
+    extractor = _EXTRACTORS.get(provider) or _default_graph_extractor
     context = {
+        "db": db,
         "tenant_id": tenant_id,
         "scene_id": scene_id,
         "provider": provider,
@@ -2802,11 +2803,20 @@ def process_graph_extract(
     min_confidence = float(config.get("min_confidence") or 0.0)
     actor = str(payload.get("actor") or "system:graph_extract")
     source_asset_ids = payload.get("source_asset_ids") or []
-    default_source_asset = str(source_asset_ids[0]) if source_asset_ids else ""
+    source_documents = raw_candidates.get("_source_documents") or []
+    if not isinstance(source_documents, list):
+        source_documents = []
+    default_source_asset = (
+        str(source_asset_ids[0]) if source_asset_ids
+        else str(source_documents[0].get("source_asset_id") or "") if source_documents else ""
+    )
+    extractor_label = str(raw_candidates.get("_model_provider") or provider)
+    model_label = str(raw_candidates.get("_model_name") or model)
     stats = {
         "entities_created": 0, "entities_skipped": 0,
         "relations_created": 0, "relations_skipped": 0,
-        "evidence_created": 0, "provider": provider, "model": model,
+        "evidence_created": 0, "evidence_skipped": 0,
+        "provider": extractor_label, "model": model_label,
     }
     name_index: dict[str, str] = {}
     now = _now()
@@ -2818,6 +2828,11 @@ def process_graph_extract(
             name = _clean_text(raw.get("name"), 200)
             if not name:
                 stats["entities_skipped"] += 1
+                continue
+            evidence = _validated_candidate_evidence(raw, source_documents)
+            if source_documents and evidence is None:
+                stats["entities_skipped"] += 1
+                stats["evidence_skipped"] += 1
                 continue
             try:
                 entity_type = _resolve_enum(
@@ -2871,6 +2886,12 @@ def process_graph_extract(
                             (dumps(aliases), dumps(properties), actor[:128], now,
                              existing["id"], tenant_id, scene_id),
                         )
+                if evidence:
+                    if _insert_extraction_evidence(
+                        db, tenant_id, scene_id, actor, entity_id=existing["id"],
+                        evidence=evidence, confidence=confidence, extractor=extractor_label,
+                    ):
+                        stats["evidence_created"] += 1
                 stats["entities_skipped"] += 1
                 continue
             if stats["entities_created"] >= max_entities:
@@ -2900,10 +2921,21 @@ def process_graph_extract(
             name_index[name] = new_id_value
             name_index[normalize_canonical_key(name)] = new_id_value
             stats["entities_created"] += 1
+            if evidence:
+                if _insert_extraction_evidence(
+                    db, tenant_id, scene_id, actor, entity_id=new_id_value,
+                    evidence=evidence, confidence=confidence, extractor=extractor_label,
+                ):
+                    stats["evidence_created"] += 1
 
         for raw in raw_relations[:max_relations * 2]:
             if not isinstance(raw, dict):
                 stats["relations_skipped"] += 1
+                continue
+            evidence = _validated_candidate_evidence(raw, source_documents)
+            if source_documents and evidence is None:
+                stats["relations_skipped"] += 1
+                stats["evidence_skipped"] += 1
                 continue
             try:
                 relation_type = _resolve_enum(
@@ -2944,6 +2976,12 @@ def process_graph_extract(
                 (tenant_id, scene_id, source_id, target_id, relation_type),
             )
             if duplicate:
+                if evidence:
+                    if _insert_extraction_evidence(
+                        db, tenant_id, scene_id, actor, relation_id=str(duplicate[0][0]),
+                        evidence=evidence, confidence=confidence, extractor=extractor_label,
+                    ):
+                        stats["evidence_created"] += 1
                 stats["relations_skipped"] += 1
                 continue
             if stats["relations_created"] >= max_relations:
@@ -2965,29 +3003,12 @@ def process_graph_extract(
                 ),
             )
             stats["relations_created"] += 1
-            evidence_raw = raw.get("evidence") if isinstance(raw.get("evidence"), dict) else {}
-            quote = str(
-                evidence_raw.get("quote") or raw.get("quote") or raw.get("evidence_quote") or ""
-            ).strip()[:4000]
-            if quote or evidence_raw:
-                ev_fields = _parse_evidence_payload({
-                    "relation_id": relation_id,
-                    "source_asset_id": str(evidence_raw.get("source_asset_id") or default_source_asset),
-                    "source_type": str(evidence_raw.get("source_type") or "ai_extracted"),
-                    "source_version_id": str(evidence_raw.get("source_version_id") or ""),
-                    "page_start": evidence_raw.get("page_start") or 0,
-                    "page_end": evidence_raw.get("page_end") or 0,
-                    "chapter_path": str(evidence_raw.get("chapter_path") or ""),
-                    "locator": str(evidence_raw.get("locator") or ""),
-                    "bbox": evidence_raw.get("bbox") or {},
-                    "quote": quote,
-                    "extractor": provider,
-                    "extractor_version": "v1",
-                    "confidence": evidence_raw.get("confidence", confidence),
-                    "metadata": evidence_raw.get("metadata") if isinstance(evidence_raw.get("metadata"), dict) else {},
-                })
-                _insert_evidence_row(db, tenant_id, scene_id, actor, ev_fields)
-                stats["evidence_created"] += 1
+            if evidence:
+                if _insert_extraction_evidence(
+                    db, tenant_id, scene_id, actor, relation_id=relation_id,
+                    evidence=evidence, confidence=confidence, extractor=extractor_label,
+                ):
+                    stats["evidence_created"] += 1
     return {"status": "succeeded", "stats": stats, "scene_id": scene_id}
 
 
