@@ -5,10 +5,10 @@
 - 实体登记统一资产 ``knowledge_asset``（知识点实体 asset_type=knowledge_point，其余 graph_entity），
   审核写 ``knowledge_asset_review``，合并/拆分/编辑留痕；
 - 人工修改/锁定（``manual_locked``）后自动抽取重跑不覆盖；
-- Agent 抽取配置存 ``system_setting['knowledge_graph_extract']``，任务复用 ``background_job``
-  （``knowledge_graph_extract``），未启用/未配置模型返回明确提示，未接入供应商适配器时
-  记录 not_integrated 失败，不伪造抽取结果；
-- 抽取适配器通过 ``register_graph_extractor(provider, fn)`` 注入（测试使用受控替身）。
+- Agent 抽取配置存 ``system_setting['knowledge_graph_extract']``，任务复用 ``background_job``；
+- 默认复用模型管理中的租户默认模型执行结构化抽取，也支持通过
+  ``register_graph_extractor(provider, fn)`` 注入专用供应商适配器；
+- 所有 AI 候选必须附带可回查的原文证据，写入草稿，不自动发布、不伪造事实。
 """
 
 from __future__ import annotations
@@ -40,8 +40,8 @@ SOURCE_KINDS = ("manual", "ai_extracted", "import")
 
 DEFAULT_GRAPH_CONFIG: dict[str, Any] = {
     "enabled": False,
-    "provider": "",
-    "model": "",
+    "provider": "database",
+    "model": "default",
     "prompt_template": "",
     "max_entities": 50,
     "max_relations": 100,
@@ -63,7 +63,7 @@ DEFAULT_GRAPH_CONFIG: dict[str, Any] = {
         {"value": "derived_from", "label": "派生自"},
         {"value": "related_to", "label": "相关"},
     ],
-    "auto_extract_note": "未配置抽取模型或未接入供应商适配器时不会生成图谱候选，不伪造抽取结果。",
+    "auto_extract_note": "启用后复用模型管理中的默认模型抽取候选；必须提供可回查原文证据，候选默认进入草稿并等待人工审核。",
 }
 
 _ENTITY_COLUMNS = (
@@ -157,8 +157,8 @@ def _normalize_graph_config(raw: Any) -> dict[str, Any]:
         enabled = default["enabled"]
     out: dict[str, Any] = {
         "enabled": enabled,
-        "provider": str(data.get("provider") or "").strip()[:128],
-        "model": str(data.get("model") or "").strip()[:128],
+        "provider": str(data.get("provider") or default["provider"]).strip()[:128],
+        "model": str(data.get("model") or default["model"]).strip()[:128],
         "prompt_template": str(data.get("prompt_template") or "").strip()[:4000],
         "entity_types": _normalize_enum_entries(
             data.get("entity_types"), default["entity_types"], "entity_types",
