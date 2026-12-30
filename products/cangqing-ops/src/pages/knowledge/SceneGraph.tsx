@@ -170,62 +170,112 @@ function GraphCanvas({
   selectedId: string
   onSelect: (entityId: string) => void
 }) {
-  const positions = useMemo(() => computeNodePositions(view.nodes), [view])
+  const [zoom, setZoom] = useState(1)
+  const positions = useMemo(() => computeNodePositions(view.nodes), [view.nodes])
   if (!view.nodes.length) {
-    return <EmptyState description="暂无图谱节点：选择实体查看邻域，或点击「按筛选加载子图」" />
+    return <EmptyState description="暂无可展示的关系网络。可先搜索实体，或从实体列表选择一个节点展开关联知识。" />
   }
   const edges = view.edges.filter(
     (edge) => positions.has(edge.source_entity_id) && positions.has(edge.target_entity_id),
   )
+  const width = 560 / zoom
+  const height = 380 / zoom
+  const palette = ['#2563eb', '#0891b2', '#7c3aed', '#059669', '#d97706', '#db2777']
+  const typeColor = (type: string) => {
+    let hash = 0
+    for (let i = 0; i < type.length; i += 1) hash = (hash * 31 + type.charCodeAt(i)) >>> 0
+    return palette[hash % palette.length]
+  }
   return (
-    <svg
-      className="cq-ops-graph-canvas"
-      viewBox="0 0 560 380"
-      role="img"
-      aria-label="知识图谱关系图"
-    >
-      {edges.map((edge) => {
-        const source = positions.get(edge.source_entity_id)
-        const target = positions.get(edge.target_entity_id)
-        if (!source || !target) return null
-        return (
-          <line
-            key={edge.id}
-            className="cq-ops-graph-edge"
-            x1={source.x}
-            y1={source.y}
-            x2={target.x}
-            y2={target.y}
-          />
-        )
-      })}
-      {view.nodes.map((node) => {
-        const pos = positions.get(node.id)
-        if (!pos) return null
-        const statusClass = node.status === 'published' ? 'is-published'
-          : node.status === 'archived' || node.status === 'merged' ? 'is-archived' : 'is-draft'
-        return (
-          <g
-            key={node.id}
-            className="cq-ops-graph-node-group"
-            transform={`translate(${pos.x}, ${pos.y})`}
-            onClick={() => onSelect(node.id)}
-          >
-            <circle
-              r={selectedId === node.id ? 20 : 16}
-              className={`cq-ops-graph-node ${statusClass} ${selectedId === node.id ? 'is-selected' : ''}`}
-            />
-            <text
-              y={34}
-              textAnchor="middle"
-              className="cq-ops-graph-node-label"
+    <div className="cq-ops-graph-visual">
+      <div className="cq-ops-graph-toolbar">
+        <span className="cq-ops-form-hint">
+          当前子图 {view.nodes.length} 个实体 · {edges.length} 条关系
+        </span>
+        <Space size={4}>
+          <Button size="small" onClick={() => setZoom((value) => Math.max(0.55, Number((value - 0.15).toFixed(2))))}>−</Button>
+          <Tag>{Math.round(zoom * 100)}%</Tag>
+          <Button size="small" onClick={() => setZoom((value) => Math.min(2.2, Number((value + 0.15).toFixed(2))))}>+</Button>
+          <Button size="small" onClick={() => setZoom(1)}>重置视图</Button>
+        </Space>
+      </div>
+      <svg
+        className="cq-ops-graph-canvas"
+        viewBox={`${(560 - width) / 2} ${(380 - height) / 2} ${width} ${height}`}
+        role="img"
+        aria-label="知识实体与关系网络"
+        style={{ width: '100%', height: 460, display: 'block', background: 'var(--cq-color-bg-container, #fff)', borderRadius: 12 }}
+      >
+        <defs>
+          <marker id="cq-graph-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+            <path d="M0,0 L8,4 L0,8 z" fill="#94a3b8" />
+          </marker>
+        </defs>
+        {edges.map((edge) => {
+          const source = positions.get(edge.source_entity_id)
+          const target = positions.get(edge.target_entity_id)
+          if (!source || !target) return null
+          const midX = (source.x + target.x) / 2
+          const midY = (source.y + target.y) / 2
+          return (
+            <g key={edge.id} className="cq-ops-graph-edge-group">
+              <line
+                className="cq-ops-graph-edge"
+                x1={source.x}
+                y1={source.y}
+                x2={target.x}
+                y2={target.y}
+                markerEnd="url(#cq-graph-arrow)"
+              />
+              <text x={midX} y={midY - 5} textAnchor="middle" className="cq-ops-graph-edge-label">
+                {edge.relation_type.length > 10 ? `${edge.relation_type.slice(0, 10)}…` : edge.relation_type}
+              </text>
+            </g>
+          )
+        })}
+        {view.nodes.map((node) => {
+          const pos = positions.get(node.id)
+          if (!pos) return null
+          const color = typeColor(node.entity_type || 'concept')
+          const isSelected = selectedId === node.id
+          return (
+            <g
+              key={node.id}
+              className={`cq-ops-graph-node-group ${isSelected ? 'is-selected' : ''}`}
+              transform={`translate(${pos.x}, ${pos.y})`}
+              onClick={() => onSelect(node.id)}
+              role="button"
+              tabIndex={0}
+              aria-label={`${node.name}，${node.entity_type}，${node.status}`}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault()
+                  onSelect(node.id)
+                }
+              }}
+              style={{ cursor: 'pointer' }}
             >
-              {node.name.length > 8 ? `${node.name.slice(0, 8)}…` : node.name}
-            </text>
-          </g>
-        )
-      })}
-    </svg>
+              <title>{`${node.name} · ${node.entity_type} · ${node.status}`}</title>
+              <circle
+                r={isSelected ? 22 : 18}
+                fill={color}
+                fillOpacity={node.status === 'published' ? 0.96 : 0.68}
+                stroke={isSelected ? '#0f172a' : '#ffffff'}
+                strokeWidth={isSelected ? 3 : 2}
+              />
+              <text y={34} textAnchor="middle" className="cq-ops-graph-node-label">
+                {node.name.length > 9 ? `${node.name.slice(0, 9)}…` : node.name}
+              </text>
+            </g>
+          )
+        })}
+      </svg>
+      <div className="cq-ops-graph-legend">
+        <span><i className="cq-ops-graph-legend-dot is-published" /> 已发布节点</span>
+        <span><i className="cq-ops-graph-legend-dot is-draft" /> 草稿/待审核节点</span>
+        <span><i className="cq-ops-graph-legend-line" /> 有向关系</span>
+      </div>
+    </div>
   )
 }
 
