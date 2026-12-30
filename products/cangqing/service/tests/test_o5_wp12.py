@@ -91,7 +91,7 @@ def _upload(db, scene_id, base_id, filename="note.md", content="# 函数\n\n函�
     )
 
 
-def test_wp12_migration_notes_and_default_directories(env):
+def test_wp12_migration_notes_and_directories_are_operator_defined(env):
     db, _store, _tmp = env
     from cangqing_product.runtime.storage import db as db_mod
 
@@ -103,14 +103,10 @@ def test_wp12_migration_notes_and_default_directories(env):
         assert table in db_mod.TABLES
     scene, _base = _scene_base(db)
     assert scenes.require_scene(db, TENANT, scene["id"])["scene_type"] == "education"
+    # 教育场景也不自动生成固定分类；目录由运营人员按知识库内容创建。
     tree = assets.list_directories(db, TENANT, scene["id"])
-    assert tree["total"] == 8  # 2 学段 + 6 年级（来自项目合法年级配置）
-    stages = [n["name"] for n in tree["items"]]
-    assert stages == ["初中", "高中"]
-    assert all(node["is_system"] for node in tree["items"])
-    grade_count = sum(len(node["children"]) for node in tree["items"])
-    assert grade_count == 6
-    # 非教育场景不自动生成默认教育目录
+    assert tree["total"] == 0
+    assert tree["items"] == []
     general = scenes.create_scene(db, TENANT, "ops-1", {"scene_key": "s-general-wp12", "name": "通用场景", "scene_type": "general"})
     assert assets.list_directories(db, TENANT, general["id"])["total"] == 0
 
@@ -119,10 +115,16 @@ def test_wp12_directory_crud_custom_tree_constraints(env):
     db, _store, _tmp = env
     scene, _base = _scene_base(db)
     tree = assets.list_directories(db, TENANT, scene["id"])
-    junior = tree["items"][0]
-    grade = junior["children"][0]
+    assert tree["total"] == 0
+    stage = assets.create_directory(db, TENANT, scene["id"], "ops-1", {
+        "name": "初中", "node_type": "custom", "order_index": 10,
+    })
+    grade = assets.create_directory(db, TENANT, scene["id"], "ops-1", {
+        "name": "八年级", "parent_id": stage["id"], "node_type": "custom", "order_index": 10,
+    })
+    junior = stage
     subject = assets.create_directory(db, TENANT, scene["id"], "ops-1", {
-        "name": "数学", "parent_id": grade["id"], "node_type": "subject", "order_index": 10,
+        "name": "数学", "parent_id": grade["id"], "node_type": "custom", "order_index": 10,
     })
     textbook = assets.create_directory(db, TENANT, scene["id"], "ops-1", {
         "name": "人教版八年级数学", "parent_id": subject["id"], "node_type": "textbook", "order_index": 10,
@@ -152,7 +154,7 @@ def test_wp12_directory_crud_custom_tree_constraints(env):
     # 删除叶子目录
     assert assets.delete_directory(db, TENANT, scene["id"], leaf["id"])["deleted"] is True
     tree2 = assets.list_directories(db, TENANT, scene["id"])
-    assert tree2["total"] == 8 + 2  # 新增 3 个自定义目录，删除了叶子 1 个
+    assert tree2["total"] == 4  # 初中、八年级、数学、教材目录；叶子目录已删除
 
 
 def test_wp12_document_asset_sync_review_lifecycle_and_backfill(env):
@@ -261,7 +263,7 @@ def test_wp12_manual_asset_lifecycle_relations_sources_and_scope(env):
     assert assets.delete_asset_relation(db, TENANT, scene["id"], image["id"], rel["id"])["deleted"] is True
     # 目录关联/解除 + 场景隔离
     tree = assets.list_directories(db, TENANT, scene["id"])
-    grade = tree["items"][0]["children"][0]
+    grade = assets.create_directory(db, TENANT, scene["id"], "ops-1", {"name": "课程标准与素材"})
     linked = assets.link_asset_to_directory(db, TENANT, scene["id"], grade["id"], image["id"], "ops-1")
     assert linked["linked"] is True
     filtered, page = assets.list_assets(db, TENANT, scene["id"], directory_id=grade["id"])
@@ -307,11 +309,15 @@ async def test_wp12_assets_and_directories_api(env):
         tree_resp = await client.get(f"/api/ops/knowledge/scenes/{scene['id']}/directories")
         assert tree_resp.status_code == 200, tree_resp.text
         tree = tree_resp.json()["data"]
-        assert tree["total"] == 8 and len(tree["items"]) == 2
-        grade = tree["items"][0]["children"][0]
+        assert tree["total"] == 0 and tree["items"] == []
+        root_dir = await client.post(
+            f"/api/ops/knowledge/scenes/{scene['id']}/directories",
+            json={"name": "八年级", "node_type": "custom"},
+        )
+        assert root_dir.status_code == 200, root_dir.text
         created_dir = await client.post(
             f"/api/ops/knowledge/scenes/{scene['id']}/directories",
-            json={"name": "用户自定义目录", "parent_id": grade["id"], "node_type": "custom"},
+            json={"name": "数学", "parent_id": root_dir.json()["data"]["id"], "node_type": "custom"},
         )
         assert created_dir.status_code == 200, created_dir.text
         custom_id = created_dir.json()["data"]["id"]
