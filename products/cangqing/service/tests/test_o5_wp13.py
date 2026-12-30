@@ -12,6 +12,7 @@ import pytest
 from cangqing_product import background_jobs as jobs
 from cangqing_product import knowledge_assets as assets
 from cangqing_product import knowledge_ingestion as ingestion
+from cangqing_product import knowledge_assets as assets
 from cangqing_product import knowledge_quality as quality
 from cangqing_product import knowledge_runtime as runtime
 from cangqing_product import knowledge_scene_documents as docs
@@ -118,6 +119,15 @@ def _upload(db, scene_id, base_id, filename="lesson.md", content=CHAPTER_MD, met
     )
 
 
+def _publish_document(db, scene_id, document_id):
+    asset = assets.sync_document_asset(db, TENANT, scene_id, document_id)
+    for action in ("submit_review", "approve", "publish"):
+        assets.add_asset_review(db, TENANT, scene_id, asset["id"], "ops-1", {
+            "action": action, "reason": f"文档{action}",
+        })
+    return asset
+
+
 def _bind_agent(db, scene_id, employee_id="emp-wp13", binding_id="bind-wp13"):
     runtime.set_employee_access_mode(db, TENANT, employee_id, "scene")
     db.execute(
@@ -132,7 +142,7 @@ def test_wp13_migration_standard_lifecycle_and_agent_visibility(env):
     db, _store, _tmp = env
     from cangqing_product.runtime.storage import db as db_mod
 
-    assert db_mod.CURRENT_VERSION == "091"
+    assert db_mod.CURRENT_VERSION == "092"
     for table in (
         "knowledge_standard", "knowledge_document_chapter",
         "knowledge_quality_run", "knowledge_quality_issue",
@@ -142,6 +152,7 @@ def test_wp13_migration_standard_lifecycle_and_agent_visibility(env):
     up = _upload(db, scene["id"], base["id"])
     outcome = ingestion.process_ingest_run(db, TENANT, up["ingest_run_id"])
     assert outcome["status"] == "succeeded"
+    _publish_document(db, scene["id"], up["document_id"])
     # 章节物化
     chapters = standards.list_document_chapters(db, TENANT, scene["id"], up["document_id"])
     assert chapters["total"] >= 2
@@ -546,6 +557,7 @@ async def test_wp13_ops_api_permissions_reason_reauth_and_audit(env):
         metadata={"stage": "初中", "grade": "初中二年级", "subject": "数学", "textbook_version": "人教版八年级数学上册"},
     )
     ingestion.process_ingest_run(db, TENANT, up["ingest_run_id"])
+    _publish_document(db, scene["id"], up["document_id"])
     scenes.activate_scene(db, TENANT, "ops-1", scene["id"])
     # 只读角色账号
     now = "2026-01-01T00:00:00+00:00"
