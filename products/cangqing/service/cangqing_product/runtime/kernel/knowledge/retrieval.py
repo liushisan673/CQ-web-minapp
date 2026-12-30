@@ -107,8 +107,8 @@ class RetrievalSettingsStore:
         raw_provider = str(item.get("provider") or DEFAULT_EMBEDDING["provider"])
         provider = _normalize_provider(raw_provider)
         model = str(item.get("model") or "").strip()
-        legacy_local_model = provider == "local_onnx" and model not in (
-            "", "BAAI/bge-small-zh-v1.5", "bge-small-zh-v1.5"
+        legacy_local_model = provider == "local_onnx" and (
+            raw_provider == "hash" or model not in ("", "BAAI/bge-small-zh-v1.5", "bge-small-zh-v1.5")
         )
         if provider == "local_onnx":
             # 所有历史本地模型配置统一归一到唯一 BGE 模型，禁止沿用旧模型维度/池化参数。
