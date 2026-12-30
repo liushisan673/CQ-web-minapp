@@ -1,13 +1,8 @@
-"""文本嵌入：本地 ONNX 模型默认，可在控制台切换 Ollama 等真实模型。
+"""文本嵌入：本地 ONNX 默认使用 BAAI/bge-small-zh-v1.5（512 维）。
 
-- ``LocalOnnxEmbedding``：内置本地 ONNX 模型 ``all-MiniLM-L6-v2``（384 维，
-  离线加载，不触发 Chroma 自动下载），预处理与 Chroma ``ONNXMiniLM_L6_V2``
-  对齐（截断/填充到 max_tokens、mean pooling、L2 归一化）；
-- ``OllamaEmbedding``：调用本地/内网 Ollama 的 ``/api/embed``（老版本回退
-  ``/api/embeddings``），模型名与地址在控制台「知识库 → 检索配置」维护；
-- ``HashEmbedding``：历史内置哈希实现（仅保留作兼容/测试用，不再作为默认）；
-- ``get_embedding_model(db)`` 按配置装配；失败抛出 ``EmbeddingError``，
-  不再静默回退哈希（由上层按入库失败/检索降级语义显式处理）。
+- 本地 ONNX 仅保留 BGE small zh v1.5，统一 CLS 池化、中文检索 Query 前缀与 512 维；
+- Ollama 作为可选外部 Provider，不参与本地模型预设与索引兼容回退；
+- 模型文件缺失、维度不符或推理失败均显式抛出 EmbeddingError，不静默切换模型。
 """
 
 from __future__ import annotations
@@ -33,56 +28,23 @@ DEFAULT_MAX_TOKENS = 512
 # 模型预设（仅元数据与推荐参数；权重不随仓库分发，需部署到 deploy/models/<model>/onnx 或配置 model_dir）
 # 许可证提示：BAAI/bge-* 为 MIT；text2vec 系列为 Apache-2.0（使用前复核模型仓库 LICENSE）。
 EMBEDDING_MODEL_PRESETS: dict[str, dict[str, Any]] = {
-    "all-MiniLM-L6-v2": {
-        "display_name": "本地 ONNX · all-MiniLM-L6-v2（离线，384 维）",
-        "dimension": 384,
-        "max_tokens": 256,
-        "pooling": "mean",
-        "query_prefix": "",
-        "model_version": "sentence-transformers/all-MiniLM-L6-v2",
-        "language": "en",
-    },
-    "BAAI/bge-small-zh-v1.5": {
+    DEFAULT_MODEL: {
         "display_name": "本地 ONNX · BGE small zh v1.5（中文，512 维）",
-        "dimension": 512,
-        "max_tokens": 512,
+        "dimension": DEFAULT_MODEL_DIM,
+        "max_tokens": DEFAULT_MAX_TOKENS,
         "pooling": "cls",
         "query_prefix": "为这个句子生成表示以用于检索相关文章：",
         "model_version": "bge-small-zh-v1.5",
-        "language": "zh",
-    },
-    "bge-small-zh-v1.5": {
-        "display_name": "本地 ONNX · BGE small zh v1.5（中文别名）",
-        "dimension": 512,
-        "max_tokens": 512,
-        "pooling": "cls",
-        "query_prefix": "为这个句子生成表示以用于检索相关文章：",
-        "model_version": "bge-small-zh-v1.5",
-        "language": "zh",
-    },
-    "BAAI/bge-m3": {
-        "display_name": "本地 ONNX · BGE-M3（多语，1024 维，CPU 较重）",
-        "dimension": 1024,
-        "max_tokens": 512,
-        "pooling": "cls",
-        "query_prefix": "",
-        "model_version": "bge-m3",
-        "language": "multi",
-    },
-    "text2vec-base-chinese": {
-        "display_name": "本地 ONNX · text2vec-base-chinese（中文，768 维）",
-        "dimension": 768,
-        "max_tokens": 512,
-        "pooling": "mean",
-        "query_prefix": "",
-        "model_version": "shibing624/text2vec-base-chinese",
         "language": "zh",
     },
 }
 
 
 def get_model_preset(model: str) -> dict[str, Any]:
-    return dict(EMBEDDING_MODEL_PRESETS.get(str(model or "").strip(), {}))
+    value = str(model or "").strip()
+    if value == "bge-small-zh-v1.5":
+        value = DEFAULT_MODEL
+    return dict(EMBEDDING_MODEL_PRESETS.get(value, {}))
 
 
 class EmbeddingError(RuntimeError):
@@ -267,12 +229,7 @@ def _load_onnx_bundle(model_dir: Path, max_tokens: int) -> tuple[Any, Any]:
 
 
 class LocalOnnxEmbedding:
-    """本地离线 ONNX 嵌入（支持预设中文模型、池化/维度/query 前缀配置）。
-
-    默认 ``all-MiniLM-L6-v2``（384 维，mean pooling）保持历史行为；
-    中文模型可配置 ``BAAI/bge-small-zh-v1.5``（512 维，CLS pooling + query 前缀）
-    或其它本地 ONNX 模型（显式配置 model_dir/dimension/pooling）。
-    """
+    """本地离线 BGE small zh v1.5 ONNX 嵌入（512 维、CLS 池化）。"""
 
     def __init__(
         self,
@@ -285,23 +242,20 @@ class LocalOnnxEmbedding:
         query_prefix: str | None = None,
         model_version: str = "",
     ) -> None:
-        self.model = str(model or DEFAULT_MODEL).strip() or DEFAULT_MODEL
+        requested_model = str(model or DEFAULT_MODEL).strip()
+        if requested_model not in (DEFAULT_MODEL, "bge-small-zh-v1.5"):
+            raise EmbeddingError(
+                f"本地 ONNX 仅支持 {DEFAULT_MODEL}，不支持模型：{requested_model}"
+            )
+        self.model = DEFAULT_MODEL
         preset = get_model_preset(self.model)
         self.model_dir = resolve_model_dir(model_dir, model=self.model)
         env_tokens = _env_max_tokens()
-        self.max_tokens = int(env_tokens or max_tokens or preset.get("max_tokens") or DEFAULT_MAX_TOKENS)
-        self.max_tokens = max(16, min(self.max_tokens, 8192))
-        self.pooling = str(pooling or preset.get("pooling") or "mean").strip().lower()
-        if self.pooling not in ("mean", "cls"):
-            self.pooling = "mean"
-        if query_prefix is None:
-            self.query_prefix = str(preset.get("query_prefix") or "")
-        else:
-            self.query_prefix = str(query_prefix or "")
-        self.model_version = str(model_version or preset.get("model_version") or "")
-        preset_dim = int(preset.get("dimension") or 0)
-        configured_dim = int(dimension or 0)
-        self.dim = configured_dim or preset_dim
+        self.max_tokens = DEFAULT_MAX_TOKENS
+        self.pooling = "cls"
+        self.query_prefix = str(preset.get("query_prefix") or "")
+        self.model_version = str(preset.get("model_version") or "")
+        self.dim = DEFAULT_MODEL_DIM
 
     def _load(self) -> tuple[Any, Any]:
         return _load_onnx_bundle(self.model_dir, self.max_tokens)
@@ -337,10 +291,11 @@ class LocalOnnxEmbedding:
             norms = np.linalg.norm(vectors, axis=1, keepdims=True)
             norms[norms == 0] = 1e-12
             vectors = vectors / norms
-            if self.dim and int(vectors.shape[1]) != self.dim:
-                self.dim = 0  # 预设维度与实际不一致时以实际为准并交由上层 profile 校验
-            if not self.dim:
-                self.dim = int(vectors.shape[1])
+            if int(vectors.shape[1]) != DEFAULT_MODEL_DIM:
+                raise EmbeddingError(
+                    f"BGE 模型输出维度错误：期望 {DEFAULT_MODEL_DIM}，实际 {int(vectors.shape[1])}"
+                )
+            self.dim = DEFAULT_MODEL_DIM
             return [[float(value) for value in row] for row in vectors]
         except EmbeddingError:
             raise
