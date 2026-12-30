@@ -2421,7 +2421,7 @@ def _load_graph_source_documents(
     if source_asset_ids:
         placeholders = ",".join("?" for _ in source_asset_ids)
         asset_rows = db.query(
-            "SELECT id, asset_type FROM knowledge_asset WHERE tenant_id = ? AND scene_id = ? "
+            "SELECT id, asset_type, status FROM knowledge_asset WHERE tenant_id = ? AND scene_id = ? "
             f"AND id IN ({placeholders})",
             (tenant_id, scene_id, *source_asset_ids),
         )
