@@ -1972,7 +1972,7 @@ export default function SceneGraph({ sceneId }: { sceneId: string }) {
               <div className="cq-ops-field-label">关系类型枚举</div>
               <EnumListEditor name="relation_types" />
             </div>
-            <Form.Item name="auto_extract_note" label="未配置/未接入提示文案">
+            <Form.Item name="auto_extract_note" label="自动抽取说明（面向运营）">
               <Input.TextArea rows={2} maxLength={500} />
             </Form.Item>
             <Form.Item
