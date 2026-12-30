@@ -58,9 +58,11 @@ def _base_ready_count(db: Any, tenant_id: str, scene_id: str, base_id: str) -> i
         "SELECT COUNT(*) FROM knowledge_scene_document d "
         "JOIN knowledge_document_version v "
         "ON v.id = d.current_version_id AND v.tenant_id = d.tenant_id "
+        "JOIN knowledge_asset a ON a.id = d.asset_id AND a.tenant_id = d.tenant_id "
+        "AND a.scene_id = d.scene_id AND a.knowledge_base_id = d.knowledge_base_id "
         "WHERE d.tenant_id = ? AND d.scene_id = ? AND d.knowledge_base_id = ? "
         "AND d.deleted_at IS NULL AND d.current_version_id IS NOT NULL "
-        "AND v.status = 'ready'",
+        "AND v.status = 'ready' AND a.status = 'published' AND a.review_status = 'approved'",
         (tenant_id, scene_id, base_id),
     )
     return int(rows[0][0] or 0) if rows else 0
@@ -324,9 +326,12 @@ def _load_valid_chunks(
         "ON d.id = c.document_id AND d.tenant_id = c.tenant_id "
         "JOIN knowledge_document_version v "
         "ON v.id = d.current_version_id AND v.tenant_id = d.tenant_id "
+        "JOIN knowledge_asset a ON a.id = d.asset_id AND a.tenant_id = d.tenant_id "
+        "AND a.scene_id = d.scene_id AND a.knowledge_base_id = d.knowledge_base_id "
         "WHERE c.tenant_id = ? AND c.scene_id = ? AND c.knowledge_base_id = ? "
         f"AND c.id IN ({placeholders}) "
         "AND d.deleted_at IS NULL AND v.status = 'ready' "
+        "AND a.status = 'published' AND a.review_status = 'approved' "
         "AND d.current_version_id = c.document_version_id",
         (scope.tenant_id, scope.scene_id, scope.knowledge_base_id, *ids),
     )
@@ -1193,8 +1198,11 @@ def read_agent_chunks(
                 "SELECT d.id, d.file_name, d.scene_id, d.knowledge_base_id, d.current_version_id, d.metadata "
                 "FROM knowledge_scene_document d "
                 "JOIN knowledge_document_version v ON v.id = d.current_version_id AND v.tenant_id = d.tenant_id "
+                "JOIN knowledge_asset a ON a.id = d.asset_id AND a.tenant_id = d.tenant_id "
+                "AND a.scene_id = d.scene_id AND a.knowledge_base_id = d.knowledge_base_id "
                 "WHERE d.tenant_id = ? AND d.scene_id = ? AND d.knowledge_base_id = ? "
                 "AND d.id = ? AND d.deleted_at IS NULL AND v.status = 'ready' "
+                "AND a.status = 'published' AND a.review_status = 'approved' "
                 "AND d.current_version_id IS NOT NULL LIMIT 1",
                 (tenant_id, scene_id, base_id, doc_id),
             )
@@ -1203,8 +1211,11 @@ def read_agent_chunks(
                 "SELECT d.id, d.file_name, d.scene_id, d.knowledge_base_id, d.current_version_id, d.metadata "
                 "FROM knowledge_scene_document d "
                 "JOIN knowledge_document_version v ON v.id = d.current_version_id AND v.tenant_id = d.tenant_id "
+                "JOIN knowledge_asset a ON a.id = d.asset_id AND a.tenant_id = d.tenant_id "
+                "AND a.scene_id = d.scene_id AND a.knowledge_base_id = d.knowledge_base_id "
                 "WHERE d.tenant_id = ? AND d.scene_id = ? AND d.knowledge_base_id = ? "
                 "AND d.file_name = ? AND d.deleted_at IS NULL AND v.status = 'ready' "
+                "AND a.status = 'published' AND a.review_status = 'approved' "
                 "AND d.current_version_id IS NOT NULL ORDER BY d.updated_at DESC LIMIT 1",
                 (tenant_id, scene_id, base_id, file),
             )
