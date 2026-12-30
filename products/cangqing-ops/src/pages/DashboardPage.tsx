@@ -108,13 +108,15 @@ function DefinitionNote({ definition }: { definition?: Record<string, unknown> }
   const source = String(definition.source || '')
   const period = String(definition.period || '')
   const status = String(definition.definition_status || '')
-  if (!text && !source && !period && !status) return null
+  const filterNote = String(definition.filter_note || '')
+  if (!text && !source && !period && !status && !filterNote) return null
   return (
     <div className="cq-ops-muted">
       {text}
       {source && <> · 来源：{source}</>}
       {period && <> · 周期：{period}</>}
       {status && <> · <Tag>{status}</Tag></>}
+      {filterNote && <> · {filterNote}</>}
     </div>
   )
 }
@@ -182,11 +184,11 @@ export default function DashboardPage() {
       const [ov, act, ret, conv, cred, costRes, dist, dev] = await Promise.all([
         analyticsApi.overview(filters, signal),
         analyticsApi.activity(filters, signal),
-        analyticsApi.retention({}, signal),
+        analyticsApi.retention(filters, signal),
         analyticsApi.conversion({ from: filters.from, to: filters.to }, signal),
         analyticsApi.credits({ from: filters.from, to: filters.to }, signal),
         analyticsApi.cost({ from: filters.from, to: filters.to }, signal),
-        analyticsApi.distribution(signal),
+        analyticsApi.distribution(filters, signal),
         analyticsApi.devices(filters, signal),
       ])
       setOverview(ov)
@@ -239,7 +241,7 @@ export default function DashboardPage() {
 
   async function handleExport(reason: string) {
     try {
-      await analyticsApi.exportCsv({ from: filters.from, to: filters.to }, reason)
+      await analyticsApi.exportCsv(filters, reason)
       message.success('已导出 CSV（脱敏、CSV 注入防护并写入操作审计）')
     } catch (err) {
       throw new Error(errorMessage(err, '导出失败'))
@@ -407,7 +409,7 @@ export default function DashboardPage() {
           <div>
             <h3>用户数量 · 活跃 · 使用时长</h3>
             <p>
-              时区 Asia/Shanghai · 口径版本 v{metrics.dau?.version || '1.0'} · 更新时间
+              时区 Asia/Shanghai · 客户端筛选仅作用于具备客户端维度的指标 · 口径版本 v{metrics.dau?.version || '1.0'} · 更新时间
               {metrics.dau?.updated_at ? ` ${metrics.dau.updated_at}` : ' 暂无'} · 最小分组阈值 {overview?.min_group_threshold ?? '—'}
             </p>
           </div>
@@ -438,7 +440,12 @@ export default function DashboardPage() {
           <div className="cq-ops-analytics-section-head">
             <div>
               <h3><LineChartOutlined /> 趋势（{TREND_METRIC_OPTIONS.find((item) => item.value === trendMetric)?.label}）</h3>
-              <DefinitionNote definition={trends?.definition} />
+              <DefinitionNote definition={trends ? {
+                ...trends.definition,
+                filter_note: client !== 'all' && !trends.client_filter_applied
+                  ? '该指标不支持客户端拆分，当前展示全端数据'
+                  : trends.client_filter_applied ? `当前仅统计${client === 'web' ? '网页版' : '小程序'}` : '',
+              } : undefined} />
             </div>
           </div>
           {trendError ? (
@@ -575,7 +582,7 @@ export default function DashboardPage() {
         <section className="cq-ops-analytics-section">
           <div className="cq-ops-analytics-section-head">
             <div>
-              <h3><WalletOutlined /> 付费转化率 / 会员转化率</h3>
+              <h3><WalletOutlined /> 付费转化与会员概况（全量）</h3>
               {conversion && <DefinitionNote definition={conversion as unknown as Record<string, unknown>} />}
             </div>
           </div>
@@ -609,7 +616,7 @@ export default function DashboardPage() {
         <section className="cq-ops-analytics-section">
           <div className="cq-ops-analytics-section-head">
             <div>
-              <h3><WalletOutlined /> 积分与金额</h3>
+              <h3><WalletOutlined /> 积分与金额（所选日期范围）</h3>
               {credits && <DefinitionNote definition={credits as unknown as Record<string, unknown>} />}
             </div>
           </div>
@@ -639,7 +646,7 @@ export default function DashboardPage() {
       <section className="cq-ops-analytics-section">
         <div className="cq-ops-analytics-section-head">
           <div>
-            <h3><BarChartOutlined /> 成本</h3>
+            <h3><BarChartOutlined /> 成本（全量累计）</h3>
             {cost && <DefinitionNote definition={cost as unknown as Record<string, unknown>} />}
           </div>
         </div>
