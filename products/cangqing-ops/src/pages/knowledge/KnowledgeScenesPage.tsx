@@ -59,6 +59,7 @@ type SceneFormValues = {
   name: string
   description?: string
   icon?: string
+  scene_type?: 'education' | 'general'
   metadata_schema_text?: string
   retrieval_config_text?: string
 }
@@ -105,6 +106,7 @@ export default function KnowledgeScenesPage() {
   function openCreate() {
     setEditing(null)
     form.resetFields()
+    form.setFieldsValue({ scene_type: 'education' })
     setModalOpen(true)
   }
 
@@ -115,6 +117,7 @@ export default function KnowledgeScenesPage() {
       name: scene.name,
       description: scene.description,
       icon: scene.icon,
+      scene_type: scene.scene_type === 'general' ? 'general' : 'education',
     })
     setModalOpen(true)
   }
@@ -136,6 +139,7 @@ export default function KnowledgeScenesPage() {
           name: values.name.trim(),
           description: values.description || '',
           icon: values.icon || '',
+          scene_type: values.scene_type || 'education',
           metadata_schema: metadataSchema,
           retrieval_config: retrievalConfig,
         })
@@ -146,6 +150,7 @@ export default function KnowledgeScenesPage() {
           name: values.name.trim(),
           description: values.description || '',
           icon: values.icon || '',
+          scene_type: values.scene_type || 'education',
           metadata_schema: metadataSchema,
           retrieval_config: retrievalConfig,
         })
@@ -403,6 +408,14 @@ export default function KnowledgeScenesPage() {
           </Form.Item>
           <Form.Item name="icon" label="图标 key">
             <Input placeholder="例如 calculator" maxLength={64} />
+          </Form.Item>
+          <Form.Item name="scene_type" label="场景类型" rules={[{ required: true }]}>
+            <Select
+              options={[
+                { value: 'education', label: '教育知识场景' },
+                { value: 'general', label: '通用知识场景' },
+              ]}
+            />
           </Form.Item>
           <div className="cq-ops-form-hint">
             创建后进入场景工作空间，再按实际业务需要配置知识库、目录和资料。高级元数据与检索策略不需要在创建时填写。
