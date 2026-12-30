@@ -609,3 +609,84 @@
   color: var(--cq-color-text);
   overflow-wrap: anywhere;
 }
+
+
+/* O5 knowledge workspace navigation and graph canvas */
+.cq-ops-knowledge-nav {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid var(--cq-color-border, #e5e7eb);
+}
+.cq-ops-knowledge-nav > .ant-tabs {
+  min-width: 0;
+  flex: 1;
+}
+.cq-ops-knowledge-nav > .ant-tabs .ant-tabs-nav {
+  margin-bottom: 0;
+}
+.cq-ops-graph-visual {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.cq-ops-graph-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.cq-ops-graph-edge-label {
+  fill: var(--cq-color-text-secondary, #64748b);
+  font-size: 9px;
+  paint-order: stroke;
+  stroke: var(--cq-color-bg-container, #fff);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+.cq-ops-graph-legend {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+  color: var(--cq-color-text-secondary, #64748b);
+  font-size: 12px;
+}
+.cq-ops-graph-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.cq-ops-graph-legend-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #64748b;
+}
+.cq-ops-graph-legend-dot.is-published {
+  background: #0891b2;
+}
+.cq-ops-graph-legend-dot.is-draft {
+  background: #94a3b8;
+}
+.cq-ops-graph-legend-line {
+  display: inline-block;
+  width: 18px;
+  border-top: 1px solid #94a3b8;
+}
+@media (max-width: 760px) {
+  .cq-ops-knowledge-nav {
+    display: block;
+  }
+  .cq-ops-knowledge-nav > .ant-select {
+    width: 100%;
+    margin-bottom: 12px !important;
+  }
+  .cq-ops-graph-canvas {
+    height: 360px !important;
+  }
+}
