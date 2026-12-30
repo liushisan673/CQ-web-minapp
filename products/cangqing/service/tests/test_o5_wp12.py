@@ -146,10 +146,10 @@ def test_wp12_directory_crud_custom_tree_constraints(env):
     with pytest.raises(O5Error) as cycle:
         assets.update_directory(db, TENANT, scene["id"], subject["id"], "ops-1", {"parent_id": leaf["id"]})
     assert cycle.value.code == "KNOWLEDGE_DIRECTORY_CYCLE"
-    # 系统默认目录不可删除；非空自定义目录不可删除
-    with pytest.raises(O5Error) as sys_err:
+    # 不再生成系统默认目录；有子目录的自定义目录同样不能删除。
+    with pytest.raises(O5Error) as parent_err:
         assets.delete_directory(db, TENANT, scene["id"], junior["id"])
-    assert sys_err.value.code == "KNOWLEDGE_DIRECTORY_SYSTEM_PROTECTED"
+    assert parent_err.value.code == "KNOWLEDGE_DIRECTORY_NOT_EMPTY"
     with pytest.raises(O5Error) as nonempty:
         assets.delete_directory(db, TENANT, scene["id"], subject["id"])
     assert nonempty.value.code == "KNOWLEDGE_DIRECTORY_NOT_EMPTY"
@@ -259,7 +259,7 @@ def test_wp12_document_asset_sync_review_lifecycle_and_backfill(env):
     assert applied["created"] == 1 and applied["missing_assets"] == 1
     again = assets.backfill_document_assets(db, TENANT, scene["id"], dry_run=False)
     assert again["created"] == 0 and again["existing_assets"] == 1
-    items2, _page2 = assets.list_assets(db, TENANT, scene["id"])
+    items2, _page2 = assets.list_assets(db, TENANT, scene["id"], knowledge_base_id=base["id"])
     assert items2[0]["status"] == "ready"
 
 
