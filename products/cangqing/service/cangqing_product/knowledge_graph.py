@@ -2631,11 +2631,15 @@ def _insert_extraction_evidence(
     db: Any, tenant_id: str, scene_id: str, actor: str, *,
     entity_id: str = "", relation_id: str = "",
     evidence: dict[str, Any], confidence: float, extractor: str,
-) -> None:
+) -> bool:
+    source_asset_id = str(evidence.get("source_asset_id") or "").strip()
+    quote = str(evidence.get("quote") or "").strip()
+    if not source_asset_id or len(quote) < 4:
+        return False
     fields = _parse_evidence_payload({
         "entity_id": entity_id,
         "relation_id": relation_id,
-        "source_asset_id": evidence.get("source_asset_id") or "",
+        "source_asset_id": source_asset_id,
         "source_type": "ai_extracted",
         "source_version_id": evidence.get("source_version_id") or "",
         "page_start": evidence.get("page_start") or 0,
@@ -2643,13 +2647,25 @@ def _insert_extraction_evidence(
         "chapter_path": evidence.get("chapter_path") or "",
         "locator": evidence.get("locator") or "",
         "bbox": evidence.get("bbox") or {},
-        "quote": evidence.get("quote") or "",
+        "quote": quote,
         "extractor": extractor or "model_management",
         "extractor_version": "v1",
         "confidence": evidence.get("confidence", confidence),
         "metadata": evidence.get("metadata") if isinstance(evidence.get("metadata"), dict) else {},
     })
+    existing = db.query(
+        "SELECT id FROM kg_evidence WHERE tenant_id = ? AND scene_id = ? "
+        "AND entity_id = ? AND relation_id = ? AND source_asset_id = ? "
+        "AND source_version_id = ? AND quote = ? LIMIT 1",
+        (
+            tenant_id, scene_id, entity_id, relation_id, source_asset_id,
+            fields["source_version_id"], fields["quote"],
+        ),
+    )
+    if existing:
+        return False
     _insert_evidence_row(db, tenant_id, scene_id, actor, fields)
+    return True
 
 
 def enqueue_graph_extract(
