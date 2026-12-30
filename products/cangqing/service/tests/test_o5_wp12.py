@@ -356,6 +356,15 @@ async def test_wp12_assets_and_directories_api(env):
         )
         assert cross_link.status_code == 409
         assert cross_link.json()["error"]["code"] == "KNOWLEDGE_DIRECTORY_SCOPE_MISMATCH"
+        other_asset = assets.create_asset_manual(db, TENANT, scene["id"], "ops-1", {
+            "asset_type": "standard", "title": "另一个知识库的资产",
+            "knowledge_base_id": other_base["id"],
+        })
+        with pytest.raises(O5Error, match="同一个知识库"):
+            assets.add_asset_relation(
+                db, TENANT, scene["id"], asset_id, "ops-1",
+                {"to_asset_id": other_asset["id"], "relation_type": "related_to"},
+            )
         # 关联目录 + 按目录筛选
         link = await client.post(
             f"/api/ops/knowledge/scenes/{scene['id']}/directories/{custom_id}/assets",
