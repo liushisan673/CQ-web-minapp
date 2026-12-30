@@ -387,6 +387,69 @@ class ChangeService:
         self._update_cs_summary(change_set_id)
         return marked
 
+    def auto_accept_turn_deliverables(
+        self, project_id: str, turn_key: str,
+    ) -> list[dict[str, Any]]:
+        """消费端对话最终交付文档自动入库（保留版本历史）。
+
+        仅处理本轮变更集中待审查的正式交付格式（docx/xlsx/pptx/pdf/md），
+        接受后成为正式 project_file，便于对话文件卡片、项目文件与小程序展示。
+        控制台仍走通用 Diff 审查，不调用本方法。
+        """
+        if not project_id or not turn_key:
+            return []
+        rows = self.db.query(
+            "SELECT id FROM artifact_change_set WHERE tenant_id = ? AND project_id = ? "
+            "AND turn_key = ? AND status IN ('pending', 'partial')",
+            (self.tenant_id, project_id, str(turn_key)),
+        )
+        if not rows:
+            return []
+        cs_id = str(rows[0][0])
+        items = self._get_items(cs_id)
+        targets = [
+            item for item in items
+            if item["status"] == "pending"
+            and item["change_type"] in ("added", "modified", "renamed")
+            and item.get("new_path")
+            and _is_final_deliverable(item.get("new_path"))
+        ]
+        if not targets:
+            return []
+        file_ids = list(dict.fromkeys(str(item["file_id"]) for item in targets))
+        from cangqing_product.runtime.kernel.projects.apply import ApplyEngine
+
+        try:
+            ApplyEngine(
+                self.db, tenant_id=self.tenant_id, store=self.store,
+            ).accept(
+                project_id, cs_id, file_ids=file_ids,
+                actor="system", actor_type="system",
+                comment="对话交付文档自动入库",
+            )
+        except Exception:  # noqa: BLE001 - 自动入库失败保留待审查
+            logger.warning(
+                "交付文档自动入库失败: project=%s change_set=%s paths=%s",
+                project_id, cs_id, [item.get("new_path") for item in targets],
+                exc_info=True,
+            )
+            return []
+        self._update_cs_summary(cs_id)
+        out: list[dict[str, Any]] = []
+        for item in targets:
+            path = str(item.get("new_path") or "")
+            live = self._project_file_by_path(project_id, path)
+            if not live:
+                continue
+            out.append({
+                "path": path,
+                "size": int(live.get("size") or 0),
+                "sha256": str(live.get("sha256") or ""),
+                "content_type": str(live.get("content_type") or ""),
+                "file_id": str(live.get("file_id") or ""),
+            })
+        return out
+
     def auto_accept_turn_intermediates(
         self, project_id: str, turn_key: str,
     ) -> list[str]:

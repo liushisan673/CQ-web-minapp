@@ -42,6 +42,8 @@ RULE_KEYS = frozenset({
     "max_output_tokens", "preauth_safety_factor", "input_token_estimate_divisor",
     "min_preauth_micro", "max_preauth_micro",
     "settlement_retry_max", "outbox_retry_max",
+    "refund_recovery_max_attempts", "refund_recovery_interval_seconds",
+    "refund_channel_query_max_attempts",
 })
 
 
@@ -277,7 +279,8 @@ def _append_transaction(
     available_delta: int, frozen_delta: int, balance_after: int, frozen_after: int,
     idempotency_key: str, lot_id: str = "", reservation_id: str = "",
     ref_type: str = "", ref_id: str = "", actor: str = "", reason: str = "",
-) -> None:
+) -> str:
+    tx_id = f"tx-{_uid()}"
     db.execute(
         "INSERT INTO credit_transaction (tx_id, wallet_id, account_id, user_id, lot_id, "
         "reservation_id, type, amount_micro, available_delta_micro, frozen_delta_micro, "
@@ -285,17 +288,73 @@ def _append_transaction(
         "idempotency_key, actor, reason, created_at) "
         "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,'',?,?,?,?)",
         (
-            f"tx-{_uid()}", account["wallet_id"], account["account_id"], user_id,
+            tx_id, account["wallet_id"], account["account_id"], user_id,
             lot_id, reservation_id, tx_type, amount_micro, available_delta, frozen_delta,
             balance_after, frozen_after, ref_type, ref_id, idempotency_key, actor, reason[:500], _iso(),
         ),
     )
+    return tx_id
+
+
+#: 套餐积分批次：套餐内赠送积分优先于基础积分消费；多个套餐之间按购买时间 FIFO。
+_PACKAGE_LOT_SOURCES = frozenset({"PACKAGE", "PACKAGE_GIFT"})
+
+
+def ordered_consumable_lots(
+    db: Any, wallet_id: str, *, now: str, usable_only: bool = True,
+) -> list[tuple[str, int]]:
+    """返回按消费优先级排序的可用批次 ``[(lot_id, remaining_micro), ...]``。
+
+    规则：套餐批次优先于其他来源；套餐之间按订单购买时间（FIFO）排序，
+    同一套餐内赠送批次（PACKAGE_GIFT）先于基础批次（PACKAGE）；其他批次沿用
+    到期时间优先的既有规则。
+    """
+    expiry_clause = "AND (l.expires_at IS NULL OR l.expires_at > ?)" if usable_only else ""
+    params: list[Any] = [wallet_id]
+    if usable_only:
+        params.append(now)
+    rows = db.query(
+        "SELECT l.lot_id, l.remaining_micro FROM credit_lot l "
+        "LEFT JOIN commerce_order o ON o.order_id = l.source_ref "
+        "WHERE l.wallet_id = ? AND l.status = 'active' AND l.remaining_micro > 0 "
+        f"{expiry_clause} "
+        "ORDER BY CASE WHEN l.source IN ('PACKAGE','PACKAGE_GIFT') THEN 0 ELSE 1 END, "
+        "CASE WHEN l.source IN ('PACKAGE','PACKAGE_GIFT') THEN COALESCE(o.created_at, l.created_at) ELSE '' END, "
+        "CASE WHEN l.source = 'PACKAGE_GIFT' THEN 0 WHEN l.source = 'PACKAGE' THEN 1 ELSE 2 END, "
+        "CASE WHEN l.source IN ('PACKAGE','PACKAGE_GIFT') THEN '' ELSE COALESCE(l.expires_at, '9999') END, "
+        "CASE WHEN l.source IN ('PACKAGE','PACKAGE_GIFT') THEN '' ELSE l.created_at END",
+        tuple(params),
+    )
+    return [(str(r[0]), int(r[1])) for r in rows]
+
+
+def _record_consumption_allocation(
+    db: Any, *, wallet_id: str, user_id: str, lot_id: str, amount_micro: int,
+    tx_id: str = "", ref_type: str = "", ref_id: str = "",
+) -> None:
+    """记录消费到具体批次的分配明细（用于套餐消费追踪与退款核算）。"""
+    order_id = ""
+    try:
+        rows = db.query(
+            "SELECT source, source_ref FROM credit_lot WHERE lot_id = ?", (lot_id,),
+        )
+        if rows and str(rows[0][0]) in ("PACKAGE", "PACKAGE_GIFT"):
+            order_id = str(rows[0][1] or "")
+        db.execute(
+            "INSERT INTO credit_consumption_allocation (allocation_id, wallet_id, user_id, lot_id, "
+            "order_id, tx_id, ref_type, ref_id, amount_micro, created_at) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?)",
+            (f"alloc-{_uid()}", wallet_id, user_id, lot_id, order_id, tx_id,
+             ref_type, ref_id, int(amount_micro), _iso()),
+        )
+    except Exception:  # noqa: BLE001 - 旧库未迁移时不影响既有消费链路
+        pass
 
 
 def grant_credits(
     db: Any, *, user_id: str, amount_micro: int, source: str, source_ref: str,
     reason: str = "", actor: str = "", expires_at: str = "", idempotency_key: str = "",
-    tenant_id: str = "default",
+    tenant_id: str = "default", credit_kind: str = "",
 ) -> dict[str, Any]:
     """后台发放/补偿：只生成批次与流水，余额走条件更新；同 source_ref 幂等。"""
     amount = int(amount_micro)
@@ -325,12 +384,15 @@ def grant_credits(
             return {"status": "frozen", "detail": "钱包不可用"}
         available, frozen, _status = _wallet(db, account["wallet_id"])
         lot_id = f"lot-{_uid()}"
+        kind = str(credit_kind or "").strip().lower()
+        if not kind and source == "PACKAGE":
+            kind = "base"
         db.execute(
             "INSERT INTO credit_lot (lot_id, wallet_id, account_id, user_id, source, source_ref, "
-            "granted_micro, remaining_micro, expires_at, status, created_at) "
-            "VALUES (?,?,?,?,?,?,?,?,?,'active',?)",
+            "granted_micro, remaining_micro, expires_at, status, created_at, credit_kind) "
+            "VALUES (?,?,?,?,?,?,?,?,?,'active',?,?)",
             (lot_id, account["wallet_id"], account["account_id"], user_id, source, ref,
-             amount, amount, expires_at or None, now),
+             amount, amount, expires_at or None, now, kind),
         )
         _append_transaction(
             db, account=account, user_id=user_id, tx_type="GRANT", amount_micro=amount,
@@ -369,11 +431,8 @@ def deduct_credits(
         if getattr(cur, "rowcount", 1) == 0:
             return {"status": "insufficient", "detail": "可用积分不足，不产生负余额"}
         remaining = amount
-        lots = db.query(
-            "SELECT lot_id, remaining_micro FROM credit_lot WHERE wallet_id = ? AND status = 'active' "
-            "AND remaining_micro > 0 ORDER BY (expires_at IS NULL), expires_at, created_at",
-            (account["wallet_id"],),
-        )
+        lots = ordered_consumable_lots(db, account["wallet_id"], now=now, usable_only=False)
+        allocations: list[tuple[str, int]] = []
         for lot_id, lot_remaining in lots:
             take = min(remaining, int(lot_remaining))
             if take <= 0:
@@ -384,17 +443,23 @@ def deduct_credits(
                 "status = CASE WHEN ? = 0 THEN 'depleted' ELSE status END WHERE lot_id = ?",
                 (left, take, left, lot_id),
             )
+            allocations.append((lot_id, take))
             remaining -= take
             if remaining == 0:
                 break
         if remaining > 0:  # 账务不变量被破坏时回滚整个短事务
             raise RuntimeError("批次与钱包余额不一致")
         available, frozen, _status = _wallet(db, account["wallet_id"])
-        _append_transaction(
+        tx_id = _append_transaction(
             db, account=account, user_id=user_id, tx_type="DEDUCT", amount_micro=-amount,
             available_delta=-amount, frozen_delta=0, balance_after=available, frozen_after=frozen,
             idempotency_key=idem, ref_type="ops_adjust", ref_id=idem, actor=actor, reason=reason,
         )
+        for lot_id, take in allocations:
+            _record_consumption_allocation(
+                db, wallet_id=account["wallet_id"], user_id=user_id, lot_id=lot_id,
+                amount_micro=take, tx_id=tx_id, ref_type="ops_adjust", ref_id=idem,
+            )
         return {"status": "created", "amount_micro": amount,
                 "available_micro": available, "frozen_micro": frozen}
 
@@ -562,12 +627,7 @@ def reserve_credits(
              amount, amount, expires_at or None, now, now),
         )
         remaining = amount
-        lots = db.query(
-            "SELECT lot_id, remaining_micro FROM credit_lot WHERE wallet_id = ? AND status = 'active' "
-            "AND remaining_micro > 0 AND (expires_at IS NULL OR expires_at > ?) "
-            "ORDER BY (expires_at IS NULL), expires_at, created_at",
-            (account["wallet_id"], now),
-        )
+        lots = ordered_consumable_lots(db, account["wallet_id"], now=now, usable_only=True)
         for lot_id, lot_remaining in lots:
             take = min(remaining, int(lot_remaining))
             if take <= 0:

@@ -23,7 +23,6 @@ import {
   readRun,
   rememberRun,
   streamRunEvents,
-  type RunStreamHandlers,
 } from '../api'
 import FilePreviewModal, {
   CodeBlock,
@@ -34,7 +33,9 @@ import FilePreviewModal, {
 } from '../components/FilePreviewModal'
 import ProcessBlock, {
   PROCESS_EVENT_TYPES,
+  humanConfirmEvent,
   toolEventKey,
+  toolLabel,
   type LiveTool,
 } from '../ProcessBlock'
 import { navigate } from '../router'
@@ -47,12 +48,23 @@ import type {
   ProjectFile,
   ProjectSession,
   SessionMessage,
+  SessionMessageMeta,
 } from '../types'
 import { findSessionProject, useWorkspace } from '../workspace'
 
 const HISTORY_EVENT_TYPES = [
   'message_in', 'message_out', 'model_call', 'tool_call', 'model_thought',
   'delegation', 'permission_denied', 'human_confirm',
+].join(',')
+// 运行中增量轮询：过程事件 + message_out 作为回合终态信号。
+const LIVE_EVENT_TYPES = [
+  'model_call', 'tool_call', 'model_thought', 'delegation',
+  'permission_denied', 'human_confirm', 'message_out',
+].join(',')
+// 回合结束收尾拉取：只取过程事件。
+const PROCESS_ONLY_EVENT_TYPES = [
+  'model_call', 'tool_call', 'model_thought', 'delegation',
+  'permission_denied', 'human_confirm',
 ].join(',')
 
 const FINAL_DOC_EXT = new Set(['docx', 'xlsx', 'pptx', 'pdf'])
@@ -78,6 +90,11 @@ interface UiMessage {
   delivery?: 'steered'
   local?: boolean
   createdAt?: string
+  meta?: SessionMessageMeta
+  /** 运行中流式消息所属模型轮次（1-based）；落库完成后清空。 */
+  streamingTurn?: number
+  startedAt?: string
+  result?: ChatResult
 }
 
 function newId(): string {
@@ -107,20 +124,22 @@ function groupProcessByTurn(events: AuditEvent[]): Map<number, AuditEvent[]> {
     .map((event, index) => ({ event, index }))
     .sort((a, b) => {
       const diff = String(a.event.ts || '').localeCompare(String(b.event.ts || ''))
-      return diff || a.index - b.index
+      return diff !== 0 ? diff : a.index - b.index
     })
-  const result = new Map<number, AuditEvent[]>()
+  const groups = new Map<number, AuditEvent[]>()
+  let currentTurn = 1
   for (const { event } of sorted) {
     if (!PROCESS_EVENT_TYPES.has(event.event_type)) continue
     const rawTurn = event.payload?.turn
-    const turn = rawTurn !== undefined && rawTurn !== null && Number.isFinite(Number(rawTurn))
-      ? Math.max(0, Number(rawTurn))
-      : 0
-    const list = result.get(turn)
+    const hasTurn = rawTurn !== null && rawTurn !== undefined
+      && String(rawTurn).trim() !== '' && Number.isFinite(Number(rawTurn))
+    const turn = hasTurn ? Number(rawTurn) + 1 : currentTurn
+    if (hasTurn) currentTurn = turn
+    const list = groups.get(turn)
     if (list) list.push(event)
-    else result.set(turn, [event])
+    else groups.set(turn, [event])
   }
-  return result
+  return groups
 }
 
 function dedupeEvents(events: AuditEvent[]): AuditEvent[] {
@@ -133,6 +152,13 @@ function dedupeEvents(events: AuditEvent[]): AuditEvent[] {
     output.push(event)
   }
   return output.sort((a, b) => String(a.ts || '').localeCompare(String(b.ts || '')))
+}
+
+function mergeSections(prior: ProcessSection[], next: ProcessSection[]): ProcessSection[] {
+  return [...prior, ...next].map((section, index) => ({
+    ...section,
+    key: `${index}-${section.key}`,
+  }))
 }
 
 function buildRoundSections(
@@ -159,11 +185,12 @@ function buildRoundSections(
     if (!covered.has(turn)) leftover.push(...list)
   }
   leftover.sort((a, b) => String(a.ts || '').localeCompare(String(b.ts || '')))
-  if (leftover.length) sections.push({ key: 'final', title: '输出过程', events: leftover })
+  if (leftover.length) sections.push({ key: 'final', title: '最终输出', events: leftover })
   return sections.length ? sections : undefined
 }
 
 function restoreMessageProcesses(items: SessionMessage[], events: AuditEvent[]): SessionMessage[] {
+  // 1) 新数据：按事件 payload.round_id 与 assistant 消息 meta.round_id 精确匹配。
   const byRound = new Map<string, AuditEvent[]>()
   for (const event of events) {
     if (!PROCESS_EVENT_TYPES.has(event.event_type)) continue
@@ -173,6 +200,8 @@ function restoreMessageProcesses(items: SessionMessage[], events: AuditEvent[]):
     if (list) list.push(event)
     else byRound.set(roundId, [event])
   }
+  const roundTurnGroups = new Map<string, Map<number, AuditEvent[]>>()
+  // 2) 旧数据兜底：无 round_id 的事件仍按 message_in/message_out 时间分段匹配。
   const legacyEvents = events.filter((event) => !event.payload?.round_id)
   const completed: { endedAt: string; process: AuditEvent[] }[] = []
   let current: AuditEvent[] = []
@@ -191,6 +220,19 @@ function restoreMessageProcesses(items: SessionMessage[], events: AuditEvent[]):
     if (roundId) {
       const roundProcess = byRound.get(roundId)
       if (roundProcess && roundProcess.length > 0) {
+        const turn = Number(item.meta?.turn)
+        if (item.meta?.intermediate && Number.isFinite(turn) && turn > 0) {
+          let groups = roundTurnGroups.get(roundId)
+          if (!groups) {
+            groups = groupProcessByTurn(roundProcess)
+            roundTurnGroups.set(roundId, groups)
+          }
+          const turnProcess = groups.get(turn)
+          if (turnProcess && turnProcess.length > 0) {
+            return { ...item, process: turnProcess }
+          }
+          return item
+        }
         return { ...item, process: roundProcess }
       }
     }
@@ -204,6 +246,7 @@ function restoreMessageProcesses(items: SessionMessage[], events: AuditEvent[]):
     used.add(matched)
     return { ...item, process: completed[matched].process }
   })
+  // 3) 同一轮次的中间输出段收进该轮最终消息：隐藏中间气泡，转成一级链路里的二级分段。
   const segmentsByRound = new Map<string, Array<{ turn: number; text: string }>>()
   for (const item of restored) {
     if (item.role !== 'assistant' || !item.meta?.intermediate) continue
@@ -227,7 +270,9 @@ function restoreMessageProcesses(items: SessionMessage[], events: AuditEvent[]):
       continue
     }
     if (item.role === 'assistant' && roundId && !item.meta?.intermediate && collapsedRounds.has(roundId)) {
-      const sections = buildRoundSections(item.process || [], segmentsByRound.get(roundId) || [])
+      const sections = buildRoundSections(
+        item.process || [], segmentsByRound.get(roundId) || [],
+      )
       result.push(sections ? { ...item, sections } : item)
       continue
     }
@@ -311,14 +356,22 @@ export default function ChatPage({
   const activeRunIdRef = useRef('')
   const [pendingInterrupt, setPendingInterrupt] = useState<Record<string, any> | null>(null)
   const [liveTools, setLiveTools] = useState<LiveTool[]>([])
-  const [streamingMessageId, setStreamingMessageId] = useState<string | null>(null)
-  const streamingMessageIdRef = useRef<string | null>(null)
   const streamOwnerRef = useRef<Record<string, string>>({})
   const startedAtRef = useRef<string>('')
   const [elapsed, setElapsed] = useState(0)
-  /** 流式增量按动画帧合批：delta 先入缓冲，rAF 回调一次性追加，避免逐 token 重渲染。 */
-  const deltaBufferRef = useRef('')
-  const deltaFrameRef = useRef<number | null>(null)
+  const [processEvents, setProcessEvents] = useState<AuditEvent[]>([])
+  const [liveRoundFinished, setLiveRoundFinished] = useState(false)
+  const processEventsRef = useRef<AuditEvent[]>([])
+  const rawProcessEventsRef = useRef<AuditEvent[]>([])
+  const processSeenRef = useRef<Set<string>>(new Set())
+  const processCursorRef = useRef<string | null>(null)
+  const confirmEventsRef = useRef<AuditEvent[]>([])
+  const processTimerRef = useRef<number | null>(null)
+  const childSessionTimerRef = useRef<number | null>(null)
+  const [delegationSession, setDelegationSession] = useState<{ id: string; title: string } | null>(null)
+  const [delegationMessages, setDelegationMessages] = useState<SessionMessage[]>([])
+  const [delegationEvents, setDelegationEvents] = useState<AuditEvent[]>([])
+  const [delegationLoading, setDelegationLoading] = useState(false)
 
   const [attachments, setAttachments] = useState<ProjectFile[]>([])
   const [uploading, setUploading] = useState(false)
@@ -347,6 +400,34 @@ export default function ChatPage({
   const sessionTitle = currentSession?.title || '新对话'
   const currentProject = projects.find((item) => item.id === sessionProjectId)
   const archived = currentProject?.status === 'archived'
+
+  const activeToolLabel = useMemo(() => {
+    if (!sending) return ''
+    const runningTool = [...liveTools].reverse().find((item) => item.status === 'running')
+    if (runningTool) {
+      const preview = String(runningTool.argsPreview || '').replace(/\s+/g, ' ').slice(0, 44)
+      return [toolLabel(runningTool.tool), preview].filter(Boolean).join(' · ')
+    }
+    const last = [...processEvents].reverse().find((event) => event.event_type === 'tool_call')
+    if (!last) return ''
+    const payload = last.payload || {}
+    const preview = String(payload.args_preview || '').replace(/\s+/g, ' ').slice(0, 44)
+    return [toolLabel(payload.tool), preview].filter(Boolean).join(' · ')
+  }, [processEvents, liveTools, sending])
+
+  const liveStreaming = useMemo(() => {
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+      const item = messages[index]
+      if (item.role === 'assistant' && item.streamingTurn) return item
+    }
+    return undefined
+  }, [messages])
+  const liveTurnSegments = useMemo(() => groupProcessByTurn(processEvents), [processEvents])
+  const liveTextStarted = Boolean(liveStreaming?.content?.trim())
+
+  useEffect(() => {
+    processEventsRef.current = processEvents
+  }, [processEvents])
 
   useEffect(() => {
     sessionProjectIdRef.current = sessionProjectId
@@ -407,11 +488,15 @@ export default function ChatPage({
       id: item.id || `history-${index}-${newId()}`,
       role: (item.role === 'assistant' ? 'assistant' : item.role === 'user' ? 'user' : 'system') as UiMessage['role'],
       content: item.content || '',
+      meta: item.meta,
       process: item.process,
       sections: item.sections,
       attachments: (item.meta?.attachments || [])
         .map((att) => String(att?.name || '').trim())
         .filter(Boolean),
+      artifacts: ((item.meta?.artifacts || []) as Array<Record<string, any>>)
+        .map((raw) => toProjectFile(raw))
+        .filter((file): file is ProjectFile => Boolean(file)),
       createdAt: item.created_at,
     }))
     setMessages(restored)
@@ -472,46 +557,6 @@ export default function ChatPage({
     }
   }
 
-  function createStreamingMessage(): string {
-    if (streamingMessageIdRef.current) return streamingMessageIdRef.current
-    const mid = newId()
-    streamingMessageIdRef.current = mid
-    setStreamingMessageId(mid)
-    setMessages((prev) => [
-      ...prev,
-      { id: mid, role: 'assistant', content: '', streaming: true, local: true },
-    ])
-    return mid
-  }
-
-  /** 把缓冲中的增量一次性追加到当前流式消息（rAF 回调或终态前手动调用）。 */
-  function flushDeltaBuffer() {
-    deltaFrameRef.current = null
-    const mid = streamingMessageIdRef.current
-    const chunk = deltaBufferRef.current
-    deltaBufferRef.current = ''
-    if (!mid || !chunk) return
-    setMessages((prev) => prev.map((item) => (
-      item.id === mid ? { ...item, content: item.content + chunk } : item
-    )))
-  }
-
-  function appendDelta(delta: string) {
-    deltaBufferRef.current += delta
-    if (deltaFrameRef.current === null) {
-      deltaFrameRef.current = window.requestAnimationFrame(flushDeltaBuffer)
-    }
-  }
-
-  /** 取消挂起的 rAF 并丢弃缓冲（终态后会重新拉取落库消息，无需保留）。 */
-  function cancelDeltaBuffer() {
-    if (deltaFrameRef.current !== null) {
-      window.cancelAnimationFrame(deltaFrameRef.current)
-      deltaFrameRef.current = null
-    }
-    deltaBufferRef.current = ''
-  }
-
   function applyLiveToolEvent(phase: 'started' | 'finished', data: Record<string, any>) {
     const callId = toolEventKey(data)
     if (!callId) return
@@ -519,7 +564,6 @@ export default function ChatPage({
     const argsPreview = data.args_preview ? String(data.args_preview) : ''
     const rawTurn = Number(data.turn)
     const turn = Number.isFinite(rawTurn) && rawTurn > 0 ? rawTurn : undefined
-    createStreamingMessage()
     setLiveTools((prev) => {
       const index = prev.findIndex((item) => item.callId === callId)
       const next = [...prev]
@@ -550,101 +594,356 @@ export default function ChatPage({
     })
   }
 
-  function buildHandlers(
-    sid: string,
-    token: string,
-  ): RunStreamHandlers {
-    return {
-      onDelta: (delta) => {
-        if (sessionIdRef.current !== sid || streamOwnerRef.current[sid] !== token) return
-        createStreamingMessage()
-        appendDelta(delta)
-      },
-      onToolEvent: (phase, data) => {
-        if (sessionIdRef.current !== sid || streamOwnerRef.current[sid] !== token) return
-        applyLiveToolEvent(phase, data)
-      },
+  /** 重置当前回合的执行链路跟踪状态。 */
+  function resetProcessTracking() {
+    rawProcessEventsRef.current = []
+    processSeenRef.current = new Set()
+    processCursorRef.current = null
+    confirmEventsRef.current = []
+    setLiveTools([])
+    setLiveRoundFinished(false)
+    processEventsRef.current = []
+    setProcessEvents([])
+  }
+
+  /** 后端落库的确认事件到达后，去掉前端乐观节点，避免重复展示。 */
+  function withLocalConfirms(events: AuditEvent[]): AuditEvent[] {
+    const hasPersisted = events.some((event) => event.event_type === 'human_confirm')
+    if (hasPersisted) {
+      confirmEventsRef.current = []
+      return events
+    }
+    const locals = confirmEventsRef.current
+    if (!locals.length) return events
+    return [...events, ...locals].sort((a, b) => a.ts.localeCompare(b.ts))
+  }
+
+  async function fetchProcessDelta(sessionId: string, startedAt: string): Promise<AuditEvent[]> {
+    const cursor = processCursorRef.current
+    // 审计接口 ts_from 为开区间，回退 1ms 以包含同一时间戳的后续事件。
+    const tsFrom = cursor
+      ? new Date(Math.max(0, Date.parse(cursor) - 1)).toISOString()
+      : startedAt
+    const page = await api.auditEvents({
+      session_id: sessionId,
+      event_types: LIVE_EVENT_TYPES,
+      ts_from: tsFrom,
+      order: 'asc',
+      limit: 200,
+    })
+    if (page.items.length) {
+      processCursorRef.current = page.items[page.items.length - 1].ts
+    }
+    return page.items
+  }
+
+  async function fetchProcessEventsSince(sessionId: string, startedAt: string): Promise<AuditEvent[]> {
+    const items: AuditEvent[] = []
+    let offset = 0
+    while (true) {
+      const page = await api.auditEvents({
+        session_id: sessionId,
+        event_types: PROCESS_ONLY_EVENT_TYPES,
+        ts_from: startedAt,
+        order: 'asc',
+        limit: 500,
+        offset,
+      })
+      items.push(...page.items.filter((event) => PROCESS_EVENT_TYPES.has(event.event_type)))
+      if (page.items.length < 500 || offset + page.items.length >= page.total) break
+      offset += page.items.length
+      if (offset >= 5000) break
+    }
+    return items
+  }
+
+  /** 过程事件合并：按 event_id 去重后追加到当前回合执行链路。 */
+  function handleProcessEvents(page: AuditEvent[]) {
+    const fresh = page.filter(
+      (event) => PROCESS_EVENT_TYPES.has(event.event_type) && !processSeenRef.current.has(event.event_id),
+    )
+    if (!fresh.length) return
+    for (const event of fresh) processSeenRef.current.add(event.event_id)
+    const merged = [...rawProcessEventsRef.current, ...fresh]
+      .sort((a, b) => a.ts.localeCompare(b.ts))
+    rawProcessEventsRef.current = merged
+    const display = withLocalConfirms(merged)
+    processEventsRef.current = display
+    setProcessEvents(display)
+  }
+
+  function stopProcessWatch() {
+    if (processTimerRef.current !== null) {
+      window.clearInterval(processTimerRef.current)
+      processTimerRef.current = null
     }
   }
 
+  /** 运行中每秒增量拉取过程事件，实时展示当前模型轮次执行链路。 */
+  function startProcessWatch(sessionId: string, startedAt?: string) {
+    stopProcessWatch()
+    const started = startedAt || new Date().toISOString()
+    const tick = async () => {
+      try {
+        const items = await fetchProcessDelta(sessionId, started)
+        handleProcessEvents(items)
+      } catch {
+        // 过程日志失败不影响对话
+      }
+    }
+    void tick()
+    processTimerRef.current = window.setInterval(() => void tick(), 1000)
+  }
+
+  /**
+   * 一轮任务按模型轮次拆分过程：
+   * 中间输出文本各自保留消息并挂对应轮次的执行链路，最后一条挂整轮完整链路。
+   */
+  function buildRoundProcess(
+    baseEvents: AuditEvent[],
+    turnMessageIds: Map<number, string>,
+    lastStreamingId: string | undefined,
+  ): { events: AuditEvent[]; segments: Map<string, AuditEvent[]>; finalEvents: AuditEvent[] } {
+    const sorted = [...baseEvents].sort((a, b) => String(a.ts || '').localeCompare(String(b.ts || '')))
+    const byTurn = groupProcessByTurn(sorted)
+    const segments = new Map<string, AuditEvent[]>()
+    for (const [turn, id] of turnMessageIds) {
+      const segment = byTurn.get(turn)
+      if (segment && segment.length) segments.set(id, segment)
+    }
+    // 最终回答下方展示整轮完整链路（全量事件）；中间输出段各自展示所属轮次的子链路。
+    const finalId = lastStreamingId || [...turnMessageIds.values()].at(-1)
+    const finalEvents = sorted
+    if (finalId) segments.set(finalId, finalEvents)
+    return { events: sorted, segments, finalEvents }
+  }
+
+  function renderMessageProcess(item: UiMessage) {
+    if (item.process && item.process.length > 0) {
+      return (
+        <ProcessBlock
+          events={item.process}
+          sections={item.sections}
+          onOpenSession={(id, title) => void openDelegationSession(id, title)}
+        />
+      )
+    }
+    if (sending && !liveRoundFinished && item.streamingTurn) {
+      const isLatestLive = item.id === liveStreaming?.id
+      const turn = item.streamingTurn
+      const turnEvents = liveTurnSegments.get(turn) || []
+      const turnTools = liveTools.filter((tool) => (
+        tool.turn != null ? tool.turn === turn : isLatestLive
+      ))
+      const turnStartedMs = item.startedAt ? Date.parse(item.startedAt) : NaN
+      const turnElapsed = Number.isFinite(turnStartedMs)
+        ? Math.max(0, Math.floor((Date.now() - turnStartedMs) / 1000))
+        : (isLatestLive ? elapsed : undefined)
+      return (
+        <ProcessBlock
+          events={turnEvents}
+          liveTools={turnTools}
+          running={isLatestLive}
+          answering={isLatestLive && liveTextStarted}
+          elapsed={isLatestLive ? turnElapsed : undefined}
+          activeTool={isLatestLive ? activeToolLabel : undefined}
+          onOpenSession={(id, title) => void openDelegationSession(id, title)}
+        />
+      )
+    }
+    return null
+  }
+
   function clearRunUi() {
-    cancelDeltaBuffer()
+    stopProcessWatch()
     sendingRef.current = false
     setSending(false)
     setActiveRunId('')
     activeRunIdRef.current = ''
-    setLiveTools([])
-    streamingMessageIdRef.current = null
-    setStreamingMessageId(null)
   }
 
-  async function finalizeRun(
+  /**
+   * 消费 Run 事件流并还原执行链路：流式按模型轮次分气泡展示，完成后把整轮链路
+   * （含二级分段）挂到最终回答消息上，中间气泡收进分段。
+   */
+  async function runStreamWithUI(
     sid: string,
     pid: string,
-    result: ChatResult,
-    token: string,
+    runId: string,
+    options: { fromStart?: boolean; resume?: boolean } = {},
   ) {
-    // 终态前先同步刷出缓冲增量；随后整段消息会被落库数据覆盖。
-    if (deltaFrameRef.current !== null) {
-      window.cancelAnimationFrame(deltaFrameRef.current)
-      deltaFrameRef.current = null
-    }
-    flushDeltaBuffer()
-    if (sessionIdRef.current !== sid || streamOwnerRef.current[sid] !== token) {
-      if (pid) void refreshSessions(pid)
-      return
-    }
-    if (result.status === 'interrupted') {
-      const interrupt = result.interrupts?.[0] || {}
-      const state = readRun(sid)
-      const approvalId = String(interrupt.approval_id || state?.approvalId || '')
-      if (state) rememberRun(sid, { ...state, approvalId })
-      await reloadSessionMessages(sid, pid)
-      if (sessionIdRef.current === sid) {
-        setPendingInterrupt({ ...interrupt, approval_id: approvalId })
-      }
-      return
-    }
-    if (result.status === 'cancelled') {
-      await reloadSessionMessages(sid, pid)
-      if (sessionIdRef.current === sid) {
-        setMessages((prev) => [...prev, { id: newId(), role: 'notice', content: '已停止本轮生成' }])
-      }
-      return
-    }
-    const artifacts = ((result.meta?.core_artifacts as Array<Record<string, any>> | undefined) || [])
-      .map(toProjectFile)
-      .filter((item): item is ProjectFile => Boolean(item))
-    await reloadSessionMessages(sid, pid)
-    if (sessionIdRef.current === sid) {
-      setLastRunArtifacts(artifacts)
-    }
-    if (pid) {
-      void refreshSessions(pid)
-      void refreshProjectFiles(pid)
-    }
-  }
-
-  async function runStreamWithUI(sid: string, pid: string, runId: string, fromStart = false) {
     const token = newId()
     streamOwnerRef.current[sid] = token
+    const ownsStream = () => streamOwnerRef.current[sid] === token
     sendingRef.current = true
     setSending(true)
     setActiveRunId(runId)
     activeRunIdRef.current = runId
-    if (!startedAtRef.current) startedAtRef.current = new Date().toISOString()
+    const startedAt = startedAtRef.current || new Date().toISOString()
+    startedAtRef.current = startedAt
+    if (!options.resume) {
+      resetProcessTracking()
+      rawProcessEventsRef.current = []
+      processSeenRef.current = new Set()
+    }
+    startProcessWatch(sid, startedAt)
+    const turnMessageIds = new Map<number, string>()
+    const turnTexts = new Map<number, { text: string; ts: string }>()
+    let lastStreamingId: string | undefined
     try {
       const result = await streamRunEvents(
         sid,
         runId,
-        buildHandlers(sid, token),
-        fromStart ? { fromStart: true } : undefined,
+        {
+          onDelta: (delta, turn) => {
+            if (sessionIdRef.current !== sid || !ownsStream()) return
+            const turnKey = turn || 1
+            const prevText = turnTexts.get(turnKey)
+            if (prevText) prevText.text += delta
+            else turnTexts.set(turnKey, { text: delta, ts: new Date().toISOString() })
+            setMessages((prev) => {
+              const next = [...prev]
+              const messageId = turnMessageIds.get(turnKey)
+              const index = messageId ? next.findIndex((item) => item.id === messageId) : -1
+              if (index < 0) {
+                const newMessageId = newId()
+                turnMessageIds.set(turnKey, newMessageId)
+                lastStreamingId = newMessageId
+                next.push({
+                  id: newMessageId, role: 'assistant', content: delta,
+                  streamingTurn: turnKey, startedAt: new Date().toISOString(), local: true,
+                })
+                return next
+              }
+              next[index] = { ...next[index], content: next[index].content + delta }
+              return next
+            })
+          },
+          onToolEvent: (phase, data) => {
+            if (sessionIdRef.current !== sid || !ownsStream()) return
+            applyLiveToolEvent(phase, data)
+          },
+        },
+        options.fromStart ? { fromStart: true } : undefined,
       )
-      await finalizeRun(sid, pid, result, token)
+      const stillViewingRound = sessionIdRef.current === sid && ownsStream()
+      if (!stillViewingRound) {
+        if (pid) void refreshSessions(pid)
+        return
+      }
+      if (result.status === 'cancelled' || result.cancelled) {
+        // 停止当前回合：已完成步骤保留，不生成空助手回复。
+        setMessages((prev) => {
+          const streamingIds = new Set(turnMessageIds.values())
+          const next = prev.filter((item) => !streamingIds.has(item.id))
+          next.push({
+            id: newId(), role: 'notice', content: '已停止本轮处理（已完成步骤保留）',
+          })
+          return next
+        })
+        setLiveRoundFinished(true)
+        stopProcessWatch()
+        if (pid) void refreshSessions(pid)
+        return
+      }
+      let finalProcess: AuditEvent[] = []
+      try {
+        const fetched = await fetchProcessEventsSince(sid, startedAt)
+        const built = buildRoundProcess(
+          withLocalConfirms(fetched), turnMessageIds, lastStreamingId,
+        )
+        finalProcess = built.finalEvents
+        if (sessionIdRef.current === sid) {
+          processEventsRef.current = finalProcess
+          setProcessEvents(finalProcess)
+        }
+      } catch {
+        // 过程日志失败不影响最终回复
+      }
+      if (sessionIdRef.current !== sid) return
+      const roundInterrupted = result.status === 'interrupted'
+      const finalAssistantId = lastStreamingId || newId()
+      const intermediateSegments = [...turnMessageIds.entries()]
+        .filter(([, id]) => id !== finalAssistantId)
+        .sort((a, b) => a[0] - b[0])
+        .map(([turn, id]) => ({ turn, id, text: turnTexts.get(turn)?.text || '' }))
+        .filter((segment) => segment.text.trim())
+      const intermediateIds = new Set(intermediateSegments.map((segment) => segment.id))
+      const roundSections = buildRoundSections(
+        finalProcess,
+        intermediateSegments.map(({ turn, text }) => ({ turn, text })),
+      ) || []
+      const finalContent = result.final_text || (
+        roundInterrupted ? '已暂停，等待人工确认。' : '（本轮未返回文本）'
+      )
+      const artifacts = ((result.meta?.core_artifacts as Array<Record<string, any>> | undefined) || [])
+        .map(toProjectFile)
+        .filter((item): item is ProjectFile => Boolean(item))
+      setMessages((prev) => {
+        const next = [...prev]
+        let priorEvents: AuditEvent[] = []
+        let priorSections: ProcessSection[] = []
+        if (options.resume) {
+          const waitingIndex = [...next].reverse().findIndex(
+            (item) => item.role === 'assistant' && item.result?.status === 'interrupted',
+          )
+          if (waitingIndex >= 0) {
+            const index = next.length - 1 - waitingIndex
+            const waiting = next[index]
+            priorEvents = waiting.process || []
+            priorSections = waiting.sections?.length
+              ? waiting.sections
+              : (priorEvents.length
+                ? [{ key: 'pre-confirm', title: '确认前执行过程', events: priorEvents }]
+                : [])
+            next.splice(index, 1)
+          }
+        }
+        const sections = mergeSections(priorSections, roundSections)
+        const combinedEvents = dedupeEvents([...priorEvents, ...finalProcess])
+        const cleaned = next.filter((item) => !intermediateIds.has(item.id))
+        const streamingIndex = cleaned.findIndex((item) => item.id === finalAssistantId)
+        if (streamingIndex >= 0) {
+          cleaned[streamingIndex] = {
+            ...cleaned[streamingIndex],
+            content: finalContent,
+            result,
+            process: combinedEvents,
+            streamingTurn: undefined,
+            ...(sections.length ? { sections } : { sections: undefined }),
+          }
+          return cleaned
+        }
+        cleaned.push({
+          id: finalAssistantId, role: 'assistant', content: finalContent, result,
+          process: combinedEvents, local: true,
+          ...(sections.length ? { sections } : {}),
+        })
+        return cleaned
+      })
+      // 过程链路已挂到最终消息上，底部运行中块立即退场，避免收尾阶段重复闪现。
+      setLiveRoundFinished(true)
+      stopProcessWatch()
+      if (roundInterrupted) {
+        const interrupt = result.interrupts?.[0] || {}
+        const state = readRun(sid)
+        const approvalId = String(interrupt.approval_id || state?.approvalId || '')
+        if (state) rememberRun(sid, { ...state, approvalId })
+        setPendingInterrupt({ ...interrupt, approval_id: approvalId })
+      } else {
+        setPendingInterrupt(null)
+        if (artifacts.length) setLastRunArtifacts(artifacts)
+      }
+      if (pid) {
+        void refreshSessions(pid)
+        void refreshProjectFiles(pid)
+      }
     } catch (caught) {
-      if (sessionIdRef.current === sid && streamOwnerRef.current[sid] === token) {
+      if (sessionIdRef.current === sid && ownsStream()) {
         const detail = (caught as Error).message || '运行失败，请重试'
         message.error(detail)
+        setLiveRoundFinished(true)
+        stopProcessWatch()
         await reloadSessionMessages(sid, pid)
         if (sessionIdRef.current === sid) {
           setMessages((prev) => [...prev, {
@@ -653,7 +952,7 @@ export default function ChatPage({
         }
       }
     } finally {
-      if (streamOwnerRef.current[sid] === token) {
+      if (ownsStream()) {
         delete streamOwnerRef.current[sid]
         if (sessionIdRef.current === sid) clearRunUi()
       }
@@ -677,7 +976,7 @@ export default function ChatPage({
       startedAtRef.current = saved.startedAt || new Date().toISOString()
       activeRunIdRef.current = saved.runId
       setActiveRunId(saved.runId)
-      await runStreamWithUI(sid, pid, saved.runId, true)
+      await runStreamWithUI(sid, pid, saved.runId, { fromStart: true })
     } catch {
       forgetRun(sid)
     }
@@ -727,7 +1026,7 @@ export default function ChatPage({
     setInput('')
     setAttachments([])
     setPendingInterrupt(null)
-    setLiveTools([])
+    resetProcessTracking()
     setLastRunArtifacts([])
     setSessionError('')
     clearRunUi()
@@ -742,11 +1041,15 @@ export default function ChatPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routeSessionId])
 
-  // 卸载时取消挂起的 rAF 回调，避免操作已卸载组件。
+  // 卸载时停止过程轮询与子会话轮询，避免定时器泄漏。
   useEffect(() => () => {
-    if (deltaFrameRef.current !== null) {
-      window.cancelAnimationFrame(deltaFrameRef.current)
-      deltaFrameRef.current = null
+    if (processTimerRef.current !== null) {
+      window.clearInterval(processTimerRef.current)
+      processTimerRef.current = null
+    }
+    if (childSessionTimerRef.current !== null) {
+      window.clearInterval(childSessionTimerRef.current)
+      childSessionTimerRef.current = null
     }
   }, [])
 
@@ -842,7 +1145,7 @@ export default function ChatPage({
     setInput('')
     setAttachments([])
     setPendingInterrupt(null)
-    setLiveTools([])
+    resetProcessTracking()
     setLastRunArtifacts([])
     setMessages((prev) => [
       ...prev,
@@ -859,6 +1162,14 @@ export default function ChatPage({
         reasoning_effort: reasoningEffort === 'off' ? undefined : reasoningEffort,
         attachments: paths.length ? paths : undefined,
       })
+      if (run.status === 'clarify' || run.status === 'no_match') {
+        // 自动路由澄清/无可用能力：展示自然提示（不暴露内部路由/配置），不创建 Run、不扣费
+        setMessages((prev) => [...prev, {
+          id: newId(), role: 'notice',
+          content: run.reply || '请补充说明你的需求后重试。',
+        }])
+        return
+      }
       runId = String((run as Record<string, any>).run_id || (run as Record<string, any>).id || '')
       if (!runId) throw new Error('后端未返回运行标识')
       rememberRun(sid, { runId, startedAt })
@@ -926,7 +1237,7 @@ export default function ChatPage({
 
   async function resume(approved: boolean) {
     const sid = sessionIdRef.current
-    if (!sid || !pendingInterrupt) return
+    if (!sid || !pendingInterrupt || sendingRef.current) return
     const state = readRun(sid)
     const runId = activeRunIdRef.current || state?.runId || ''
     const approvalId = String(pendingInterrupt.approval_id || state?.approvalId || '')
@@ -935,16 +1246,26 @@ export default function ChatPage({
       return
     }
     const pid = sessionProjectIdRef.current || findSessionProject(sessionsByProject, sid)?.projectId || ''
+    const question = interruptText(pendingInterrupt)
+    const confirmEvent = humanConfirmEvent(approved ? '确认' : '取消', question)
+    // 点击确认后立即收起确认卡，把确认动作折叠进执行链路。
     setPendingInterrupt(null)
+    resetProcessTracking()
+    confirmEventsRef.current = [confirmEvent]
+    processEventsRef.current = [confirmEvent]
+    setProcessEvents([confirmEvent])
     startedAtRef.current = new Date().toISOString()
     try {
       await api.resumeRun(runId, approvalId, approved ? 'approved' : 'rejected')
     } catch (caught) {
       message.error((caught as Error).message || '提交确认失败')
+      confirmEventsRef.current = []
+      processEventsRef.current = []
+      setProcessEvents([])
       setPendingInterrupt((prev) => prev || { approval_id: approvalId })
       return
     }
-    await runStreamWithUI(sid, pid, runId)
+    await runStreamWithUI(sid, pid, runId, { resume: true })
   }
 
   async function regenerate(messageId: string) {
@@ -1111,6 +1432,51 @@ export default function ChatPage({
     if (!pid) return
     if (previewKind(file.path) !== 'none') setPreviewFile(file)
     else window.open(api.projectFileUrl(pid, file.path), '_blank', 'noopener,noreferrer')
+  }
+
+  function stopChildSessionWatch() {
+    if (childSessionTimerRef.current !== null) {
+      window.clearInterval(childSessionTimerRef.current)
+      childSessionTimerRef.current = null
+    }
+  }
+
+  async function loadChildSession(sessionId: string) {
+    try {
+      const [result, events] = await Promise.all([
+        api.sessionMessages(sessionId),
+        loadSessionEvents(sessionId).catch(() => [] as AuditEvent[]),
+      ])
+      setDelegationMessages(result.items || [])
+      setDelegationEvents(events.filter((event) => PROCESS_EVENT_TYPES.has(event.event_type)))
+      return events
+    } catch (error) {
+      message.error((error as Error).message)
+      return []
+    }
+  }
+
+  /** 打开 spawn_subagent 子会话；运行中每秒刷新，出现 message_out 后停止。 */
+  async function openDelegationSession(sessionId: string, title: string) {
+    stopChildSessionWatch()
+    setDelegationSession({ id: sessionId, title })
+    setDelegationMessages([])
+    setDelegationEvents([])
+    setDelegationLoading(true)
+    const events = await loadChildSession(sessionId)
+    setDelegationLoading(false)
+    let finished = events.some((event) => event.event_type === 'message_out')
+    if (!finished) {
+      childSessionTimerRef.current = window.setInterval(() => {
+        void (async () => {
+          const next = await loadChildSession(sessionId)
+          if (next.some((event) => event.event_type === 'message_out')) {
+            finished = true
+            stopChildSessionWatch()
+          }
+        })()
+      }, 1000)
+    }
   }
 
   const recentConversations = useMemo(() => {
@@ -1371,24 +1737,12 @@ export default function ChatPage({
                     </div>
                   )
                 }
-                const isStreaming = Boolean(item.streaming)
+                const isStreaming = Boolean(item.streamingTurn)
                 const isLastAssistant = item.id === lastAssistantId
-                const hasProcess = Boolean(
-                  (item.process && item.process.length > 0)
-                  || (isStreaming && sending && streamingMessageId === item.id),
-                )
+                const processBlock = renderMessageProcess(item)
                 return (
                   <div className="cq-msg-row is-assistant" key={item.id}>
-                    {hasProcess && (
-                      <ProcessBlock
-                        events={item.process || []}
-                        sections={item.sections}
-                        liveTools={isStreaming ? liveTools : undefined}
-                        running={isStreaming && sending}
-                        elapsed={isStreaming ? elapsed : undefined}
-                        answering={Boolean(isStreaming && item.content)}
-                      />
-                    )}
+                    {processBlock}
                     {(item.content || isStreaming) && (
                       <div className="cq-markdown">
                         <Markdown components={{ pre: CodeBlock }}>{item.content}</Markdown>
@@ -1396,7 +1750,7 @@ export default function ChatPage({
                       </div>
                     )}
                     {renderMessageFileCards(item, isLastAssistant)}
-                    {!isStreaming && item.content && (
+                    {!isStreaming && item.content && !item.meta?.intermediate && (
                       <div className="cq-msg-meta-actions">
                         <CopyAction text={item.content} />
                         {isLastAssistant && (
@@ -1407,7 +1761,7 @@ export default function ChatPage({
                               className="cq-copy-action"
                               icon={<ReloadOutlined />}
                               loading={messageActionBusy}
-                              disabled={sending || messageActionBusy}
+                              disabled={sending || messageActionBusy || item.result?.status === 'interrupted'}
                               onClick={() => void regenerate(item.id)}
                             >
                               重新生成
@@ -1420,13 +1774,15 @@ export default function ChatPage({
                 )
               })}
 
-              {sending && !streamingMessageId && (
+              {sending && !liveRoundFinished && !liveStreaming && (
                 <div className="cq-running-dock">
                   <ProcessBlock
-                    events={[]}
+                    events={processEvents}
                     liveTools={liveTools}
                     running
                     elapsed={elapsed}
+                    activeTool={activeToolLabel}
+                    onOpenSession={(id, title) => void openDelegationSession(id, title)}
                   />
                 </div>
               )}
@@ -1577,6 +1933,46 @@ export default function ChatPage({
             />
           </div>
         </div>
+      </Modal>
+
+      <Modal
+        title={delegationSession?.title || '子智能体会话'}
+        open={Boolean(delegationSession)}
+        onCancel={() => {
+          stopChildSessionWatch()
+          setDelegationSession(null)
+        }}
+        footer={null}
+        width={720}
+        destroyOnHidden
+      >
+        {delegationLoading ? (
+          <div className="cq-empty-box"><Spin /></div>
+        ) : delegationMessages.length === 0 && delegationEvents.length === 0 ? (
+          <div className="cq-empty-box">
+            <div className="cq-empty-desc">暂无子会话内容</div>
+          </div>
+        ) : (
+          <div className="cq-delegation">
+            {delegationEvents.length > 0 && (
+              <ProcessBlock events={delegationEvents} sections={undefined} />
+            )}
+            {delegationMessages.map((item, index) => (
+              <div
+                className={`cq-msg-row${item.role === 'user' ? ' is-user' : ' is-assistant'}`}
+                key={item.id || `child-${index}`}
+              >
+                {item.role === 'user' ? (
+                  <div className="cq-msg-user-bubble">{item.content}</div>
+                ) : (
+                  <div className="cq-markdown">
+                    <Markdown components={{ pre: CodeBlock }}>{item.content}</Markdown>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
       </Modal>
     </>
   )

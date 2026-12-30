@@ -43,15 +43,15 @@ def test_default_settings_are_local_onnx_and_chroma(db) -> None:
     store = RetrievalSettingsStore(db)
     data = store.get()
     assert data["embedding"]["provider"] == "local_onnx"
-    assert data["embedding"]["model"] == "all-MiniLM-L6-v2"
+    assert data["embedding"]["model"] == "BAAI/bge-small-zh-v1.5"
     assert data["embedding"]["model_dir"] == ""
-    assert data["embedding"]["max_tokens"] == 256
+    assert data["embedding"]["max_tokens"] == 512
     assert data["vector"]["backend"] == "chroma"
     assert {item["id"] for item in data["embedding"]["providers"]} == {"local_onnx", "ollama"}
     assert {item["id"] for item in data["vector"]["backends"]} == {"chroma", "qdrant"}
     model = get_embedding_model(db)
     assert type(model).__name__ == "LocalOnnxEmbedding"
-    assert embedding_backend(db) == "local_onnx:all-MiniLM-L6-v2"
+    assert embedding_backend(db) == "local_onnx:BAAI/bge-small-zh-v1.5"
     assert get_vector_store(db=db).backend == "chroma"
 
 
@@ -73,7 +73,7 @@ def test_legacy_hash_local_config_mapped(db) -> None:
     store = RetrievalSettingsStore(db)
     emb = store.embedding()
     assert emb["provider"] == "local_onnx"
-    assert emb["model"] == "all-MiniLM-L6-v2"
+    assert emb["model"] == "BAAI/bge-small-zh-v1.5"
     assert store.vector()["backend"] == "chroma"
 
 

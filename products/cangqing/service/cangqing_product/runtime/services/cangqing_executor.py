@@ -137,6 +137,7 @@ class CangqingKernelExecutor:
         requested_max_turns = _requested_max_turns(request)
         employee_id = str(metadata.get("employee_id") or "")
         project_id = str(metadata.get("project_id") or "")
+        client_type = str(metadata.get("client_type") or "web").strip().lower() or "web"
         session_id = request.conversation_id or None
         if not employee_id:
             raise CoreError(
@@ -238,15 +239,17 @@ class CangqingKernelExecutor:
                 return
             if self.message_store is None or not session_id:
                 return
-            self.message_store.append_message(
-                session_id, "assistant", text,
-                meta={
-                    "entry": "workspace",
-                    "turn": model_turn or 1,
-                    **({"round_id": context.run_id} if context.run_id else {}),
-                },
+            meta = {
+                "entry": "workspace",
+                "turn": model_turn or 1,
+                **({"round_id": context.run_id} if context.run_id else {}),
+            }
+            message_id = self.message_store.append_message(
+                session_id, "assistant", text, meta=meta,
             )
             assistant_persisted["done"] = True
+            assistant_persisted["message_id"] = str(message_id or "")
+            assistant_persisted["meta"] = meta
         if pending and decision is None:
             persist_started = mono_now_ms()
             reminder = confirmation_prompt(pending, reminder=True)
@@ -483,6 +486,55 @@ class CangqingKernelExecutor:
                 },
             )
 
+        # 消费端（Web/小程序）不做通用 Diff 审查：本轮生成的正式交付文档自动入库为
+        # 项目正式文件，并作为 artifact_created 推送给对话，保证对话卡片/小程序/项目文件可见。
+        # 控制台（client_type=console）仍保留待审查流程。
+        accepted_deliverables: list[dict[str, Any]] = []
+        runner_db = getattr(self.runner, "db", None)
+        if client_type != "console" and project_id and context.run_id and runner_db is not None:
+            try:
+                from cangqing_product.runtime.kernel.projects.changes import ChangeService
+
+                accepted_deliverables = await asyncio.to_thread(
+                    ChangeService(
+                        runner_db, tenant_id=getattr(self.runner, "tenant_id", None),
+                    ).auto_accept_turn_deliverables,
+                    project_id, context.run_id,
+                )
+            except Exception:  # noqa: BLE001 - 自动入库失败保留待审查，不影响回复
+                logger.warning(
+                    "交付文档自动入库失败: project=%s run=%s",
+                    project_id, context.run_id, exc_info=True,
+                )
+        for deliverable in accepted_deliverables:
+            path = str(deliverable.get("path") or "")
+            if not path or path in emitted_artifacts:
+                continue
+            try:
+                from urllib.parse import quote
+
+                await sink.artifact(
+                    file_id=f"{project_id}:{path}",
+                    path=path,
+                    size=int(deliverable.get("size") or 0),
+                    sha256=deliverable.get("sha256") or "",
+                    content_type=deliverable.get("content_type") or "",
+                    download_url=f"/api/kernel/projects/{project_id}/file?path={quote(path)}",
+                )
+                emitted_artifacts.add(path)
+            except Exception:  # noqa: BLE001 - artifact 注册失败不影响回复
+                logger.warning("交付文档 artifact 推送失败: %s", path, exc_info=True)
+
+        artifact_meta = [
+            {
+                "path": str(item.get("path") or ""),
+                "size": int(item.get("size") or 0),
+                "sha256": str(item.get("sha256") or ""),
+                "content_type": str(item.get("content_type") or ""),
+            }
+            for item in accepted_deliverables
+            if item.get("path")
+        ]
         persist_started = mono_now_ms()
         # model_message 前再次强制 flush，保证流式与最终消息顺序一致
         await flush_model_delta()
@@ -491,15 +543,33 @@ class CangqingKernelExecutor:
             final_text and not assistant_persisted["done"]
             and self.message_store is not None and actual_session
         ):
-            self.message_store.append_message(
-                actual_session, "assistant", final_text,
-                meta={
+            meta = {
+                "entry": "workspace",
+                "turn": model_turn or 1,
+                **({"round_id": context.run_id} if context.run_id else {}),
+                **({"artifacts": artifact_meta} if artifact_meta else {}),
+            }
+            message_id = self.message_store.append_message(
+                actual_session, "assistant", final_text, meta=meta,
+            )
+            assistant_persisted["done"] = True
+            assistant_persisted["message_id"] = str(message_id or "")
+            assistant_persisted["meta"] = meta
+        if artifact_meta and final_text and self.message_store is not None and actual_session:
+            message_id = str(assistant_persisted.get("message_id") or "")
+            if message_id:
+                meta = dict(assistant_persisted.get("meta") or {
                     "entry": "workspace",
                     "turn": model_turn or 1,
                     **({"round_id": context.run_id} if context.run_id else {}),
-                },
-            )
-            assistant_persisted["done"] = True
+                })
+                meta["artifacts"] = artifact_meta
+                try:
+                    self.message_store.update_message(
+                        actual_session, message_id, final_text, meta=meta,
+                    )
+                except Exception:  # noqa: BLE001 - 产物元数据落库失败不影响回复
+                    logger.warning("交付文档消息元数据更新失败: session=%s", actual_session, exc_info=True)
         if final_text:
             await sink.emit(
                 "model_message",

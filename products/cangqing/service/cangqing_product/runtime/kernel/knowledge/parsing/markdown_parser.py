@@ -45,23 +45,79 @@ def normalize_text(raw: bytes | str) -> str:
     return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
+_CN_NUM_CHARS = "一二三四五六七八九十百千零两"
+_CHAPTER_HEADING_RE = re.compile(rf"^第\s*[{_CN_NUM_CHARS}0-9]+\s*[章篇卷]")
+_SECTION_HEADING_RE = re.compile(rf"^第\s*[{_CN_NUM_CHARS}0-9]+\s*[节条]")
+_PAGE_PREFIX_RE = re.compile(r"^\d{1,4}\s+(?=第\s*[" + _CN_NUM_CHARS + r"0-9]+\s*[章篇卷节条])")
+_TRAILING_PAGE_RE = re.compile(r"\s+\d{1,4}$")
+_SENTENCE_PUNCT_RE = re.compile(r"[，。？！；,?!;]")
+_EXERCISE_MARKERS_RE = re.compile(
+    r"(如图|图\s*\d|所示|____|_{2,}|选填|为什么|下列|哪一|同学|小明|小华|小李|计算|已知|解答|"
+    r"实验步骤|反思交流|请根据|请完成|判断|正确的是)"
+)
+
+
+def _clean_vertical_heading(text: str, *, max_len: int) -> str | None:
+    """清洗教材页眉式标题：去掉页面前缀/尾随页码，拒绝正文/题干预判特征。"""
+    candidate = _PAGE_PREFIX_RE.sub("", text.strip()).strip()
+    candidate = _TRAILING_PAGE_RE.sub("", candidate).strip() if len(candidate) > 8 else candidate
+    if not candidate or len(candidate) > max_len:
+        return None
+    if _SENTENCE_PUNCT_RE.search(candidate) or _EXERCISE_MARKERS_RE.search(candidate):
+        return None
+    return candidate
+
+
 def detect_heading_line(line: str) -> tuple[int, str] | None:
-    """识别编号式标题，返回 (层级, 标题文本)；非标题返回 None。"""
-    stripped = line.strip()
+    """识别标题行（WP11 收紧版），返回 (层级, 标题文本)；非标题返回 None。
+
+    收紧原则（基于真实教材 WP09 误判证据）：
+    - 只识别明确的章节/编号结构：第X章（1）、第X节（2）、中文序号（2）、（一）（3）、
+      多级数字编号 1.1 / 1.2.3（2/3）；**不再把单个“1.”“3.”等习题编号当 chapter 级标题**；
+    - 拒绝含句读标点/题干预判词（如图/所示/选填/为什么/同学/计算…）的行；
+    - 兼容真实教材页眉形态（如 “10 第一章 运动的世界” / “第一章 运动的世界 12”），
+      剥离页码后作为章节标题，避免页码行覆盖章节栈。
+    """
+    stripped = " ".join(str(line or "").split())
     if not stripped or len(stripped) > _MAX_NUMBERED_HEADING:
         return None
     if stripped[-1] in "。！？；.!?;，,":
         return None
-    for pattern, fixed_level in _HEADING_PATTERNS:
-        match = pattern.match(stripped)
-        if not match:
-            continue
-        if fixed_level:
-            return fixed_level, stripped
-        # 1 / 1.1 / 1.1.1 这种编号：层数即层级（封顶 4）
-        number = re.match(r"^(\d+(?:\.\d+)*)", stripped)
-        if number:
-            return min(4, max(1, number.group(1).count(".") + 1)), stripped
+
+    # 1) 页眉式：页码 + 第X章/节；或章节标题 + 尾随页码
+    if _PAGE_PREFIX_RE.match(stripped):
+        rest = _PAGE_PREFIX_RE.sub("", stripped).strip()
+        if _CHAPTER_HEADING_RE.match(rest):
+            cleaned = _clean_vertical_heading(rest, max_len=32)
+            return (1, cleaned) if cleaned else None
+        if _SECTION_HEADING_RE.match(rest):
+            cleaned = _clean_vertical_heading(rest, max_len=34)
+            return (2, cleaned) if cleaned else None
+
+    if _CHAPTER_HEADING_RE.match(stripped):
+        cleaned = _clean_vertical_heading(stripped, max_len=32)
+        return (1, cleaned) if cleaned else None
+    if _SECTION_HEADING_RE.match(stripped):
+        cleaned = _clean_vertical_heading(stripped, max_len=34)
+        return (2, cleaned) if cleaned else None
+
+    # 2) 中文序号（一、）与括号序号（（一））：仅短标题，拒绝题干
+    if re.match(r"^[一二三四五六七八九十]+[、.．]\s*\S", stripped):
+        cleaned = _clean_vertical_heading(stripped, max_len=26)
+        return (2, cleaned) if cleaned else None
+    if re.match(r"^[（(][一二三四五六七八九十]+[）)]\s*\S", stripped):
+        cleaned = _clean_vertical_heading(stripped, max_len=26)
+        return (3, cleaned) if cleaned else None
+
+    # 3) 多级数字标题 1.1 / 1.2.3（必须带小数点；单数字编号视为习题，不识别）
+    number = re.match(r"^(\d+(?:\.\d+)+)[、.．]?\s+\S", stripped)
+    if number:
+        cleaned = _clean_vertical_heading(stripped, max_len=32)
+        if not cleaned:
+            return None
+        dots = number.group(1).count(".")
+        level = 2 if dots == 1 else min(4, dots + 1)
+        return level, cleaned
     return None
 
 

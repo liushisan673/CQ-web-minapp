@@ -6,17 +6,17 @@ const TOOL_LABELS: Record<string, string> = {
   read_file: '读取文件',
   'project.read_file': '读取项目文件',
   write_file: '写入文件',
-  'project.write_file': '写入项目文件',
-  'project.delete_file': '删除项目文件',
-  'project.rename_file': '重命名项目文件',
+  'project.write_file': '写入项目文件（待审查）',
+  'project.delete_file': '删除项目文件（待审查）',
+  'project.rename_file': '重命名项目文件（待审查）',
   list_files: '浏览项目文件',
   'project.list_files': '浏览项目文件',
-  run_command: '执行处理',
-  web_search: '搜索资料',
-  search_web: '搜索资料',
-  kb_search: '检索学习资料',
-  http_request: '调用服务',
-  spawn_subagent: '拆解子任务',
+  run_command: '运行命令',
+  web_search: '搜索网页',
+  search_web: '搜索网页',
+  kb_search: '检索知识库',
+  http_request: '调用接口',
+  spawn_subagent: '委派子智能体',
 }
 
 export function toolLabel(tool: unknown): string {
@@ -116,7 +116,7 @@ function eventToStep(event: AuditEvent): ProcessStep | null {
         id: event.event_id,
         kind: 'model',
         status: payload.error ? 'failed' : 'done',
-        label: `处理步骤${payload.turn ? ` · 第 ${payload.turn} 轮` : ''}`,
+        label: `模型调用${payload.turn ? ` · 第 ${payload.turn} 轮` : ''}`,
         summary: payload.usage?.total_tokens
           ? `${payload.usage.total_tokens} tokens`
           : (payload.error ? '调用失败' : ''),
@@ -141,14 +141,15 @@ function eventToStep(event: AuditEvent): ProcessStep | null {
       }
     case 'delegation': {
       const status = String(payload.status || '')
+      const specialist = String(payload.specialist_id || '')
       const statusText = status === 'started'
-        ? '正在拆解子任务'
-        : status === 'finished' ? '子任务已完成' : '子任务未完成'
+        ? '开始委派'
+        : status === 'finished' ? '委派完成' : '委派失败'
       return {
         id: event.event_id,
         kind: 'delegation',
         status: status === 'failed' ? 'failed' : 'done',
-        label: statusText,
+        label: `${statusText} · ${specialist}`,
         summary: payload.error ? `失败原因：${payload.error}` : '',
         taskPreview: payload.task_preview ? String(payload.task_preview).slice(0, 220) : '',
         childSessionId: status === 'finished' && payload.child_session_id
@@ -400,9 +401,9 @@ export default function ProcessBlock({
           {step.kind === 'delegation' && step.childSessionId && onOpenSession && (
             <button
               className="cq-run-open-child"
-              onClick={() => onOpenSession(step.childSessionId!, '子任务详情')}
+              onClick={() => onOpenSession(step.childSessionId!, '子智能体会话')}
             >
-              查看子任务详情 →
+              查看子智能体的思考与工具调用 →
             </button>
           )}
         </div>

@@ -720,14 +720,20 @@ export const api = {
     },
   ),
 
-  // 对话运行（不传 employee_id：由后端按项目默认/内置助手解析）
+  // 对话运行（不传 employee_id：由后端自动路由/兜底解析，消费端不感知内部路由）
   createRun: (body: {
     project_id: string
     session_id: string
     message: string
     reasoning_effort?: string
     attachments?: string[]
-  }) => request<{ run_id: string; [key: string]: unknown }>('/api/runs', {
+  }) => request<{
+    run_id: string
+    status?: string
+    code?: string
+    reply?: string
+    [key: string]: unknown
+  }>('/api/runs', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -929,13 +935,28 @@ export const api = {
     request<{ enabled: boolean; items: BillingRefund[]; total: number; page: number; page_size: number }>(
       `/api/billing/refunds${query({ page, page_size: pageSize })}`,
     ),
-  billingCreateRefund: (orderId: string, reason: string, amountCents?: number | null) =>
+  billingRefundDetail: (refundId: string) =>
+    request<{
+      refund: BillingRefund
+      events: Array<Record<string, unknown>>
+      can_cancel: boolean
+    }>(`/api/billing/refunds/${encodeURIComponent(refundId)}`),
+  billingCreateRefund: (orderId: string, reason: string) =>
     request<{ status: string; refund?: BillingRefund; detail?: string; code?: string; max_refundable_cents?: number; estimate_note?: string }>(
       '/api/billing/refunds',
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Idempotency-Key': newIdempotencyKey() },
-        body: JSON.stringify({ order_id: orderId, reason, ...(amountCents ? { amount_cents: amountCents } : {}) }),
+        body: JSON.stringify({ order_id: orderId, reason }),
+      },
+    ),
+  billingCancelRefund: (refundId: string, reason = '') =>
+    request<{ status: string; refund?: BillingRefund; detail?: string; code?: string }>(
+      `/api/billing/refunds/${encodeURIComponent(refundId)}/cancel`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': newIdempotencyKey() },
+        body: JSON.stringify({ reason }),
       },
     ),
   billingMember: () => request<BillingMember>('/api/billing/member'),

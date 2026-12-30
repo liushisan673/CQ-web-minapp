@@ -59,8 +59,12 @@
             </view>
             <view class="credits-item__desc">金额：{{item.amountLabel}} · 人民币退款：{{item.payAxis}} · 积分回收：{{item.creditAxis}}</view>
             <view class="credits-item__desc">原因：{{item.reason}}</view>
+            <view class="credits-item__desc">进度：{{item.progress}}</view>
+            <view wx:if="{{item.canCancel}}" class="credits-btn-row">
+              <view class="cq-mini-btn cq-mini-btn--ghost mine-btn-sm" hover-class="cq-mini-pressed" data-id="{{item.id}}" bindtap="handleCancelRefund">取消申请</view>
+            </view>
           </view>
-          <view class="credits-hint">已消耗积分对应金额不支持自动退款；超过 12 个月订单不支持自动退款；同一账号同时仅允许一笔处理中退款申请。</view>
+          <view class="credits-hint">只退还未消费基础积分对应金额（赠送积分不退款），申请即冻结剩余基础积分；支付渠道未受理前可取消，7 天内未受理自动关闭并解冻；审核拒绝后可重新申请；退款成功后订单永久禁止重复退款。</view>
         </view>
       </block>
     </view>
@@ -69,11 +73,7 @@
   <view wx:if="{{refundOpen}}" class="mine-sheet-mask" bindtap="closeRefund">
     <view class="mine-sheet" catchtap="noop">
       <view class="mine-sheet__title">申请退款</view>
-      <view class="credits-banner is-warning">退款规则：仅 CNY 订单支持；已消耗积分对应金额不支持自动退款；超过 12 个月不支持自动退款；同一账号同时仅允许一笔处理中退款；支付退款成功后才回收积分；通过后一般 5 个工作日内原路退回；可退金额为预估，以到账为准。</view>
-      <view class="mine-form-field">
-        <text class="mine-label">退款金额（元，可留空，由系统按规则预估可退金额）</text>
-        <input class="credits-input" type="digit" value="{{refundAmountYuan}}" placeholder="留空由系统按规则计算" bindinput="onRefundAmountInput" />
-      </view>
+      <view class="credits-banner is-warning">退款规则：仅退还未消费基础积分对应金额（赠送积分不退款，金额由后端计算，不支持指定部分退款）；剩余基础积分为 0 不可申请；超过 12 个月不支持退款；申请即冻结剩余基础积分，申请后 7 天内未完成审核与渠道受理将自动关闭并解冻；支付退款成功后才回收被冻结积分；审核拒绝后可重新申请。</view>
       <view class="mine-form-field">
         <text class="mine-label">退款原因（必填）</text>
         <textarea class="credits-textarea" maxlength="500" value="{{refundReason}}" placeholder="请说明退款原因" bindinput="onRefundReasonInput" />

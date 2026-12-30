@@ -573,17 +573,27 @@ export interface BillingRefund {
   order_id: string
   amount_cents: number
   status: string
+  review_status?: string
   payment_refund_status: string
   credit_reclaim_status: string
   credit_reclaim_expected_micro: number
   credit_reclaim_actual_micro: number
   credit_reclaim_skipped_micro: number
   reason: string
+  review_reason?: string
   reviewed_by: string
   reviewed_at: string
+  origin?: string
+  expires_at?: string
+  closed_at?: string
+  close_reason?: string
+  channel_error_code?: string
+  channel_error_message?: string
+  credit_reclaim_error?: string
   created_at: string
   updated_at: string
   completed_at: string
+  can_cancel?: boolean
 }
 
 export interface BillingMember {

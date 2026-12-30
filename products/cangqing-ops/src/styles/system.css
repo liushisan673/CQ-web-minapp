@@ -1,0 +1,611 @@
+/* 计费模块公共组件体系（统一视觉 Token；页面不自行定义颜色/圆角/间距）。 */
+
+/* 列表页业务摘要条 */
+.cq-ops-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
+  gap: 12px;
+}
+
+.cq-ops-summary-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 15px 17px;
+  text-align: left;
+  border: 1px solid var(--cq-color-border-secondary);
+  border-radius: var(--cq-radius-md);
+  background: var(--cq-color-bg-elevated);
+  box-shadow: var(--cq-shadow-sm);
+  color: inherit;
+  font-family: inherit;
+  transition: border-color var(--cq-layout-transition), box-shadow var(--cq-layout-transition);
+}
+
+.cq-ops-summary-card.is-clickable {
+  cursor: pointer;
+}
+
+.cq-ops-summary-card.is-clickable:hover {
+  border-color: var(--cq-color-border-strong);
+  box-shadow: var(--cq-shadow-md);
+}
+
+.cq-ops-summary-card.is-active {
+  border-color: var(--cq-color-primary);
+  box-shadow: var(--cq-focus-ring);
+}
+
+.cq-ops-summary-card.is-loading {
+  opacity: .7;
+}
+
+.cq-ops-summary-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--cq-color-text-tertiary);
+  letter-spacing: .01em;
+}
+
+.cq-ops-summary-value {
+  font-size: 22px;
+  font-weight: 720;
+  line-height: 1.25;
+  color: var(--cq-color-text);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cq-ops-summary-hint {
+  font-size: 11px;
+  color: var(--cq-color-text-tertiary);
+  line-height: 1.5;
+}
+
+.cq-ops-summary-card.is-primary .cq-ops-summary-value { color: var(--cq-color-primary); }
+.cq-ops-summary-card.is-success .cq-ops-summary-value { color: var(--cq-color-success); }
+.cq-ops-summary-card.is-warning .cq-ops-summary-value { color: var(--cq-color-warning); }
+.cq-ops-summary-card.is-danger .cq-ops-summary-value { color: var(--cq-color-danger); }
+
+/* 筛选工具栏（统一容器 + 字段） */
+.cq-ops-filter-bar--kit {
+  align-items: flex-end;
+}
+
+.cq-ops-filter-fields {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-width: 0;
+}
+
+.cq-ops-filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cq-ops-filter-field.is-grow {
+  flex: 1 1 220px;
+}
+
+.cq-ops-filter-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--cq-color-text-tertiary);
+}
+
+.cq-ops-filter-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* 统一详情信息区 */
+.cq-ops-detail-panel {
+  overflow: hidden;
+  border: 1px solid var(--cq-color-border-secondary);
+  border-radius: var(--cq-radius-lg);
+  background: var(--cq-color-bg-elevated);
+  box-shadow: var(--cq-shadow-sm);
+}
+
+.cq-ops-detail-panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 17px 21px 0;
+}
+
+.cq-ops-detail-panel-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.cq-ops-detail-panel-title {
+  font-size: 14px;
+  font-weight: 680;
+  color: var(--cq-color-text);
+}
+
+.cq-ops-detail-panel-desc {
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--cq-color-text-tertiary);
+}
+
+.cq-ops-detail-panel-extra {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cq-ops-detail-panel-body {
+  padding: 17px 21px 21px;
+}
+
+.cq-ops-detail-panel-body.is-flush {
+  padding: 0;
+}
+
+.cq-ops-detail-panel-body.is-flush .ant-table-wrapper {
+  border: 0;
+  border-top: 1px solid var(--cq-color-border-secondary);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.cq-ops-detail-panel + .cq-ops-detail-panel {
+  margin-top: 0;
+}
+
+/* 关联业务卡片 */
+.cq-ops-related-title {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--cq-color-text);
+}
+
+.cq-ops-related-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.cq-ops-related-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  text-align: left;
+  border: 1px solid var(--cq-color-border-secondary);
+  border-radius: var(--cq-radius-md);
+  background: var(--cq-color-bg-elevated);
+  color: inherit;
+  font-family: inherit;
+  transition: border-color var(--cq-layout-transition), background var(--cq-layout-transition);
+}
+
+.cq-ops-related-card.is-clickable {
+  cursor: pointer;
+}
+
+.cq-ops-related-card.is-clickable:hover {
+  border-color: var(--cq-color-primary);
+  background: var(--cq-color-primary-softer);
+}
+
+.cq-ops-related-card.is-disabled {
+  opacity: .65;
+  background: var(--cq-color-bg-subtle);
+}
+
+.cq-ops-related-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cq-ops-related-name {
+  font-size: 13px;
+  font-weight: 620;
+  color: var(--cq-color-text);
+}
+
+.cq-ops-related-desc,
+.cq-ops-related-meta {
+  font-size: 11px;
+  color: var(--cq-color-text-tertiary);
+  line-height: 1.5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cq-ops-related-arrow {
+  flex: none;
+  font-size: 11px;
+  color: var(--cq-color-text-tertiary);
+}
+
+/* 操作记录 / 时间线 */
+.cq-ops-history {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cq-ops-history-item {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  padding-bottom: 16px;
+}
+
+.cq-ops-history-item:last-child {
+  padding-bottom: 0;
+}
+
+.cq-ops-history-item:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  top: 12px;
+  bottom: 0;
+  left: 4px;
+  width: 1px;
+  background: var(--cq-color-border);
+}
+
+.cq-ops-history-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  margin-top: 4px;
+  border-radius: 50%;
+  border: 2px solid var(--cq-color-border-strong);
+  background: var(--cq-color-bg);
+}
+
+.cq-ops-history-item.is-success .cq-ops-history-dot { border-color: var(--cq-color-success); }
+.cq-ops-history-item.is-warning .cq-ops-history-dot { border-color: var(--cq-color-warning); }
+.cq-ops-history-item.is-danger .cq-ops-history-dot { border-color: var(--cq-color-danger); }
+
+.cq-ops-history-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.cq-ops-history-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cq-ops-history-title {
+  font-size: 12px;
+  font-weight: 620;
+  color: var(--cq-color-text);
+}
+
+.cq-ops-history-time {
+  font-size: 11px;
+  color: var(--cq-color-text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.cq-ops-history-desc,
+.cq-ops-history-meta {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--cq-color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.cq-ops-history-meta {
+  font-size: 11px;
+  color: var(--cq-color-text-tertiary);
+}
+
+/* 金额 / 积分 / 单位展示 */
+.cq-ops-money,
+.cq-ops-credits,
+.cq-ops-token {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cq-ops-unit-hint {
+  margin-left: 4px;
+  font-size: 11px;
+  color: var(--cq-color-text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.cq-ops-num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 详情页常用双列 / 三列信息布局与差异对比 */
+.cq-ops-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.cq-ops-key-value {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px 20px;
+}
+
+.cq-ops-key-value-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.cq-ops-key-value-label {
+  font-size: 11px;
+  color: var(--cq-color-text-tertiary);
+}
+
+.cq-ops-key-value-value {
+  font-size: 12px;
+  color: var(--cq-color-text);
+  overflow-wrap: anywhere;
+}
+
+/* 状态/结果行内提示（非阻塞） */
+.cq-ops-inline-notice {
+  padding: 10px 13px;
+  border: 1px solid var(--cq-color-border-secondary);
+  border-radius: var(--cq-radius-md);
+  background: var(--cq-color-bg-subtle);
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--cq-color-text-secondary);
+}
+
+.cq-ops-inline-notice.is-success {
+  border-color: color-mix(in srgb, var(--cq-color-success) 34%, transparent);
+  background: color-mix(in srgb, var(--cq-color-success) 8%, transparent);
+}
+
+.cq-ops-inline-notice.is-warning {
+  border-color: color-mix(in srgb, var(--cq-color-warning) 34%, transparent);
+  background: color-mix(in srgb, var(--cq-color-warning) 8%, transparent);
+}
+
+.cq-ops-inline-notice.is-danger {
+  border-color: color-mix(in srgb, var(--cq-color-danger) 34%, transparent);
+  background: color-mix(in srgb, var(--cq-color-danger) 8%, transparent);
+}
+
+@media (max-width: 1100px) {
+  .cq-ops-split {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 760px) {
+  .cq-ops-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cq-ops-summary-value {
+    font-size: 19px;
+  }
+}
+
+/* 表单分区与变更确认摘要（套餐/规则/定价等复杂表单） */
+.cq-ops-form-section {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 16px 4px;
+  border: 1px solid var(--cq-color-border-secondary);
+  border-radius: var(--cq-radius-md);
+  background: var(--cq-color-bg-subtle);
+}
+
+.cq-ops-form-section-title {
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 680;
+  color: var(--cq-color-text);
+}
+
+.cq-ops-change-list {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--cq-color-border-secondary);
+  border-radius: var(--cq-radius-md);
+  background: var(--cq-color-bg-elevated);
+}
+
+.cq-ops-change-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 12px;
+  font-size: 12px;
+  line-height: 1.6;
+  border-bottom: 1px solid var(--cq-color-border-secondary);
+}
+
+.cq-ops-change-row:last-child {
+  border-bottom: 0;
+}
+
+.cq-ops-change-field {
+  flex: 0 0 150px;
+  font-weight: 620;
+  color: var(--cq-color-text-secondary);
+}
+
+.cq-ops-change-before {
+  flex: 1 1 120px;
+  min-width: 0;
+  color: var(--cq-color-text-tertiary);
+  overflow-wrap: anywhere;
+}
+
+.cq-ops-change-arrow {
+  color: var(--cq-color-text-tertiary);
+}
+
+.cq-ops-change-after {
+  flex: 1 1 120px;
+  min-width: 0;
+  color: var(--cq-color-text);
+  overflow-wrap: anywhere;
+}
+
+/* 版本对比差异行 */
+.cq-ops-diff-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.cq-ops-diff-field {
+  min-width: 88px;
+  font-weight: 620;
+  color: var(--cq-color-text-secondary);
+}
+
+.cq-ops-diff-before {
+  color: var(--cq-color-text-tertiary);
+  overflow-wrap: anywhere;
+}
+
+.cq-ops-diff-arrow {
+  color: var(--cq-color-text-tertiary);
+}
+
+.cq-ops-diff-after {
+  color: var(--cq-color-text);
+  overflow-wrap: anywhere;
+}
+
+/* 经营分析规划项（仅规划说明，不含统计数值） */
+.cq-ops-analytics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.cq-ops-analytics-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+  border: 1px solid var(--cq-color-border-secondary);
+  border-radius: var(--cq-radius-md);
+  background: var(--cq-color-bg-subtle);
+}
+
+.cq-ops-analytics-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.cq-ops-analytics-item-desc {
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--cq-color-text-secondary);
+}
+
+.cq-ops-analytics-item-source {
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--cq-color-text-tertiary);
+}
+
+@media (max-width: 760px) {
+  .cq-ops-change-field {
+    flex-basis: 100%;
+  }
+
+  .cq-ops-analytics-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 订单详情三状态轴网格 */
+.cq-ops-axis-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+@media (max-width: 1200px) {
+  .cq-ops-axis-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.cq-ops-axis-grid--two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (max-width: 1200px) {
+  .cq-ops-axis-grid--two {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 结构化差异/结果展示行 */
+.cq-ops-diff-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px 16px;
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.cq-ops-diff-summary-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cq-ops-diff-summary-label {
+  font-size: 11px;
+  color: var(--cq-color-text-tertiary);
+}
+
+.cq-ops-diff-summary-value {
+  color: var(--cq-color-text);
+  overflow-wrap: anywhere;
+}

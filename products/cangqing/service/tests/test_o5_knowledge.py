@@ -64,8 +64,27 @@ def env(tmp_path, monkeypatch):
     import cangqing_product.runtime.kernel.llm.embeddings as emb_mod
     import cangqing_product.runtime.storage.vector as vector_mod
 
+    class _FakeModel:
+        model = "all-MiniLM-L6-v2"
+        dim = 64
+        max_tokens = 256
+        model_version = "fake-test"
+        pooling = "mean"
+        query_prefix = ""
+
+        def embed_documents(self, texts):
+            return _fake_vectors(texts)
+
+        def embed_query(self, texts):
+            return _fake_vectors(texts)
+
+        def embed(self, texts):
+            return _fake_vectors(texts)
+
+    fake_model = _FakeModel()
+    monkeypatch.setattr(emb_mod, "get_embedding_model", lambda db=None: fake_model)
     monkeypatch.setattr(emb_mod, "embed_texts", _fake_vectors)
-    monkeypatch.setattr(emb_mod, "embed_one", lambda text, db=None: _fake_vectors([text])[0])
+    monkeypatch.setattr(emb_mod, "embed_one", lambda text, db=None, **k: _fake_vectors([text])[0])
     monkeypatch.setattr(vector_mod, "get_vector_store", lambda *a, **k: store)
     yield db, store
     db.close()
@@ -80,7 +99,7 @@ def _upload(db, scene_id, base_id, filename="lesson.md", content="# 函数\n\n�
 
 def test_migration_082_creates_independent_tables_and_keeps_legacy(env):
     db, _store = env
-    assert CURRENT_VERSION == "082"
+    assert CURRENT_VERSION == "091"
     tables = db.table_names()
     for name in (
         "knowledge_scene", "knowledge_base", "knowledge_scene_document",
@@ -94,6 +113,11 @@ def test_migration_082_creates_independent_tables_and_keeps_legacy(env):
     assert "scene_id" not in doc_cols and "knowledge_base_id" not in doc_cols
     chunk_cols = {r[1] for r in db.query("PRAGMA table_info(knowledge_chunk)")}
     assert "document_version_id" not in chunk_cols
+    # 083 增量列
+    base_cols = {r[1] for r in db.query("PRAGMA table_info(knowledge_base)")}
+    assert {"index_embedding_profile", "previous_index_collection", "previous_embedding_profile"} <= base_cols
+    run_cols = {r[1] for r in db.query("PRAGMA table_info(knowledge_ingest_run)")}
+    assert {"total_pages", "processed_pages", "structured_ref", "embedding_profile"} <= run_cols
 
 
 def test_scene_base_document_ingest_and_retrieval(env):

@@ -9,6 +9,7 @@ import asyncio
 import logging
 import os
 import uuid
+from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import datetime, timezone
 from typing import Any
 
@@ -49,6 +50,9 @@ class SchedulerService:
         )
         self.owner = owner or f"{os.getpid()}-{uuid.uuid4().hex[:8]}"
         self._stopped = False
+        self._job_executor: ThreadPoolExecutor | None = None
+        self._job_futures: set[Future[Any]] = set()
+        self.job_worker = f"{owner or 'sched'}-bg"
 
     # ---------------------------------------------------------------- 循环
     async def run_forever(self) -> None:
@@ -71,6 +75,8 @@ class SchedulerService:
         for runner in runners:
             if hasattr(runner, "aclose"):
                 await runner.aclose()
+        if self._job_executor is not None:
+            self._job_executor.shutdown(wait=False, cancel_futures=False)
 
     # ------------------------------------------------------------------ tick
     async def tick(self, now: datetime | None = None) -> list[dict[str, Any]]:
@@ -92,32 +98,116 @@ class SchedulerService:
             result = await self._execute(item, store)
             executed.append(result)
         try:
+            await asyncio.to_thread(self.ensure_billing_maintenance)
+        except Exception:  # noqa: BLE001 - 维护任务入队失败不影响定时任务心跳
+            logger.debug("计费维护任务入队失败", exc_info=True)
+        try:
             await asyncio.to_thread(self.run_background_jobs)
         except Exception:  # noqa: BLE001 - 统一后台任务扫描失败不影响定时任务心跳
             logger.warning("统一后台任务扫描失败", exc_info=True)
         return executed
 
-    def run_background_jobs(self, *, limit: int = 20) -> dict[str, int]:
-        """统一后台任务维护扫描（复用 background_job；含 O5 知识加工/索引补偿）。
+    def ensure_billing_maintenance(self) -> dict[str, Any]:
+        """周期入队计费退款超期扫描与 Outbox 恢复中继（幂等，复用 background_job）。"""
+        from cangqing_product import billing_refund
 
-        缺少常驻 worker 时在原 Scheduler 心跳内补齐触发与恢复能力，不另建任务系统。
+        return billing_refund.ensure_maintenance_jobs(self.db, self.db.tenant_id)
+
+    def _job_concurrency(self) -> int:
+        raw = os.environ.get("CQ_BACKGROUND_JOB_CONCURRENCY", "2").strip()
+        try:
+            return max(1, min(int(raw), 16))
+        except ValueError:
+            return 2
+
+    def _background_job_worker(self, tenant: str) -> dict[str, int]:
+        """在独立线程/独立 DB 连接中领取并执行 1 个后台任务（不阻塞 Scheduler tick）。"""
+        from cangqing_product import background_jobs as jobs
+
+        db = self.db if tenant == self.db.tenant_id else self.db.for_tenant(tenant)
+        summary = {"claimed": 0, "succeeded": 0, "retried": 0, "dead_letter": 0, "no_handler": 0}
+        try:
+            try:
+                jobs.recover_stale_jobs(tenant, db=db)
+            except Exception:  # noqa: BLE001
+                logger.debug("恢复过期后台任务失败 tenant=%s", tenant, exc_info=True)
+            claimed = jobs.claim_due_jobs(tenant, db=db, limit=1, worker=f"{self.job_worker}-{uuid.uuid4().hex[:6]}")
+            if not claimed:
+                return summary
+            summary["claimed"] = 1
+            job = claimed[0]
+            handlers = jobs.default_handlers(tenant, db=db)
+            handler = handlers.get(job["job_type"])
+            error = ""
+            if handler is None:
+                error = f"未注册 handler: {job['job_type']}"
+            else:
+                try:
+                    handler(job["payload"])
+                except Exception as exc:  # noqa: BLE001
+                    error = f"{type(exc).__name__}: {exc}"
+                    logger.exception("后台任务执行失败 job=%s type=%s", job.get("job_id"), job.get("job_type"))
+            result = jobs.finish_job(
+                db, job, error=error, worker=self.job_worker,
+                detail="" if error else "completed",
+            )
+            if result == "succeeded":
+                summary["succeeded"] += 1
+            elif result == "dead_letter":
+                summary["dead_letter"] += 1
+            else:
+                summary["retried"] += 1
+            if handler is None:
+                summary["no_handler"] += 1
+            return summary
+        finally:
+            if db is not self.db:
+                try:
+                    db.close()
+                except Exception:  # noqa: BLE001
+                    pass
+
+    def run_background_jobs(self, *, limit: int = 20) -> dict[str, int]:
+        """非阻塞提交后台任务到有界线程池（复用 background_job / 原 Scheduler 心跳）。
+
+        单个大文件加工不阻塞 tick 与其他任务；并发度由 CQ_BACKGROUND_JOB_CONCURRENCY 控制。
         """
         from cangqing_product import background_jobs as jobs
 
-        total: dict[str, int] = {}
-        for tenant in jobs.due_tenants(self.db, limit=50):
-            database = self.db if tenant == self.db.tenant_id else self.db.for_tenant(tenant)
+        concurrency = self._job_concurrency()
+        if self._job_executor is None:
+            self._job_executor = ThreadPoolExecutor(
+                max_workers=concurrency, thread_name_prefix="cq-bgjobs",
+            )
+        # 清理已完成 future
+        done = [f for f in self._job_futures if f.done()]
+        for fut in done:
+            self._job_futures.discard(fut)
             try:
-                summary = jobs.run_due_for_tenant(tenant, db=database, limit=limit)
-            finally:
-                if database is not self.db:
-                    try:
-                        database.close()
-                    except Exception:  # noqa: BLE001
-                        pass
-            for key, value in summary.items():
-                total[key] = total.get(key, 0) + int(value or 0)
-        return total
+                fut.result()
+            except Exception:  # noqa: BLE001
+                logger.debug("后台任务 worker 异常", exc_info=True)
+        slots = concurrency - len(self._job_futures)
+        if slots <= 0:
+            return {"submitted": 0, "inflight": len(self._job_futures)}
+        try:
+            tenants = jobs.due_tenants(self.db, limit=50)
+        except Exception:  # noqa: BLE001
+            logger.debug("查询到期后台任务租户失败", exc_info=True)
+            return {"submitted": 0, "inflight": len(self._job_futures)}
+        submitted = 0
+        if tenants:
+            for _round in range(slots):
+                for tenant in tenants:
+                    if submitted >= slots:
+                        break
+                    future = self._job_executor.submit(self._background_job_worker, tenant)
+                    self._job_futures.add(future)
+                    future.add_done_callback(lambda f: self._job_futures.discard(f))
+                    submitted += 1
+                if submitted >= slots:
+                    break
+        return {"submitted": submitted, "inflight": len(self._job_futures)}
 
     # --------------------------------------------------------------- 结果推送
     def _push_result(

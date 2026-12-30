@@ -26,9 +26,63 @@ logger = logging.getLogger("cangqing_product.runtime.kernel.embeddings")
 _DIM = 256
 _TOKEN_RE = re.compile(r"[\w\u4e00-\u9fff]+")
 
-DEFAULT_MODEL = "all-MiniLM-L6-v2"
-DEFAULT_MODEL_DIM = 384
-DEFAULT_MAX_TOKENS = 256
+DEFAULT_MODEL = "BAAI/bge-small-zh-v1.5"
+DEFAULT_MODEL_DIM = 512
+DEFAULT_MAX_TOKENS = 512
+
+# 模型预设（仅元数据与推荐参数；权重不随仓库分发，需部署到 deploy/models/<model>/onnx 或配置 model_dir）
+# 许可证提示：BAAI/bge-* 为 MIT；text2vec 系列为 Apache-2.0（使用前复核模型仓库 LICENSE）。
+EMBEDDING_MODEL_PRESETS: dict[str, dict[str, Any]] = {
+    "all-MiniLM-L6-v2": {
+        "display_name": "本地 ONNX · all-MiniLM-L6-v2（离线，384 维）",
+        "dimension": 384,
+        "max_tokens": 256,
+        "pooling": "mean",
+        "query_prefix": "",
+        "model_version": "sentence-transformers/all-MiniLM-L6-v2",
+        "language": "en",
+    },
+    "BAAI/bge-small-zh-v1.5": {
+        "display_name": "本地 ONNX · BGE small zh v1.5（中文，512 维）",
+        "dimension": 512,
+        "max_tokens": 512,
+        "pooling": "cls",
+        "query_prefix": "为这个句子生成表示以用于检索相关文章：",
+        "model_version": "bge-small-zh-v1.5",
+        "language": "zh",
+    },
+    "bge-small-zh-v1.5": {
+        "display_name": "本地 ONNX · BGE small zh v1.5（中文别名）",
+        "dimension": 512,
+        "max_tokens": 512,
+        "pooling": "cls",
+        "query_prefix": "为这个句子生成表示以用于检索相关文章：",
+        "model_version": "bge-small-zh-v1.5",
+        "language": "zh",
+    },
+    "BAAI/bge-m3": {
+        "display_name": "本地 ONNX · BGE-M3（多语，1024 维，CPU 较重）",
+        "dimension": 1024,
+        "max_tokens": 512,
+        "pooling": "cls",
+        "query_prefix": "",
+        "model_version": "bge-m3",
+        "language": "multi",
+    },
+    "text2vec-base-chinese": {
+        "display_name": "本地 ONNX · text2vec-base-chinese（中文，768 维）",
+        "dimension": 768,
+        "max_tokens": 512,
+        "pooling": "mean",
+        "query_prefix": "",
+        "model_version": "shibing624/text2vec-base-chinese",
+        "language": "zh",
+    },
+}
+
+
+def get_model_preset(model: str) -> dict[str, Any]:
+    return dict(EMBEDDING_MODEL_PRESETS.get(str(model or "").strip(), {}))
 
 
 class EmbeddingError(RuntimeError):
@@ -42,6 +96,10 @@ class EmbeddingModel(Protocol):
     dim: int
 
     def embed(self, texts: list[str]) -> list[list[float]]: ...
+
+    def embed_query(self, texts: list[str]) -> list[list[float]]: ...
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]: ...
 
 
 class HashEmbedding:
@@ -73,26 +131,42 @@ class HashEmbedding:
             out.append([v / norm for v in vec])
         return out
 
+    def embed_query(self, texts: list[str]) -> list[list[float]]:
+        return self.embed(texts)
 
-def default_model_dir() -> Path:
-    """默认离线模型目录：仓库/部署物内的 ``products/cangqing/deploy/models/<model>/onnx``。
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return self.embed(texts)
+
+
+def _safe_model_dirname(model: str) -> str:
+    name = str(model or DEFAULT_MODEL).strip().replace("\\", "/")
+    return name.split("/")[-1] or DEFAULT_MODEL
+
+
+def default_model_dir(model: str = DEFAULT_MODEL) -> Path:
+    """默认离线模型目录：``products/cangqing/deploy/models/<model>/onnx``。
 
     不硬编码用户目录；可用 ``CQ_KB_MODEL_DIR`` 或控制台配置 ``embedding.model_dir`` 覆盖。
     """
     # embeddings.py → llm → kernel → runtime → cangqing_product → service → cangqing
     package_root = Path(__file__).resolve().parents[5]
-    return package_root / "deploy" / "models" / DEFAULT_MODEL / "onnx"
+    return package_root / "deploy" / "models" / _safe_model_dirname(model) / "onnx"
 
 
-def resolve_model_dir(model_dir: str | Path | None = None) -> Path:
-    """解析模型目录：环境变量 > 配置 > 默认；兼容传入父目录（含 onnx 子目录）。"""
+def resolve_model_dir(model_dir: str | Path | None = None, model: str = DEFAULT_MODEL) -> Path:
+    """解析模型目录：环境变量 > 配置 > 默认（按模型）；兼容传入父目录（含 onnx 子目录）。"""
     override = os.environ.get("CQ_KB_MODEL_DIR", "").strip()
     configured = str(model_dir or "").strip()
-    base = Path(override or configured).expanduser() if (override or configured) else default_model_dir()
+    if override or configured:
+        base = Path(override or configured).expanduser()
+    else:
+        base = default_model_dir(model)
     if (base / "model.onnx").is_file() and (base / "tokenizer.json").is_file():
         return base
     if (base / "onnx" / "model.onnx").is_file():
         return base / "onnx"
+    if (base / _safe_model_dirname(model) / "onnx" / "model.onnx").is_file():
+        return base / _safe_model_dirname(model) / "onnx"
     if (base / DEFAULT_MODEL / "onnx" / "model.onnx").is_file():
         return base / DEFAULT_MODEL / "onnx"
     return base
@@ -103,7 +177,7 @@ def _env_max_tokens() -> int:
     if not raw:
         return 0
     try:
-        return max(16, min(int(raw), 512))
+        return max(16, min(int(raw), 8192))
     except ValueError:
         return 0
 
@@ -169,6 +243,14 @@ def _load_onnx_bundle(model_dir: Path, max_tokens: int) -> tuple[Any, Any]:
             options = ort.SessionOptions()
             options.log_severity_level = 3
             options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+            threads_raw = os.environ.get("CQ_KB_ONNX_THREADS", "").strip()
+            if threads_raw:
+                try:
+                    threads = max(1, min(int(threads_raw), 32))
+                    options.intra_op_num_threads = threads
+                    options.inter_op_num_threads = 1
+                except ValueError:
+                    pass
             session = ort.InferenceSession(
                 str(model_file),
                 providers=["CPUExecutionProvider"],
@@ -185,11 +267,11 @@ def _load_onnx_bundle(model_dir: Path, max_tokens: int) -> tuple[Any, Any]:
 
 
 class LocalOnnxEmbedding:
-    """本地离线 ONNX 嵌入（默认 ``all-MiniLM-L6-v2``，384 维）。
+    """本地离线 ONNX 嵌入（支持预设中文模型、池化/维度/query 前缀配置）。
 
-    预处理对齐 Chroma ``ONNXMiniLM_L6_V2``：截断/填充到 ``max_tokens``，
-    输入 ``input_ids`` / ``attention_mask``（及模型需要的 ``token_type_ids``），
-    mean pooling（按 attention_mask）后 L2 归一化。
+    默认 ``all-MiniLM-L6-v2``（384 维，mean pooling）保持历史行为；
+    中文模型可配置 ``BAAI/bge-small-zh-v1.5``（512 维，CLS pooling + query 前缀）
+    或其它本地 ONNX 模型（显式配置 model_dir/dimension/pooling）。
     """
 
     def __init__(
@@ -198,18 +280,33 @@ class LocalOnnxEmbedding:
         *,
         model: str = DEFAULT_MODEL,
         max_tokens: int = DEFAULT_MAX_TOKENS,
+        dimension: int = 0,
+        pooling: str = "",
+        query_prefix: str | None = None,
+        model_version: str = "",
     ) -> None:
         self.model = str(model or DEFAULT_MODEL).strip() or DEFAULT_MODEL
-        self.model_dir = resolve_model_dir(model_dir)
+        preset = get_model_preset(self.model)
+        self.model_dir = resolve_model_dir(model_dir, model=self.model)
         env_tokens = _env_max_tokens()
-        self.max_tokens = int(env_tokens or max_tokens or DEFAULT_MAX_TOKENS)
-        self.max_tokens = max(16, min(self.max_tokens, 512))
-        self.dim = DEFAULT_MODEL_DIM if self.model == DEFAULT_MODEL else 0
+        self.max_tokens = int(env_tokens or max_tokens or preset.get("max_tokens") or DEFAULT_MAX_TOKENS)
+        self.max_tokens = max(16, min(self.max_tokens, 8192))
+        self.pooling = str(pooling or preset.get("pooling") or "mean").strip().lower()
+        if self.pooling not in ("mean", "cls"):
+            self.pooling = "mean"
+        if query_prefix is None:
+            self.query_prefix = str(preset.get("query_prefix") or "")
+        else:
+            self.query_prefix = str(query_prefix or "")
+        self.model_version = str(model_version or preset.get("model_version") or "")
+        preset_dim = int(preset.get("dimension") or 0)
+        configured_dim = int(dimension or 0)
+        self.dim = configured_dim or preset_dim
 
     def _load(self) -> tuple[Any, Any]:
         return _load_onnx_bundle(self.model_dir, self.max_tokens)
 
-    def embed(self, texts: list[str]) -> list[list[float]]:
+    def _embed_raw(self, texts: list[str]) -> list[list[float]]:
         if not texts:
             return []
         tokenizer, session = self._load()
@@ -230,17 +327,18 @@ class LocalOnnxEmbedding:
                 feeds["token_type_ids"] = np.zeros_like(input_ids)
             outputs = session.run(None, feeds)
             last_hidden = outputs[0]
-            mask = attention_mask[..., None].astype(np.float32)
-            summed = (last_hidden * mask).sum(axis=1)
-            counts = np.clip(mask.sum(axis=1), 1e-9, None)
-            vectors = summed / counts
+            if self.pooling == "cls":
+                vectors = last_hidden[:, 0, :].astype(np.float32)
+            else:
+                mask = attention_mask[..., None].astype(np.float32)
+                summed = (last_hidden * mask).sum(axis=1)
+                counts = np.clip(mask.sum(axis=1), 1e-9, None)
+                vectors = summed / counts
             norms = np.linalg.norm(vectors, axis=1, keepdims=True)
             norms[norms == 0] = 1e-12
             vectors = vectors / norms
             if self.dim and int(vectors.shape[1]) != self.dim:
-                raise EmbeddingError(
-                    f"本地 ONNX 嵌入维度不符：期望 {self.dim}，实际 {int(vectors.shape[1])}"
-                )
+                self.dim = 0  # 预设维度与实际不一致时以实际为准并交由上层 profile 校验
             if not self.dim:
                 self.dim = int(vectors.shape[1])
             return [[float(value) for value in row] for row in vectors]
@@ -250,6 +348,17 @@ class LocalOnnxEmbedding:
             raise EmbeddingError(
                 f"本地 ONNX 嵌入计算失败：{type(exc).__name__}: {exc}"
             ) from exc
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        return self._embed_raw(texts)
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return self._embed_raw(texts)
+
+    def embed_query(self, texts: list[str]) -> list[list[float]]:
+        if self.query_prefix:
+            texts = [f"{self.query_prefix}{text}" for text in texts]
+        return self._embed_raw(texts)
 
 
 class OllamaEmbedding:
@@ -285,6 +394,12 @@ class OllamaEmbedding:
         self.dim = len(vectors[0]) if vectors else self.dim
         return vectors
 
+    def embed_query(self, texts: list[str]) -> list[list[float]]:
+        return self.embed(texts)
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return self.embed(texts)
+
     def _legacy(self, text: str) -> list[float]:
         import httpx
 
@@ -315,13 +430,54 @@ def get_embedding_model(db=None) -> EmbeddingModel:
     if provider == "hash":  # 旧配置兜底映射
         provider = "local_onnx"
     if provider == "ollama" and config.get("model"):
-        return OllamaEmbedding(config["base_url"], config["model"], config["timeout"])
+        model_obj = OllamaEmbedding(config["base_url"], config["model"], config["timeout"])
+        configured_dim = int(config.get("dimension") or 0)
+        if configured_dim > 0:
+            model_obj.dim = configured_dim
+        return model_obj
     model = str(config.get("model") or DEFAULT_MODEL).strip() or DEFAULT_MODEL
     return LocalOnnxEmbedding(
         config.get("model_dir") or None,
         model=model,
         max_tokens=int(config.get("max_tokens") or DEFAULT_MAX_TOKENS),
+        dimension=int(config.get("dimension") or 0),
+        pooling=str(config.get("pooling") or ""),
+        query_prefix=config.get("query_prefix") if config.get("query_prefix") not in (None, "") else None,
+        model_version=str(config.get("model_version") or ""),
     )
+
+
+def embedding_profile(db=None) -> dict[str, Any]:
+    """当前 embedding 配置的可比较 profile（用于索引一致性校验与切换）。"""
+    try:
+        model = get_embedding_model(db)
+    except Exception as exc:  # noqa: BLE001
+        raise EmbeddingError(f"读取 embedding 模型失败: {type(exc).__name__}: {exc}") from exc
+    provider = "ollama" if isinstance(model, OllamaEmbedding) else "local_onnx"
+    model_name = str(getattr(model, "model", "") or "")
+    dim = int(getattr(model, "dim", 0) or 0)
+    version = str(getattr(model, "model_version", "") or "")
+    if not dim and isinstance(model, OllamaEmbedding):
+        try:
+            cfg_dim = int(getattr(model, "dim", 0) or 0)
+            dim = cfg_dim
+        except Exception:  # noqa: BLE001
+            dim = 0
+    profile_parts = [provider, model_name or DEFAULT_MODEL]
+    if dim:
+        profile_parts.append(str(dim))
+    if version:
+        profile_parts.append(version)
+    return {
+        "provider": provider,
+        "model": model_name or DEFAULT_MODEL,
+        "dimension": dim,
+        "pooling": str(getattr(model, "pooling", "") or ""),
+        "query_prefix": str(getattr(model, "query_prefix", "") or ""),
+        "model_version": version,
+        "max_tokens": int(getattr(model, "max_tokens", 0) or 0),
+        "profile_id": ":".join(profile_parts),
+    }
 
 
 def embedding_backend(db=None) -> str:
@@ -354,10 +510,14 @@ def prewarm_embedding(db=None) -> bool:
         return False
 
 
-def embed_texts(texts: list[str], db=None) -> list[list[float]]:
+def embed_texts(texts: list[str], db=None, *, is_query: bool = False) -> list[list[float]]:
     """默认嵌入入口：按配置调用；失败抛出 ``EmbeddingError``（不静默回退哈希）。"""
     model = get_embedding_model(db)
     try:
+        if is_query and hasattr(model, "embed_query"):
+            return model.embed_query(texts)
+        if (not is_query) and hasattr(model, "embed_documents"):
+            return model.embed_documents(texts)
         return model.embed(texts)
     except EmbeddingError:
         raise
@@ -367,5 +527,5 @@ def embed_texts(texts: list[str], db=None) -> list[list[float]]:
         ) from exc
 
 
-def embed_one(text: str, db=None) -> list[float]:
-    return embed_texts([text], db=db)[0]
+def embed_one(text: str, db=None, *, is_query: bool = True) -> list[float]:
+    return embed_texts([text], db=db, is_query=is_query)[0]

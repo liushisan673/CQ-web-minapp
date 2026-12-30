@@ -34,6 +34,8 @@ from cangqing_product.runtime.kernel.llm.errors import ModelEmptyResponseError
 #: 整步退化为串行，保证副作用顺序。
 READ_ONLY_TOOLS = frozenset({
     "kb.search",
+    "asset.search",
+    "asset.read",
     "crm.customer_search",
     "project.list_files",
     "project.read_file",
@@ -93,6 +95,32 @@ def _with_finalize_instruction(messages: list[dict[str, Any]], limit: int) -> li
     else:
         out.insert(0, {"role": "system", "content": instruction.strip()})
     return out
+
+
+_RAW_TOOL_MARKERS = (
+    "<｜DSML｜", "<|DSML|", "<｜tool▁calls｜", "<|tool_calls|",
+    "<tool_call", "</invoke>", "<invoke name=",
+)
+
+
+def _strip_raw_tool_markup(text: str) -> tuple[str, bool]:
+    """清理模型在禁用工具后把工具调用标记写进正文的情况。"""
+    raw = str(text or "")
+    cut = len(raw)
+    for marker in _RAW_TOOL_MARKERS:
+        index = raw.find(marker)
+        if index != -1 and index < cut:
+            cut = index
+    if cut < len(raw):
+        return raw[:cut].strip(), True
+    return raw.strip(), False
+
+
+def _turn_limit_notice(limit: int) -> str:
+    return (
+        f"（本轮已达到单轮模型调用上限 {limit} 次，已停止继续执行。"
+        "已生成文件保留在项目工作区与待审查变更中；请回复“继续”完成剩余步骤。）"
+    )
 
 
 async def generate_node(state: EmployeeState, config: RunnableConfig) -> dict:
@@ -184,9 +212,10 @@ async def generate_node(state: EmployeeState, config: RunnableConfig) -> dict:
 
         if reply.has_tool_calls():
             if is_final_turn:
-                text = (reply.text or "").strip() or (
-                    f"（本轮已达到单轮模型调用上限 {max_turns} 次，已停止调用工具。"
-                    "已生成或修改的文件保留在项目工作区与待审查变更中。）"
+                cleaned, _ = _strip_raw_tool_markup(reply.text or "")
+                text = (
+                    f"{cleaned}\n\n{_turn_limit_notice(max_turns)}"
+                    if cleaned else _turn_limit_notice(max_turns)
                 )
                 return {"messages": steered + [{"role": "assistant", "content": text}]}
             out2: list[dict[str, Any]] = [{
@@ -214,23 +243,25 @@ async def generate_node(state: EmployeeState, config: RunnableConfig) -> dict:
                 })
             return {"messages": steered + out2}
 
-        if not (reply.text or "").strip():
-            if is_final_turn:
-                # 最后一次调用的空回复不把整轮判失败，给出上限收尾提示
+        cleaned, had_markup = _strip_raw_tool_markup(reply.text or "")
+        if not cleaned:
+            if is_final_turn or had_markup:
+                # 最后一次调用/工具标记泄漏不把整轮判失败，给出上限收尾提示
                 return {"messages": steered + [{
                     "role": "assistant",
-                    "content": (
-                        f"（本轮已达到单轮模型调用上限 {max_turns} 次，已停止继续执行。"
-                        "已生成或修改的文件保留在项目工作区与待审查变更中。）"
-                    ),
+                    "content": _turn_limit_notice(max_turns),
                 }]}
             # 不把 reasoning 耗尽 token 或供应商空 choice 当成成功的空回复。
             # 异常由 runner/Core 收敛为 failed，避免前端收到 completed 却没有答案。
             raise ModelEmptyResponseError()
 
+        content = (
+            f"{cleaned}\n\n{_turn_limit_notice(max_turns)}"
+            if had_markup else cleaned
+        )
         return {"messages": steered + [{
             "role": "assistant",
-            "content": reply.text,
+            "content": content,
         }]}
     except BaseException:
         # LangGraph 只有节点正常返回才写入检查点；异常（包括 CancelledError

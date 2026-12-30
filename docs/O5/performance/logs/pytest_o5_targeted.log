@@ -1,0 +1,5 @@
+# 既有 O5 定向回归（本轮未修改业务代码，仅确认基线）
+# cwd: products/cangqing/service
+# command: .venv/Scripts/python.exe -m pytest tests/test_o5_knowledge.py tests/test_o5_upgrade.py -q
+...................                                                      [100%]
+19 passed in 30.78s

@@ -168,6 +168,102 @@ BUILTIN_TOOL_SPECS: dict[str, ToolSpec] = {
             "required": ["scope", "key"],
         },
     ),
+    "asset.search": ToolSpec(
+        name="asset.search",
+        description=(
+            "统一资产检索（需 Agent 已绑定启用中的知识场景并获授权资产类型）："
+            "kind 支持 document（教材/文档切片，需知识访问模式 scene/hybrid）、standard（已发布生效标准）、"
+            "image（已发布图片素材）、question（已发布试题）、exam_paper（已发布试卷）、"
+            "knowledge_point/graph（已发布知识点/图谱实体）。返回结果均带统一来源（asset_type/asset_id/scene_id）"
+            "与定位，未授权/未发布/跨场景资产不返回且不隐式回退。"
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "检索关键词或问题"},
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "document", "standard", "image", "question",
+                        "exam_paper", "knowledge_point", "graph",
+                    ],
+                    "description": "资产类型，默认 document",
+                },
+                "top_k": {"type": "integer", "description": "返回条数，默认 5（最多 20）"},
+            },
+            "required": ["query"],
+        },
+    ),
+    "asset.read": ToolSpec(
+        name="asset.read",
+        description=(
+            "读取统一资产详情/内容（需已授权且资产已发布）：kind=document 用 doc_id/file 读取切片；"
+            "kind=image/question/exam_paper/standard/knowledge_point/graph 用 asset_id 读取详情与来源；"
+            "不返回对象存储 blob_key；未授权/未发布/跨场景返回明确错误。"
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "document", "standard", "image", "question",
+                        "exam_paper", "knowledge_point", "graph",
+                    ],
+                    "description": "资产类型",
+                },
+                "asset_id": {"type": "string", "description": "资产/业务 ID（document 时即 doc_id）"},
+                "doc_id": {"type": "string", "description": "kind=document 时文档 ID"},
+                "file": {"type": "string", "description": "kind=document 时文件名（无 doc_id 时）"},
+                "start": {"type": "integer", "description": "document 起始切片序号，默认 0", "minimum": 0},
+                "count": {"type": "integer", "description": "document 连续读取片数，默认 3（最多 8）", "minimum": 1, "maximum": 8},
+                "max_chars": {"type": "integer", "description": "document 单次返回字符上限，默认 4000"},
+            },
+            "required": ["kind"],
+        },
+    ),
+    "asset.materialize": ToolSpec(
+        name="asset.materialize",
+        description=(
+            "将已授权且已发布的教材图片素材复制到当前项目工作区（生成待审查图片文件，不暴露对象存储路径）。"
+            "返回 path（项目相对路径，可直接填 exam-word 的 figure 字段）与 work_path"
+            "（/work/... 仅用于 skill.exec 命令行参数）；实现真实教材配图进入交付文档。"
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "image_id": {"type": "string", "description": "已发布图片素材 ID"},
+                "path": {"type": "string", "description": "项目内路径，默认 教材图片/<image_id>.<ext>"},
+                "project_id": {"type": "string", "description": "可选项目 ID，默认会话项目"},
+            },
+            "required": ["image_id"],
+        },
+    ),
+    "asset.export": ToolSpec(
+        name="asset.export",
+        description=(
+            "组合收集教材片段/标准/试题/试卷/知识点/图片，生成带真实内嵌图片的 Word（docx）待审查文件变更，"
+            "写入当前项目工作区（接受后成为正式文件，可回收站/版本管理）。blocks 支持 "
+            "heading/paragraph/image/question/exam_paper/standard/knowledge_point/document_excerpt；"
+            "图片与资产会逐一校验授权与发布状态，未授权图片跳过并告警（显式 image 块直接拒绝）。"
+            "PDF 暂未开通（format 仅支持 docx）。"
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "title": {"type": "string", "description": "文档标题"},
+                "format": {"type": "string", "enum": ["docx"], "description": "导出格式，当前仅 docx"},
+                "filename": {"type": "string", "description": "项目内相对路径，默认 交付/<标题>.docx"},
+                "blocks": {
+                    "type": "array",
+                    "items": {"type": "object"},
+                    "description": "内容块数组（heading/paragraph/image/question/exam_paper/standard/knowledge_point/document_excerpt）",
+                },
+                "project_id": {"type": "string", "description": "可选项目 ID；默认取当前会话项目"},
+            },
+            "required": ["title", "blocks"],
+        },
+    ),
 }
 
 #: 记忆条目上限（docs/42 §6.3 M3）
@@ -801,6 +897,85 @@ async def build_builtin_tools(
                                   _uid: str | None = user_id) -> Any:
                 return await _memory_forget(db, _eid, _uid, tc)
             fns[name] = _mem_forget
+        elif name == "asset.search":
+            async def _asset_search_fn(
+                tc: ToolCall, _eid: str = employee_id, _uid: str | None = user_id,
+                _sid: str | None = session_id,
+            ) -> Any:
+                from cangqing_product.knowledge_asset_hub import search_assets
+                from cangqing_product.knowledge_scenes import O5Error
+
+                try:
+                    return await asyncio.to_thread(
+                        search_assets, db, resolve_tenant_id(db=db), _eid,
+                        str(tc.args.get("query") or ""),
+                        kind=str(tc.args.get("kind") or "document"),
+                        top_k=tc.args.get("top_k", 5),
+                        user_id=_uid or "", session_id=_sid or "", tool="asset.search",
+                    )
+                except O5Error as exc:
+                    return {"error": exc.code, "message": exc.message, "details": exc.details}
+            fns[name] = _asset_search_fn
+        elif name == "asset.read":
+            async def _asset_read_fn(
+                tc: ToolCall, _eid: str = employee_id, _uid: str | None = user_id,
+                _sid: str | None = session_id,
+            ) -> Any:
+                from cangqing_product.knowledge_asset_hub import read_asset
+                from cangqing_product.knowledge_scenes import O5Error
+
+                try:
+                    return await asyncio.to_thread(
+                        read_asset, db, resolve_tenant_id(db=db), _eid,
+                        kind=str(tc.args.get("kind") or ""),
+                        asset_id=str(tc.args.get("asset_id") or ""),
+                        doc_id=str(tc.args.get("doc_id") or ""),
+                        file=str(tc.args.get("file") or ""),
+                        start=tc.args.get("start", 0),
+                        limit=tc.args.get("count", 3),
+                        max_chars=tc.args.get("max_chars", 4000),
+                        user_id=_uid or "", session_id=_sid or "", tool="asset.read",
+                    )
+                except O5Error as exc:
+                    return {"error": exc.code, "message": exc.message, "details": exc.details}
+            fns[name] = _asset_read_fn
+        elif name == "asset.materialize":
+            async def _asset_materialize_fn(
+                tc: ToolCall, _eid: str = employee_id, _uid: str | None = user_id,
+                _sid: str | None = session_id,
+            ) -> Any:
+                from cangqing_product.knowledge_asset_hub import materialize_image
+                from cangqing_product.knowledge_scenes import O5Error
+
+                try:
+                    return await asyncio.to_thread(
+                        materialize_image, db, resolve_tenant_id(db=db), _eid,
+                        str(tc.args.get("image_id") or ""),
+                        path=str(tc.args.get("path") or ""),
+                        project_id=str(tc.args.get("project_id") or _session_project_id()),
+                        user_id=_uid or "", session_id=_sid or "", tool="asset.materialize",
+                        change_context=change_context,
+                    )
+                except O5Error as exc:
+                    return {"error": exc.code, "message": exc.message, "details": exc.details}
+            fns[name] = _asset_materialize_fn
+        elif name == "asset.export":
+            async def _asset_export_fn(
+                tc: ToolCall, _eid: str = employee_id, _uid: str | None = user_id,
+                _sid: str | None = session_id,
+            ) -> Any:
+                from cangqing_product.knowledge_asset_hub import export_document
+                from cangqing_product.knowledge_scenes import O5Error
+
+                try:
+                    return await asyncio.to_thread(
+                        export_document, db, resolve_tenant_id(db=db), _eid,
+                        dict(tc.args or {}), user_id=_uid or "", session_id=_sid or "",
+                        project_id=_session_project_id(), tool="asset.export",
+                    )
+                except O5Error as exc:
+                    return {"error": exc.code, "message": exc.message, "details": exc.details}
+            fns[name] = _asset_export_fn
 
     # 渐进披露的元工具：只要有启用技能就提供，不要求每个场景包显式声明。
     # 它只读取本员工、当前用户可见的技能正文，不扩大数据访问边界。

@@ -50,9 +50,15 @@ Circle with arrow.
 
 ### Resistor
 ```python
-elm.Resistor().label('R₁\n10kΩ')
+elm.ResistorIEC().label('R₁\n10kΩ')
 ```
-Zigzag (American) or rectangle (IEC) symbol.
+初中物理教材优先使用长方形（IEC）：`elm.ResistorIEC()`；`elm.Resistor()` 是锯齿折线（美式），不作为课本默认符号。
+
+### Variable Resistor / Sliding Rheostat
+```python
+elm.PotentiometerIEC().label('R')
+```
+长方形电阻体 + 箭头滑片；用于滑动变阻器（按题意连接接线端）。
 
 ### Capacitor
 ```python
@@ -82,15 +88,21 @@ Rectangle with inductance symbol.
 
 ### Ammeter
 ```python
-elm.Ammeter().label('A')
+elm.MeterA().label('A')
 ```
-Circle with 'A' inside.
+Circle with 'A' inside (Schemdraw 0.19+ 名称是 MeterA，不是 Ammeter)。
 
 ### Voltmeter
 ```python
-elm.Voltmeter().label('V')
+elm.MeterV().label('V')
 ```
-Circle with 'V' inside.
+Circle with 'V' inside (Schemdraw 0.19+ 名称是 MeterV，不是 Voltmeter)。
+
+### Lamp
+```python
+elm.Lamp2().label('L')
+```
+Circle with X inside（教材小灯泡符号）。
 
 ## Connections
 

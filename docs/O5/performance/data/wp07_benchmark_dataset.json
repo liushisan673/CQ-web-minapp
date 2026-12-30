@@ -1,0 +1,412 @@
+{
+  "generated_at": "2026-12-30 11:00:47",
+  "real_samples": {
+    "pdf": {
+      "path": "D:\\project\\cangqing-platform\\docs\\audits\\知题O5知识场景平台实施文档\\2.初中物理课本 沪科版.pdf",
+      "file_name": "2.初中物理课本 沪科版.pdf",
+      "size_bytes": 21110788,
+      "sha256": "3d2cb72ad447a2c35ef6393361e86185efb3bc1c67dd9d7a31ebd9379d1dd880",
+      "pages": 548,
+      "pages_with_text": 544,
+      "sparse_or_empty_pages": [
+        1,
+        318,
+        319,
+        548
+      ],
+      "extracted_chars": 274892,
+      "publisher": "上海科学技术出版社 · 义务教育教科书 物理（沪科版）八年级全一册 + 九年级全一册合订 PDF",
+      "has_text_layer": true,
+      "has_formula_text_symbols": true,
+      "has_table_text_pages": true,
+      "notes": "548 页包含八、九两个年级全一册；4 页几乎无文字（封面/扉页等）"
+    },
+    "docx": {
+      "path": "D:\\project\\cangqing-platform\\docs\\audits\\知题O5知识场景平台实施文档\\1.北师大版 初中物理课本.docx",
+      "file_name": "1.北师大版 初中物理课本.docx",
+      "size_bytes": 22596903,
+      "sha256": "0a66804ac20c765c6cdbc6ebe832934348cdbf24676859c821e2e3cf383132aa",
+      "paragraphs_total": 13936,
+      "paragraphs_non_empty": 6079,
+      "text_chars": 259069,
+      "tables": 81,
+      "table_rows_total": 364,
+      "inline_shapes": 945,
+      "media_files": 2434,
+      "media_total_bytes": 18428001,
+      "media_unique_hashes": 2433,
+      "paragraph_styles": [
+        "Body Text",
+        "Normal"
+      ],
+      "table_stats": [
+        {
+          "table_index": 1,
+          "rows": 1,
+          "cols": 3,
+          "chars": 20
+        },
+        {
+          "table_index": 2,
+          "rows": 4,
+          "cols": 4,
+          "chars": 119
+        },
+        {
+          "table_index": 3,
+          "rows": 3,
+          "cols": 6,
+          "chars": 55
+        },
+        {
+          "table_index": 4,
+          "rows": 2,
+          "cols": 12,
+          "chars": 82
+        },
+        {
+          "table_index": 5,
+          "rows": 5,
+          "cols": 16,
+          "chars": 44
+        },
+        {
+          "table_index": 6,
+          "rows": 5,
+          "cols": 8,
+          "chars": 123
+        },
+        {
+          "table_index": 7,
+          "rows": 3,
+          "cols": 15,
+          "chars": 16
+        },
+        {
+          "table_index": 8,
+          "rows": 7,
+          "cols": 4,
+          "chars": 98
+        },
+        {
+          "table_index": 9,
+          "rows": 5,
+          "cols": 4,
+          "chars": 41
+        },
+        {
+          "table_index": 10,
+          "rows": 3,
+          "cols": 3,
+          "chars": 34
+        }
+      ],
+      "notes": "北师大版初中物理课本（多册合订）DOCX：正文样式为 Normal/Body Text，无 Heading 样式；内嵌 2434 个媒体文件，945 处内嵌图片引用，81 张表格；多张表格中列名重复（合并单元格展开导致）"
+    }
+  },
+  "derived_samples": [
+    {
+      "name": "pdf_native_p20_29.pdf",
+      "path": "D:\\project\\cangqing-platform\\.runtime\\o5_perf\\samples\\pdf_native_p20_29.pdf",
+      "kind": "derived_native_pdf",
+      "source": "2.初中物理课本 沪科版.pdf",
+      "source_pages_1based": [
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29
+      ],
+      "size_bytes": 1894990,
+      "sha256": "e2382239f418677d1e04b498236a199df0fbbd6950eecc79acffabb401029cf1",
+      "pages": 10,
+      "pages_with_text": 10,
+      "sparse_or_empty_pages": [],
+      "extracted_chars": 5206
+    },
+    {
+      "name": "pdf_native_p70_79.pdf",
+      "path": "D:\\project\\cangqing-platform\\.runtime\\o5_perf\\samples\\pdf_native_p70_79.pdf",
+      "kind": "derived_native_pdf",
+      "source": "2.初中物理课本 沪科版.pdf",
+      "source_pages_1based": [
+        70,
+        71,
+        72,
+        73,
+        74,
+        75,
+        76,
+        77,
+        78,
+        79
+      ],
+      "size_bytes": 1931608,
+      "sha256": "1bdeee809d350b0b748354f9e3ad168dee947aa0fdf6cebc5f815fa8c2a8c15c",
+      "pages": 10,
+      "pages_with_text": 10,
+      "sparse_or_empty_pages": [],
+      "extracted_chars": 5331
+    },
+    {
+      "name": "pdf_native_p118_127.pdf",
+      "path": "D:\\project\\cangqing-platform\\.runtime\\o5_perf\\samples\\pdf_native_p118_127.pdf",
+      "kind": "derived_native_pdf",
+      "source": "2.初中物理课本 沪科版.pdf",
+      "source_pages_1based": [
+        118,
+        119,
+        120,
+        121,
+        122,
+        123,
+        124,
+        125,
+        126,
+        127
+      ],
+      "size_bytes": 1899689,
+      "sha256": "3951f916d80286166194c324d7132b433f1d8cc358531053fa40d3de34856dcc",
+      "pages": 10,
+      "pages_with_text": 10,
+      "sparse_or_empty_pages": [],
+      "extracted_chars": 5295
+    },
+    {
+      "name": "pdf_native_p190_199.pdf",
+      "path": "D:\\project\\cangqing-platform\\.runtime\\o5_perf\\samples\\pdf_native_p190_199.pdf",
+      "kind": "derived_native_pdf",
+      "source": "2.初中物理课本 沪科版.pdf",
+      "source_pages_1based": [
+        190,
+        191,
+        192,
+        193,
+        194,
+        195,
+        196,
+        197,
+        198,
+        199
+      ],
+      "size_bytes": 1923596,
+      "sha256": "5aeaa9486ee95baa2ffb4b91c563887eca10377e000b2974424897352496baa4",
+      "pages": 10,
+      "pages_with_text": 10,
+      "sparse_or_empty_pages": [],
+      "extracted_chars": 5669
+    },
+    {
+      "name": "pdf_native_p220_229.pdf",
+      "path": "D:\\project\\cangqing-platform\\.runtime\\o5_perf\\samples\\pdf_native_p220_229.pdf",
+      "kind": "derived_native_pdf",
+      "source": "2.初中物理课本 沪科版.pdf",
+      "source_pages_1based": [
+        220,
+        221,
+        222,
+        223,
+        224,
+        225,
+        226,
+        227,
+        228,
+        229
+      ],
+      "size_bytes": 1990985,
+      "sha256": "3556f6d08e0f2ce899d66495f75447654eb6e61e16e09d5828d698e6ae425d80",
+      "pages": 10,
+      "pages_with_text": 10,
+      "sparse_or_empty_pages": [],
+      "extracted_chars": 4720
+    },
+    {
+      "name": "pdf_scan_p20_27.pdf",
+      "path": "D:\\project\\cangqing-platform\\.runtime\\o5_perf\\samples\\pdf_scan_p20_27.pdf",
+      "kind": "derived_scanned_pdf",
+      "source": "2.初中物理课本 沪科版.pdf",
+      "source_pages_1based": [
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27
+      ],
+      "render_dpi": 144,
+      "size_bytes": 1225841,
+      "sha256": "9d748081080564877dfe7717ee79182906c9731be789491ca130b3f16b26018f",
+      "pages": 8,
+      "pages_with_text": 0,
+      "sparse_or_empty_pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "extracted_chars": 0,
+      "notes": "真实教材页面渲染为无文字层图片 PDF，用于 RapidOCR 扫描页测试；原文文字层作为 OCR 对照真值"
+    },
+    {
+      "name": "pdf_mixed_p20_29.pdf",
+      "path": "D:\\project\\cangqing-platform\\.runtime\\o5_perf\\samples\\pdf_mixed_p20_29.pdf",
+      "kind": "derived_mixed_pdf",
+      "source": "2.初中物理课本 沪科版.pdf",
+      "source_pages_1based": [
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29
+      ],
+      "scan_page_positions": [
+        1,
+        3,
+        5,
+        7,
+        9
+      ],
+      "size_bytes": 2487381,
+      "sha256": "c6332596d26175cb7004f130791ce0121e503f94c44034f2846af4e6f4992ce7",
+      "pages": 10,
+      "pages_with_text": 5,
+      "sparse_or_empty_pages": [
+        2,
+        4,
+        6,
+        8,
+        10
+      ],
+      "extracted_chars": 2533,
+      "notes": "奇数位置页替换为图片（无文本层），偶数位置保留原生文字层；用于 auto 混合路由测试"
+    },
+    {
+      "name": "real_docx_tables_derived.xlsx",
+      "path": "D:\\project\\cangqing-platform\\.runtime\\o5_perf\\samples\\real_docx_tables_derived.xlsx",
+      "kind": "derived_xlsx_from_real_tables",
+      "source": "1.北师大版 初中物理课本.docx 内真实表格（熔点表、停车距离表）",
+      "size_bytes": 5918,
+      "sha256": "39e47a8552fcf4866480b0ba09a05e00b8e63fc6d2f57f88f13ef3b7f9327644",
+      "sheets": {
+        "熔点表": [
+          5,
+          8
+        ],
+        "停车距离表": [
+          5,
+          5
+        ]
+      }
+    }
+  ],
+  "coverage": {
+    "电子文本 PDF": {
+      "covered": true,
+      "samples": [
+        "2.初中物理课本 沪科版.pdf",
+        "pdf_native_p*.pdf"
+      ]
+    },
+    "扫描 PDF": {
+      "covered": true,
+      "samples": [
+        "pdf_scan_p20_27.pdf (真实页面派生)"
+      ],
+      "note": "原始样本集无独立扫描版教材，采用真实教材页面渲染派生并以原生文字层作真值对照"
+    },
+    "图文混排 PDF": {
+      "covered": true,
+      "samples": [
+        "2.初中物理课本 沪科版.pdf (含大量插图/图注)",
+        "pdf_mixed_p20_29.pdf (派生混合)"
+      ]
+    },
+    "数学公式 PDF": {
+      "covered": "partial",
+      "samples": [
+        "2.初中物理课本 沪科版.pdf 公式页（v=s/t、G=mg、F=ρgV、I=U/R、P=UI 等）"
+      ],
+      "note": "真实物理公式页面，无独立 LaTeX 公式 PDF；未部署 MinerU，PDF 公式仅按原生文本保留"
+    },
+    "表格密集 PDF": {
+      "covered": "partial",
+      "samples": [
+        "pdf_native_p118_127.pdf 等含实验记录表页",
+        "DOCX 81 张表格"
+      ],
+      "note": "PDF 无独立结构化表格块；以 DOCX 81 张真实表格验证表格结构化"
+    },
+    "DOCX 教材": {
+      "covered": true,
+      "samples": [
+        "1.北师大版 初中物理课本.docx"
+      ]
+    },
+    "XLSX 教学资料": {
+      "covered": true,
+      "samples": [
+        "real_docx_tables_derived.xlsx (真实教材表格导出)"
+      ],
+      "note": "无原始 XLSX 教学资料，采用教材真实表格导出覆盖解析器链路"
+    },
+    "大型教材": {
+      "covered": true,
+      "samples": [
+        "2.初中物理课本 沪科版.pdf (548 页, 21.1MB)",
+        "1.北师大版 初中物理课本.docx (22.6MB, 945 图)"
+      ]
+    }
+  },
+  "missing": {
+    "学科覆盖缺失": [
+      "数学",
+      "语文",
+      "英语",
+      "化学",
+      "生物",
+      "历史",
+      "地理"
+    ],
+    "已覆盖学科": [
+      "物理（八、九年级）"
+    ],
+    "样本类型缺失/受限": [
+      "独立扫描版教材原文件（当前用真实教材页面派生）",
+      "独立 LaTeX/公式字体 PDF（当前用含物理公式的真实页面）",
+      "原始 XLSX 教学资料（当前用真实教材表格导出）"
+    ],
+    "说明": "按任务要求不生成模拟教材替代真实样本；缺失项如实记录，第一轮以现有真实样本执行。"
+  },
+  "questions_file": "D:\\project\\cangqing-platform\\docs\\O5\\performance\\data\\questions.json",
+  "anchors": {
+    "pdf_chapter_count": 12,
+    "pdf_second_volume_starts_page": 314,
+    "docx_chapter_inventory": "第一章 物态及其变化 / 第二章 机械运动 / 第三章 声现象 / 第四章 光现象 / 第五章 透镜及其应用 / 第六章 质量和密度 / 第七章 运动和力 / 第八章 压强和浮力 / 第九章 机械和功 / 第十章 机械能、内能及其转化 / 第十一章 电路、电流和电压 / ...（含九年级电学、电磁、能源章节）"
+  },
+  "models_deployed": {
+    "all-MiniLM-L6-v2": {
+      "dir": "D:\\project\\cangqing-platform\\products\\cangqing\\deploy\\models\\all-MiniLM-L6-v2\\onnx",
+      "present": true
+    },
+    "BAAI/bge-small-zh-v1.5": {
+      "dir": "D:\\project\\cangqing-platform\\.runtime\\models\\bge-small-zh-v1.5\\onnx",
+      "present": true
+    }
+  }
+}

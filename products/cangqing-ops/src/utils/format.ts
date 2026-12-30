@@ -26,6 +26,29 @@ export function formatCredits(micro?: number | null): string {
   return (micro / 1_000_000).toLocaleString('zh-CN', { maximumFractionDigits: 2 })
 }
 
+/** 积分展示（带单位，统一运营主口径）。 */
+export function formatCreditsUnit(micro?: number | null): string {
+  if (micro === null || micro === undefined) return '—'
+  return `${formatCredits(micro)} 积分`
+}
+
+/** 积分展示附带 micro 辅助值：用于定价/账务等技术核对场景。 */
+export function formatCreditsWithMicro(micro?: number | null): string {
+  if (micro === null || micro === undefined) return '—'
+  return `${formatCredits(micro)} 积分（${formatNumber(micro)} micro）`
+}
+
+/** Token 数量展示。 */
+export function formatTokens(value?: number | null): string {
+  if (value === null || value === undefined || Number.isNaN(value)) return '—'
+  return `${formatNumber(value)} Token`
+}
+
+/** 人民币展示（带元单位，统一运营主口径）。 */
+export function formatYuan(cents?: number | null): string {
+  return formatCentsToYuan(cents)
+}
+
 export function formatPercent(value?: number | null): string {
   if (value === null || value === undefined) return '—'
   return `${(value * 100).toFixed(1)}%`

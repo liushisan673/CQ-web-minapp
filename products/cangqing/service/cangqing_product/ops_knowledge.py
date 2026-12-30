@@ -118,6 +118,141 @@ def create_ops_knowledge_router() -> APIRouter:
     async def knowledge_api_health(request: Request) -> JSONResponse:
         return _ok(request, {"status": "ok", "module": "knowledge"})
 
+    # ============================================================ Embedding / parser runtime config
+    def _storage_db(db: Any, tenant: str) -> tuple[Any, bool]:
+        if getattr(db, "tenant_id", tenant) == tenant:
+            return db, False
+        return db.for_tenant(tenant), True
+
+    def _embedding_runtime_payload(db: Any) -> dict[str, Any]:
+        from cangqing_product.runtime.kernel.knowledge.parsing import engine as parse_engine
+        from cangqing_product.runtime.kernel.knowledge.parsing import mineru_adapter, ocr as ocr_mod
+        from cangqing_product.runtime.kernel.knowledge.parsing import settings as parsing_settings
+        from cangqing_product.runtime.kernel.knowledge.retrieval import RetrievalSettingsStore
+        from cangqing_product.runtime.kernel.llm import embeddings as emb
+
+        tenant = platform_tenant()
+        sdb, owned = _storage_db(db, tenant)
+        try:
+            store = RetrievalSettingsStore(sdb)
+            data = store.get()
+            try:
+                profile = emb.embedding_profile(sdb)
+            except Exception as exc:  # noqa: BLE001
+                profile = {"error": f"{type(exc).__name__}: {exc}"}
+            parsing_cfg = parsing_settings.get_parsing_settings(sdb)
+            return {
+                **data,
+                "current_profile": profile,
+                "embedding_model_presets": emb.EMBEDDING_MODEL_PRESETS,
+                "parsing": parsing_cfg,
+                "parser": {
+                    "pdf_engine": parse_engine.pdf_engine_mode(),
+                    "pdf_native_min_chars": parse_engine.pdf_native_min_chars(),
+                    "ocr": ocr_mod.ocr_status(),
+                    "mineru": mineru_adapter.mineru_status(),
+                    "ocr_images_enabled": bool(parsing_cfg.get("ocr_images_enabled", False)),
+                    "parsing": parsing_cfg,
+                },
+            }
+        finally:
+            if owned:
+                try:
+                    sdb.close()
+                except Exception:  # noqa: BLE001
+                    pass
+
+    @router.get("/api/ops/knowledge/embedding-config")
+    async def get_embedding_config(request: Request) -> JSONResponse:
+        with _ops_db() as db:
+            _auth(db, request, "ops.knowledge.read")
+            return _ok(request, _embedding_runtime_payload(db))
+
+    @router.put("/api/ops/knowledge/embedding-config")
+    async def put_embedding_config(request: Request) -> JSONResponse:
+        body = await _json_body(request)
+        with _ops_db() as db:
+            context, reason = _auth(db, request, "ops.knowledge.manage")
+            tenant = platform_tenant()
+            sdb, owned = _storage_db(db, tenant)
+            try:
+                from cangqing_product.runtime.kernel.knowledge.retrieval import RetrievalSettingsStore
+                from cangqing_product.runtime.kernel.knowledge.parsing import settings as parsing_settings
+
+                store = RetrievalSettingsStore(sdb)
+                current = store.get()
+                embedding = current.get("embedding") or {}
+                vector = current.get("vector") or {}
+                hybrid = current.get("hybrid") or {}
+                rerank = current.get("rerank") or {}
+
+                def pick(key: str, default: Any) -> Any:
+                    return body.get(key, default)
+
+                try:
+                    store.save(
+                        embedding_provider=str(pick("embedding_provider", embedding.get("provider") or "local_onnx")),
+                        embedding_model=str(pick("embedding_model", embedding.get("model") or "")),
+                        embedding_base_url=str(pick("embedding_base_url", embedding.get("base_url") or "")),
+                        embedding_timeout=int(pick("embedding_timeout", embedding.get("timeout") or 20)),
+                        embedding_model_dir=str(pick("embedding_model_dir", embedding.get("model_dir") or "")),
+                        embedding_max_tokens=int(
+                            pick("embedding_max_tokens", embedding.get("max_tokens") or 0)
+                        ),
+                        embedding_dimension=int(pick("embedding_dimension", embedding.get("dimension") or 0)),
+                        embedding_pooling=str(pick("embedding_pooling", embedding.get("pooling") or "")),
+                        embedding_query_prefix=str(pick("embedding_query_prefix", embedding.get("query_prefix") or "")),
+                        embedding_model_version=str(pick("embedding_model_version", embedding.get("model_version") or "")),
+                        vector_backend=str(vector.get("backend") or "chroma"),
+                        vector_url=str(vector.get("url") or ""),
+                        vector_timeout=int(vector.get("timeout") or 30),
+                        hybrid_enabled=bool(hybrid.get("enabled", True)),
+                        rerank_enabled=bool(rerank.get("enabled", False)),
+                        rerank_api_url=str(rerank.get("api_url") or ""),
+                        rerank_model=str(rerank.get("model") or ""),
+                        rerank_timeout=int(rerank.get("timeout") or 10),
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    raise O5Error("KNOWLEDGE_EMBEDDING_CONFIG_INVALID", f"Embedding 配置不合法: {exc}", 422) from exc
+                # WP11：解析/切片运行时配置（max_pdf_pages/max_chunks/解析并发/OCR 筛选等）
+                parsing_patch: dict[str, Any] = {}
+                if isinstance(body.get("parsing"), dict):
+                    parsing_patch.update(body["parsing"])
+                parsing_keys = (
+                    "max_pdf_pages", "max_chunks_per_doc", "parse_concurrency", "ocr_concurrency",
+                    "ocr_images_enabled", "ocr_page_min_chars", "ocr_dpi", "ocr_max_image_side",
+                    "ocr_suspected_filter", "ocr_image_min_width",
+                    "ocr_image_min_height", "ocr_image_min_edge_ratio",
+                    "memory_high_watermark_percent", "max_queue", "docx_heading_heuristic",
+                )
+                for key in parsing_keys:
+                    if key in body:
+                        parsing_patch[key] = body[key]
+                if parsing_patch:
+                    try:
+                        parsing_settings.save_parsing_settings(
+                            sdb, parsing_patch, actor=_actor(context), reason=reason,
+                        )
+                    except Exception as exc:  # noqa: BLE001
+                        raise O5Error("KNOWLEDGE_PARSING_CONFIG_INVALID", f"解析配置不合法: {exc}", 422) from exc
+            finally:
+                if owned:
+                    try:
+                        sdb.close()
+                    except Exception:  # noqa: BLE001
+                        pass
+            payload = _embedding_runtime_payload(db)
+            _audit_ok(db, request, context, action="knowledge.embedding_config.update",
+                      target_type="knowledge_embedding_config", target_id="retrieval",
+                      reason=reason, after={
+                          "embedding_provider": (payload.get("embedding") or {}).get("provider"),
+                          "embedding_model": (payload.get("embedding") or {}).get("model"),
+                          "embedding_dimension": (payload.get("embedding") or {}).get("dimension"),
+                          "profile_id": (payload.get("current_profile") or {}).get("profile_id"),
+                          "parsing": payload.get("parsing") or {},
+                      })
+            return _ok(request, payload)
+
     # ============================================================ Scenes
     @router.post("/api/ops/knowledge/scenes")
     async def create_scene(request: Request) -> JSONResponse:
@@ -415,6 +550,17 @@ def create_ops_knowledge_router() -> APIRouter:
             _audit_ok(db, request, context, action="knowledge.retrieval_config.rollback",
                       target_type="knowledge_base", target_id=base_id, reason=reason,
                       after={"version": data["version"], "rollback_to": version_no})
+            return _ok(request, data)
+
+    @router.post("/api/ops/knowledge/scenes/{scene_id}/bases/{base_id}/index/rollback")
+    async def rollback_base_index(scene_id: str, base_id: str, request: Request) -> JSONResponse:
+        tenant = platform_tenant()
+        with _ops_db() as db:
+            context, reason = _auth(db, request, "ops.knowledge.manage")
+            data = ingestion.rollback_base_index(db, tenant, scene_id, base_id)
+            _audit_ok(db, request, context, action="knowledge.index.rollback",
+                      target_type="knowledge_base", target_id=base_id, reason=reason,
+                      after={"index_embedding_profile": data.get("index_embedding_profile")})
             return _ok(request, data)
 
     @router.post("/api/ops/knowledge/scenes/{scene_id}/bases/{base_id}/rebuild")

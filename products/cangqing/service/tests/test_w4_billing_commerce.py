@@ -459,7 +459,7 @@ def test_refund_dual_axis_rules_and_failure_retry(db, monkeypatch):
     order_id = first["order"]["order_id"]
     assert _wallet(db, user_id) == (1000, 0)
 
-    # 消耗 400 后仅剩 600 可退；申请全额被拒并返回预估可退
+    # 消耗 400 后仅剩 600 可退；申请金额超过可退金额被拒并返回后端计算的可退金额
     billing.deduct_credits(db, user_id=user_id, amount_micro=400,
                            reason="测试消耗", actor="system:test", idempotency_key="consume-1")
     assert _wallet(db, user_id) == (600, 0)
@@ -482,7 +482,9 @@ def test_refund_dual_axis_rules_and_failure_retry(db, monkeypatch):
     assert refund["credit_reclaim_expected_micro"] == 600
     assert refund["payment_refund_status"] == "pending"
     assert refund["credit_reclaim_status"] == "pending"
-    # 同幂等键重复申请返回同一退款单；一账号仅允许一笔处理中
+    # 申请即冻结：可用 0、冻结 600
+    assert _wallet(db, user_id) == (0, 600)
+    # 同幂等键重复申请返回同一退款单；同订单仅允许一笔有效退款申请
     dup = client.post("/api/billing/refunds",
                       json={"order_id": order_id, "amount_cents": 600, "reason": "部分退款"},
                       headers={**_headers(), "Idempotency-Key": "rf-1"})
@@ -498,11 +500,16 @@ def test_refund_dual_axis_rules_and_failure_retry(db, monkeypatch):
     assert client.get(f"/api/billing/refunds/{refund_id}",
                       headers=_headers("13900000102")).status_code == 404
 
-    # 运营通过：支付退款成功 → 触发积分回收，不超过可用余额、不产生负余额
+    # 审核通过 → 执行支付退款 → 积分回收：支付退款成功后才回收，不产生负余额
     approve = client.post(f"/api/billing/ops/refunds/{refund_id}/approve",
                           headers=_write(client, "rf-approve-1"))
     assert approve.status_code == 200, approve.text
-    result = approve.json()
+    assert approve.json()["status"] == "approved"
+    assert _wallet(db, user_id) == (0, 600)
+    execute = client.post(f"/api/billing/ops/refunds/{refund_id}/execute",
+                          headers=_write(client, "rf-execute-1"))
+    assert execute.status_code == 200, execute.text
+    result = execute.json()
     assert result["status"] == "completed"
     assert result["payment_refund_status"] == "succeeded"
     assert result["credit_reclaim_status"] == "succeeded"
@@ -520,7 +527,7 @@ def test_refund_dual_axis_rules_and_failure_retry(db, monkeypatch):
     assert db.query("SELECT COUNT(*) FROM notification WHERE type = 'refund_completed'")[0][0] == 1
     # 退款单审计已写入
     actions = [str(r[0]) for r in db.query("SELECT action FROM billing_audit_log")]
-    assert "billing.refund.approve" in actions
+    assert "billing.refund.approve" in actions and "billing.refund.execute" in actions
 
     # 已消耗完的订单不可退款
     second_order = _recharge(client, db, "13900000101", package_id, idem="refund-ord-2")
@@ -545,7 +552,7 @@ def test_refund_dual_axis_rules_and_failure_retry(db, monkeypatch):
                           headers=_headers())
     assert expired.status_code == 409 and expired.json()["code"] == "refund_window_expired"
 
-    # 支付退款轴失败与重试（独立状态）：关闭 mock 渠道后通过 → 支付轴失败，积分轴保持 pending
+    # 支付退款轴失败与重试（独立状态）：关闭 mock 渠道后执行 → 支付轴可恢复失败，积分保持冻结
     fourth = _recharge(client, db, "13900000101", package_id, idem="refund-ord-4")
     order4 = fourth["order"]["order_id"]
     req4 = client.post("/api/billing/refunds",
@@ -556,8 +563,11 @@ def test_refund_dual_axis_rules_and_failure_retry(db, monkeypatch):
     disable = client.post("/api/billing/ops/payment-channels/mock/disable",
                           headers=_write(client, "ch-mock-disable"))
     assert disable.status_code == 200 and disable.json()["available"] is False
-    failed = client.post(f"/api/billing/ops/refunds/{refund4}/approve",
-                         headers=_write(client, "rf-4-approve"))
+    approve4 = client.post(f"/api/billing/ops/refunds/{refund4}/approve",
+                           headers=_write(client, "rf-4-approve"))
+    assert approve4.status_code == 200 and approve4.json()["status"] == "approved"
+    failed = client.post(f"/api/billing/ops/refunds/{refund4}/execute",
+                         headers=_write(client, "rf-4-execute"))
     assert failed.status_code == 200, failed.text
     assert failed.json()["status"] == "failed"
     assert failed.json()["axis"] == "payment_refund"
@@ -566,15 +576,16 @@ def test_refund_dual_axis_rules_and_failure_retry(db, monkeypatch):
         "FROM refund_order WHERE refund_id = ?", (refund4,),
     )[0]
     assert tuple(failed_row) == ("failed", "failed", "pending", 0)
-    assert _wallet(db, user_id)[0] == 2000  # 支付退款未成功前不回收积分
-    # 渠道恢复后重试成功完成双轴
+    # 可恢复失败：支付退款未成功前不回收积分且保持冻结
+    assert _wallet(db, user_id) == (1000, 1000)
+    # 渠道恢复后重试成功完成双轴（复用原 out_refund_no）
     client.put("/api/billing/ops/payment-channels/mock", json={"enabled": True},
                headers=_write(client, "ch-mock-reenable"))
     retry = client.post(f"/api/billing/ops/refunds/{refund4}/retry",
                         headers=_write(client, "rf-4-retry"))
     assert retry.status_code == 200, retry.text
     assert retry.json()["status"] == "completed"
-    assert _wallet(db, user_id)[0] == 1000
+    assert _wallet(db, user_id) == (1000, 0)
     assert db.query("SELECT status FROM commerce_order WHERE order_id = ?", (order4,))[0][0] == "refunded"
 
 

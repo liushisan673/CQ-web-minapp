@@ -577,11 +577,15 @@ class KnowledgeMoveIn(BaseModel):
 
 class RetrievalSettingsIn(BaseModel):
     embedding_provider: Literal["local_onnx", "ollama", "hash"] = "local_onnx"
-    embedding_model: str = "all-MiniLM-L6-v2"
+    embedding_model: str = "BAAI/bge-small-zh-v1.5"
     embedding_base_url: str = "http://localhost:11434"
     embedding_timeout: int = Field(default=20, ge=3, le=120)
     embedding_model_dir: str = ""
-    embedding_max_tokens: int = Field(default=256, ge=16, le=512)
+    embedding_max_tokens: int = Field(default=512, ge=16, le=8192)
+    embedding_dimension: int = Field(default=0, ge=0, le=16384)
+    embedding_pooling: str = ""
+    embedding_query_prefix: str = ""
+    embedding_model_version: str = ""
     vector_backend: Literal["chroma", "qdrant", "local"] = "chroma"
     vector_url: str = ""
     vector_timeout: int = Field(default=30, ge=3, le=120)

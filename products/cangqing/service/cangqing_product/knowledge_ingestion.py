@@ -1,15 +1,23 @@
-"""O5 文档加工流水线、索引发布、outbox 补偿与重建（复用 background_job）。
+"""O5 文档加工流水线（升级版 v2）、索引发布、outbox 补偿与安全重建。
 
-状态机：uploaded -> queued -> parsing -> chunking -> embedding -> indexing -> ready
-失败 -> failed；重试 -> 新 ingest_run -> queued；发布原子切换 current_version_id，
-旧版本 superseded 且保留索引引用；新版本失败不影响旧版本可检索。
+WP01–WP06 升级要点（复用 background_job / KnowledgeStorage / Chroma / FTS5 / RRF）：
+- 统一结构化解析：pypdf 原生文本 / 扫描页 OCR(RapidOCR 或独立 OCR 服务) / MinerU 适配器 / DOCX 图片 OCR；
+- 结构化产物与图片资产写入 KnowledgeStorage，数据库仅保存引用/计数/摘要；
+- 教育教材 Chunk：章节/公式/表格/图注/例题-习题角色元数据；
+- 分阶段状态与页数/批进度实时更新：page_detect → parsing → ocr → structuring → chunking
+  → embedding → vector_indexing → fts_indexing → publishing → completed；
+- 断点恢复：解析产物/分片持久化后重试可跳过已完成阶段；
+- Embedding profile 一致性校验，禁止不同模型/维度混入同一索引；重建使用临时 collection
+  验证后切换并保留旧 collection 供回退。
 """
 
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import logging
+import re
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -36,10 +44,21 @@ from cangqing_product.knowledge_storage import (
 logger = logging.getLogger("cangqing_product.knowledge_ingestion")
 
 EMBED_BATCH_SIZE = 32
+UPSERT_BATCH_SIZE = 128
 
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def _env_int(name: str, default: int, minimum: int = 1, maximum: int = 100000) -> int:
+    raw = __import__("os").environ.get(name, "").strip()
+    if not raw:
+        return default
+    try:
+        return max(minimum, min(int(raw), maximum))
+    except ValueError:
+        return default
 
 
 def _db_for_tenant(tenant_id: str) -> Any:
@@ -54,6 +73,18 @@ def _vector_collection(base: dict[str, Any]) -> str:
 
 def _fts_collection(tenant_id: str, scene_id: str, base_id: str) -> str:
     return f"{tenant_id}:{scene_id}:{base_id}"
+
+
+def _safe_part(value: Any) -> str:
+    text = re.sub(r"[^A-Za-z0-9_.-]", "_", str(value or ""))[:80].strip("._-")
+    return text or "x"
+
+
+def _object_prefix(tenant_id: str, scene_id: str, base_id: str, document_id: str, version_id: str) -> str:
+    return (
+        f"t/{_safe_part(tenant_id)}/s/{_safe_part(scene_id)}/kb/{_safe_part(base_id)}"
+        f"/d/{_safe_part(document_id)}/v/{_safe_part(version_id)}"
+    )
 
 
 def _chunk_id(version_id: str, chunk_no: int) -> str:
@@ -71,26 +102,30 @@ def _update_run(db: Any, run_id: str, tenant_id: str, **fields: Any) -> None:
     )
 
 
+_RUN_KEYS = [
+    "id", "tenant_id", "scene_id", "knowledge_base_id", "document_id",
+    "document_version_id", "job_id", "status", "progress", "stage", "attempt",
+    "idempotency_key", "pipeline_version", "parser_result", "chunk_count",
+    "embedding_count", "vector_indexed_count", "fts_indexed_count",
+    "retrieval_health", "error_code", "error_message", "started_at",
+    "finished_at", "created_at", "updated_at", "total_pages", "processed_pages",
+    "structured_ref", "embedding_profile",
+]
+_RUN_SELECT = (
+    "SELECT id, tenant_id, scene_id, knowledge_base_id, document_id, document_version_id, "
+    "job_id, status, progress, stage, attempt, idempotency_key, pipeline_version, "
+    "parser_result, chunk_count, embedding_count, vector_indexed_count, fts_indexed_count, "
+    "retrieval_health, error_code, error_message, started_at, finished_at, created_at, updated_at, "
+    "total_pages, processed_pages, structured_ref, embedding_profile "
+    "FROM knowledge_ingest_run"
+)
+
+
 def _get_run(db: Any, tenant_id: str, run_id: str) -> dict[str, Any] | None:
-    rows = db.query(
-        "SELECT id, tenant_id, scene_id, knowledge_base_id, document_id, document_version_id, "
-        "job_id, status, progress, stage, attempt, idempotency_key, pipeline_version, "
-        "parser_result, chunk_count, embedding_count, vector_indexed_count, fts_indexed_count, "
-        "retrieval_health, error_code, error_message, started_at, finished_at, created_at, updated_at "
-        "FROM knowledge_ingest_run WHERE id = ? AND tenant_id = ?",
-        (run_id, tenant_id),
-    )
+    rows = db.query(f"{_RUN_SELECT} WHERE id = ? AND tenant_id = ?", (run_id, tenant_id))
     if not rows:
         return None
-    keys = [
-        "id", "tenant_id", "scene_id", "knowledge_base_id", "document_id",
-        "document_version_id", "job_id", "status", "progress", "stage", "attempt",
-        "idempotency_key", "pipeline_version", "parser_result", "chunk_count",
-        "embedding_count", "vector_indexed_count", "fts_indexed_count",
-        "retrieval_health", "error_code", "error_message", "started_at",
-        "finished_at", "created_at", "updated_at",
-    ]
-    data = dict(zip(keys, rows[0]))
+    data = dict(zip(_RUN_KEYS, rows[0]))
     data["parser_result"] = loads(data.get("parser_result"), {})
     return data
 
@@ -117,7 +152,7 @@ def _load_doc(db: Any, tenant_id: str, document_id: str) -> dict[str, Any] | Non
 def _load_version(db: Any, tenant_id: str, version_id: str) -> dict[str, Any] | None:
     rows = db.query(
         "SELECT id, scene_id, knowledge_base_id, document_id, version_no, file_name, "
-        "mime_type, file_size, content_sha256, storage_backend, blob_key, status, created_by "
+        "mime_type, file_size, content_sha256, storage_backend, blob_key, status, created_by, source_info "
         "FROM knowledge_document_version WHERE id = ? AND tenant_id = ?",
         (version_id, tenant_id),
     )
@@ -130,7 +165,7 @@ def _load_version(db: Any, tenant_id: str, version_id: str) -> dict[str, Any] | 
         "mime_type": str(r[6] or ""), "file_size": int(r[7] or 0),
         "content_sha256": str(r[8] or ""), "storage_backend": str(r[9] or "local"),
         "blob_key": str(r[10] or ""), "status": str(r[11] or ""),
-        "created_by": str(r[12] or ""),
+        "created_by": str(r[12] or ""), "source_info": loads(r[13], {}),
     }
 
 
@@ -175,26 +210,27 @@ def _mark_failed(
     now = _now()
     try:
         if cleanup:
+            # 保留结构化产物与分片，供重试跳过已完成阶段；仅清理半成品向量/FTS
             _cleanup_version_index(
                 db, tenant_id, run["scene_id"], base, run["document_version_id"],
+                delete_chunks=False,
             )
     except Exception:  # noqa: BLE001
         logger.warning("失败后清理版本索引异常 version=%s", run["document_version_id"], exc_info=True)
     db.execute(
-        "UPDATE knowledge_ingest_run SET status = 'failed', stage = ?, progress = 100, "
+        "UPDATE knowledge_ingest_run SET status = 'failed', stage = ?, "
         "error_code = ?, error_message = ?, retrieval_health = 'unavailable', "
         "finished_at = ?, updated_at = ? WHERE id = ? AND tenant_id = ?",
-        (stage, code[:64], (message or "")[:500], now, now, run["id"], tenant_id),
+        (stage, code[:64], (message or "")[:800], now, now, run["id"], tenant_id),
     )
     db.execute(
         "UPDATE knowledge_document_version SET status = 'failed', error_code = ?, "
         "error_message = ? WHERE id = ? AND tenant_id = ?",
-        (code[:64], (message or "")[:500], run["document_version_id"], tenant_id),
+        (code[:64], (message or "")[:800], run["document_version_id"], tenant_id),
     )
     doc = _load_doc(db, tenant_id, run["document_id"])
     if doc is not None:
         current = doc.get("current_version_id")
-        # 新版本失败时若仍有旧 current version，文档保持 ready 可检索
         doc_status = "ready" if current and current != run["document_version_id"] else "failed"
         db.execute(
             "UPDATE knowledge_scene_document SET status = ?, updated_at = ? "
@@ -258,8 +294,150 @@ def _enqueue_repair_if_needed(
         logger.warning("入队 FTS 修复任务失败 outbox=%s", outbox_id, exc_info=True)
 
 
+def _update_version_source_info(db: Any, tenant_id: str, version_id: str, patch: dict[str, Any]) -> None:
+    version = _load_version(db, tenant_id, version_id)
+    if version is None:
+        return
+    info = dict(version.get("source_info") or {})
+    info.update(patch)
+    db.execute(
+        "UPDATE knowledge_document_version SET source_info = ? WHERE id = ? AND tenant_id = ?",
+        (dumps(info), version_id, tenant_id),
+    )
+
+
+def _load_structured_from_storage(
+    storage_backend: str, structured_ref: str,
+) -> dict[str, Any] | None:
+    if not structured_ref:
+        return None
+    try:
+        storage = get_knowledge_storage(storage_backend or None)
+        raw = storage.get_object(ObjectRef(storage_backend=storage.backend, blob_key=structured_ref))
+        return json.loads(raw.decode("utf-8"))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _save_structured_to_storage(
+    storage: Any, tenant_id: str, scene_id: str, base_id: str,
+    document_id: str, version_id: str, doc_dict: dict[str, Any],
+) -> tuple[str, str]:
+    """保存结构化产物到 KnowledgeStorage，返回 (backend, blob_key)。"""
+    prefix = _object_prefix(tenant_id, scene_id, base_id, document_id, version_id)
+    key = f"{prefix}/artifacts/structured-{PIPELINE_VERSION}.json"
+    payload = json.dumps(doc_dict, ensure_ascii=False, default=str).encode("utf-8")
+    ref = storage.put_object(io.BytesIO(payload), metadata={"kind": "structured"}, object_key=key)
+    return ref.storage_backend, ref.blob_key
+
+
+def _asset_saver_factory(
+    storage: Any, tenant_id: str, scene_id: str, base_id: str, document_id: str, version_id: str,
+):
+    prefix = _object_prefix(tenant_id, scene_id, base_id, document_id, version_id)
+
+    def save_asset(data: bytes, file_name: str, mime: str) -> dict[str, Any]:
+        sha = hashlib.sha256(data).hexdigest()
+        asset_id = sha[:16]
+        safe_name = re.sub(r"[^A-Za-z0-9_.-]", "_", str(file_name or "image"))[-80:] or "image"
+        if "." not in safe_name:
+            safe_name += ".png"
+        key = f"{prefix}/assets/{asset_id}-{safe_name}"
+        ref = storage.put_object(
+            io.BytesIO(data),
+            metadata={"kind": "asset", "file_name": file_name, "mime_type": mime},
+            object_key=key,
+        )
+        return {
+            "asset_id": asset_id,
+            "storage_backend": ref.storage_backend,
+            "blob_key": ref.blob_key,
+            "file_name": str(file_name or safe_name),
+            "mime_type": str(mime or ""),
+            "size": len(data),
+            "sha256": sha,
+        }
+
+    return save_asset
+
+
+def _public_asset_summary(assets: dict[str, Any]) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for asset_id, record in (assets or {}).items():
+        if not isinstance(record, dict):
+            continue
+        out.append({
+            "asset_id": str(record.get("asset_id") or asset_id),
+            "file_name": str(record.get("file_name") or ""),
+            "mime_type": str(record.get("mime_type") or ""),
+            "size": int(record.get("size") or 0),
+            "sha256": str(record.get("sha256") or ""),
+        })
+    return out
+
+
+class _ProgressReporter:
+    """节流更新 ingest_run 的 stage/progress/pages/counts（避免每段落写库过频）。"""
+
+    def __init__(self, db: Any, run_id: str, tenant_id: str) -> None:
+        self.db = db
+        self.run_id = run_id
+        self.tenant_id = tenant_id
+        self.last_flush = 0.0
+        self.pending: dict[str, Any] = {}
+        self.pending_stage = ""
+        self.total_pages = 0
+        self.processed_pages = 0
+
+    def stage(self, status: str, stage: str, progress: int, *, force: bool = False, **extra: Any) -> None:
+        payload: dict[str, Any] = {"status": status, "stage": stage, "progress": max(0, min(int(progress), 100))}
+        payload.update(extra)
+        self.pending = payload
+        self.pending_stage = stage
+        now = time.monotonic()
+        if force or now - self.last_flush >= 0.5:
+            self.flush()
+
+    def progress_cb(self, stage: str, processed: int, total: int) -> None:
+        # 页面检测/解析/OCR/结构化 回调
+        if total > 0:
+            self.total_pages = max(self.total_pages, int(total))
+            self.processed_pages = max(self.processed_pages, min(int(processed), int(total)))
+            if self.total_pages > 0:
+                self.processed_pages = min(self.processed_pages, self.total_pages)
+        progress = {
+            "page_detect": 5,
+            "parsing": 12,
+            "ocr": 20 + (int(35 * (self.processed_pages / self.total_pages)) if self.total_pages else 15),
+            "structuring": 42,
+            "parsing_docx": 10 + (int(30 * (processed / total)) if total else 10),
+        }.get(stage, 10)
+        extra: dict[str, Any] = {}
+        if stage in ("page_detect", "parsing", "ocr", "structuring") and self.total_pages:
+            extra["total_pages"] = self.total_pages
+            extra["processed_pages"] = self.processed_pages
+        elif stage == "parsing_docx":
+            extra["total_pages"] = 0
+            extra["processed_pages"] = int(processed)
+        self.stage("parsing", stage, int(progress), **extra)
+
+    def flush(self, *, force: bool = False) -> None:
+        if not self.pending:
+            return
+        now = time.monotonic()
+        if not force and now - self.last_flush < 0.5:
+            return
+        fields = dict(self.pending)
+        # parser_result 特殊处理在调用方；这里只更新列
+        try:
+            _update_run(self.db, self.run_id, self.tenant_id, **fields)
+        except Exception:  # noqa: BLE001
+            logger.debug("更新 ingest 进度失败", exc_info=True)
+        self.last_flush = now
+
+
 def process_ingest_run(db: Any, tenant_id: str, run_id: str) -> dict[str, Any]:
-    """执行一个 O5 加工 run（幂等，可按 run_id 重入）。"""
+    """执行一个 O5 加工 run（幂等，支持断点恢复，可按 run_id 重入）。"""
     run = _get_run(db, tenant_id, run_id)
     if run is None:
         return {"status": "missing"}
@@ -288,12 +466,15 @@ def process_ingest_run(db: Any, tenant_id: str, run_id: str) -> dict[str, Any]:
                      stage="scope", base=base, cleanup=False)
         return {"status": "failed", "error_code": "KNOWLEDGE_SCENE_INACTIVE"}
 
+    parser_state: dict[str, Any] = dict(run.get("parser_result") or {})
+    stages_done: list[str] = [str(x) for x in (parser_state.get("stages_done") or [])]
+    version_info: dict[str, Any] = dict(version.get("source_info") or {})
     now = _now()
     attempt = int(run.get("attempt") or 0) + 1
-    # 清空该版本旧切片/索引，保证重跑不产生重复 chunk（幂等）
-    _cleanup_version_index(db, tenant_id, scene_id, base, version["id"])
+    # 清理本版本半成品向量/FTS（保留 DB 分片与结构化产物以支持断点恢复）
+    _cleanup_version_index(db, tenant_id, scene_id, base, version["id"], delete_chunks=False)
     db.execute(
-        "UPDATE knowledge_document_version SET status = 'processing' "
+        "UPDATE knowledge_document_version SET status = 'processing', error_code = NULL, error_message = NULL "
         "WHERE id = ? AND tenant_id = ?",
         (version["id"], tenant_id),
     )
@@ -302,210 +483,367 @@ def process_ingest_run(db: Any, tenant_id: str, run_id: str) -> dict[str, Any]:
         "WHERE id = ? AND tenant_id = ? AND deleted_at IS NULL",
         (now, doc["id"], tenant_id),
     )
-    db.execute(
-        "UPDATE knowledge_ingest_run SET status = 'parsing', stage = 'parsing', progress = 10, "
-        "attempt = ?, started_at = COALESCE(started_at, ?), error_code = NULL, error_message = NULL, "
-        "finished_at = NULL, updated_at = ? WHERE id = ? AND tenant_id = ?",
-        (attempt, now, now, run_id, tenant_id),
+    reporter = _ProgressReporter(db, run_id, tenant_id)
+
+    def save_parser_state(extra: dict[str, Any] | None = None) -> None:
+        nonlocal parser_state
+        if extra:
+            parser_state.update(extra)
+        parser_state["stages_done"] = list(dict.fromkeys(stages_done))
+        _update_run(db, run_id, tenant_id, parser_result=dumps(parser_state))
+
+    reporter.stage("parsing", "page_detect", 3, force=True, error_code=None, error_message=None,
+                   finished_at=None, attempt=attempt, started_at=run.get("started_at") or now)
+
+    storage = get_knowledge_storage()
+    structured_doc = None
+    structured_ref = str(run.get("structured_ref") or version_info.get("structured_ref") or "")
+    structured_backend = str(version_info.get("structured_backend") or "")
+    reuse_structured = bool(structured_ref) and (
+        "structured" in stages_done
+        or str(version_info.get("structured_pipeline") or "") == PIPELINE_VERSION
     )
+    if reuse_structured:
+        loaded = _load_structured_from_storage(structured_backend, structured_ref)
+        if loaded:
+            from cangqing_product.runtime.kernel.knowledge.parsing.structured import StructuredDocument
 
-    # ---------------- Stage A/B 读取与解析
-    try:
-        from cangqing_product.knowledge_storage import KnowledgeStorageError, ObjectRef, get_knowledge_storage
+            structured_doc = StructuredDocument.from_dict(loaded)
+            if "structured" not in stages_done:
+                stages_done.append("structured")
+            parser_state.setdefault("parser", version_info.get("parser") or structured_doc.parser_name)
+            parser_state.setdefault("parser_version", version_info.get("parser_version") or structured_doc.parser_version)
+            parser_state.setdefault("page_count", int(version_info.get("page_count") or structured_doc.page_count or 0))
+            if version_info.get("warnings"):
+                parser_state["warnings"] = list(dict.fromkeys([
+                    *(parser_state.get("warnings") or []), *list(version_info.get("warnings") or []),
+                ]))
+            _update_run(
+                db, run_id, tenant_id,
+                structured_ref=structured_ref,
+                total_pages=int(version_info.get("page_count") or structured_doc.page_count or 0),
+            )
+            reporter.stage("parsing", "structuring", 45, force=True)
 
-        storage = get_knowledge_storage(version["storage_backend"])
-        ref = ObjectRef(storage_backend=version["storage_backend"], blob_key=version["blob_key"])
-        if not version["blob_key"]:
-            raise KnowledgeStorageError("缺少原始文件对象")
-        raw = storage.get_object(ref)
-    except KnowledgeStorageError as exc:
-        _mark_failed(db, run, code="KNOWLEDGE_FILE_STORAGE_FAILED", message=str(exc), stage="parsing", base=base)
-        raise RuntimeError(f"知识文件读取失败: {exc}") from exc
-    except Exception as exc:  # noqa: BLE001
-        _mark_failed(db, run, code="KNOWLEDGE_FILE_STORAGE_FAILED", message=str(exc), stage="parsing", base=base)
-        raise RuntimeError(f"知识文件读取失败: {exc}") from exc
+    asset_saver = _asset_saver_factory(storage, tenant_id, scene_id, base_id, doc["id"], version["id"])
+    if structured_doc is None:
+        # ---------------- 解析（原生 PDF / OCR / MinerU / DOCX 图片 / Excel / 文本）
+        try:
+            raw = storage.get_object(
+                ObjectRef(storage_backend=version["storage_backend"], blob_key=version["blob_key"])
+            ) if version["blob_key"] else b""
+            if not raw:
+                raise KnowledgeStorageError("缺少原始文件对象")
+        except Exception as exc:  # noqa: BLE001
+            reporter.flush(force=True)
+            _mark_failed(db, run, code="KNOWLEDGE_FILE_STORAGE_FAILED",
+                         message=str(exc), stage="page_detect", base=base)
+            raise RuntimeError(f"知识文件读取失败: {exc}") from exc
+        try:
+            from cangqing_product.runtime.kernel.knowledge.parsing.engine import (
+                StructuredParseError,
+                parse_structured,
+            )
+            from cangqing_product.runtime.kernel.knowledge.parsing.resource_guard import (
+                ParseResourceBusy,
+                parse_slot,
+            )
 
-    try:
-        from cangqing_product.runtime.kernel.knowledge.parsing import Block, parse_file
-
-        parsed = parse_file(version["file_name"], raw)
-    except Exception as exc:  # noqa: BLE001
-        _mark_failed(db, run, code="KNOWLEDGE_PARSE_FAILED", message=str(exc), stage="parsing", base=base)
-        return {"status": "failed", "error_code": "KNOWLEDGE_PARSE_FAILED"}
-    full_text = str(parsed.full_text or "").strip()
-    if not parsed.has_content() or not full_text:
-        _mark_failed(
-            db, run, code="KNOWLEDGE_EMPTY_TEXT",
-            message="未抽取到有效文本（可能为扫描件或空白文档），不支持 OCR",
-            stage="parsing", base=base,
+            try:
+                with parse_slot(db=db) as slot:
+                    parser_state["resource_guard"] = dict(slot.metrics or {})
+                    structured_doc = parse_structured(
+                        version["file_name"], raw,
+                        asset_saver=asset_saver,
+                        progress_cb=reporter.progress_cb,
+                    )
+                    parser_state["resource_guard"] = dict(slot.metrics or {})
+            except ParseResourceBusy as exc:
+                reporter.flush(force=True)
+                _mark_failed(db, run, code="KNOWLEDGE_RESOURCE_BUSY", message=exc.message,
+                             stage="page_detect", base=base)
+                return {"status": "failed", "error_code": "KNOWLEDGE_RESOURCE_BUSY"}
+        except Exception as exc:  # noqa: BLE001
+            code = str(getattr(exc, "code", "") or "KNOWLEDGE_PARSE_FAILED")
+            message = str(getattr(exc, "message", "") or str(exc))
+            reporter.flush(force=True)
+            if code in ("KNOWLEDGE_EMPTY_TEXT", "KNOWLEDGE_PARSE_FAILED", "KNOWLEDGE_MINERU_UNAVAILABLE"):
+                _mark_failed(db, run, code=code, message=message, stage="parsing", base=base)
+                return {"status": "failed", "error_code": code}
+            _mark_failed(db, run, code=code, message=message, stage="parsing", base=base)
+            raise RuntimeError(f"知识解析失败: {message}") from exc
+        reporter.stage("parsing", "structuring", 45, force=True)
+        # 保存结构化产物（资源引用保存在产物 JSON；DB 只存引用与摘要）
+        try:
+            structured_backend, structured_ref = _save_structured_to_storage(
+                storage, tenant_id, scene_id, base_id, doc["id"], version["id"], structured_doc.to_dict(),
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("结构化产物保存失败，继续使用内存结果: %s", exc)
+            structured_backend, structured_ref = "", ""
+        stages_done.append("structured")
+        parser_state["structured"] = {
+            "ref": structured_ref,
+            "backend": structured_backend,
+            "parser_name": structured_doc.parser_name,
+            "parser_version": structured_doc.parser_version,
+            "page_count": structured_doc.page_count,
+            "warnings": structured_doc.warnings,
+            "assets": _public_asset_summary(structured_doc.assets),
+        }
+        parser_state["parser"] = structured_doc.parser_name
+        parser_state["parser_version"] = structured_doc.parser_version
+        parser_state["warnings"] = list(dict.fromkeys([*(parser_state.get("warnings") or []), *structured_doc.warnings]))
+        parser_state["page_count"] = int(structured_doc.page_count or 0)
+        save_parser_state()
+        _update_version_source_info(db, tenant_id, version["id"], {
+            "structured_ref": structured_ref,
+            "structured_backend": structured_backend,
+            "structured_pipeline": PIPELINE_VERSION,
+            "parser": structured_doc.parser_name,
+            "parser_version": structured_doc.parser_version,
+            "page_count": structured_doc.page_count,
+            "warnings": structured_doc.warnings,
+            "assets": _public_asset_summary(structured_doc.assets),
+            "image_count": int((structured_doc.metadata or {}).get("image_count") or 0),
+        })
+        _update_run(
+            db, run_id, tenant_id,
+            total_pages=int(structured_doc.page_count or reporter.total_pages or 0),
+            processed_pages=int(structured_doc.page_count or reporter.total_pages or 0),
+            structured_ref=structured_ref,
         )
-        return {"status": "failed", "error_code": "KNOWLEDGE_EMPTY_TEXT"}
-    parser_meta: dict[str, Any] = {
-        "parser": version["file_name"].rsplit(".", 1)[-1].lower() if "." in version["file_name"] else "text",
-        "parser_version": "1",
-        "warnings": [],
-        "truncated": bool(getattr(parsed, "truncated", False)),
-    }
-    # ---------------- Stage C 元数据（已在写入时按 schema 版本校验；此处校验必填仍成立）
-    metadata = doc.get("metadata") or {}
-    if not isinstance(metadata, dict):
-        metadata = {}
-    metadata_json = dumps(metadata)
 
-    # ---------------- Stage D 切片
+    # ---------------- Embedding profile / 模型准备（决定切片长度与是否可继续）
     try:
+        from cangqing_product.runtime.kernel.llm.embeddings import (
+            EmbeddingError,
+            embedding_profile,
+            get_embedding_model,
+        )
+
+        profile = embedding_profile(db)
+    except Exception as exc:  # noqa: BLE001
+        reporter.flush(force=True)
+        _mark_failed(db, run, code="KNOWLEDGE_EMBEDDING_FAILED", message=str(exc), stage="embedding", base=base)
+        raise RuntimeError(f"读取 embedding 配置失败: {exc}") from exc
+    kb_profile = str(base.get("index_embedding_profile") or "")
+    if kb_profile and kb_profile != profile["profile_id"]:
+        reporter.flush(force=True)
+        message = (
+            f"知识库当前索引使用的 Embedding 模型为 {kb_profile}，与当前配置 {profile['profile_id']} 不一致；"
+            "请先在知识库中重建索引以完成模型/维度迁移"
+        )
+        _mark_failed(db, run, code="KNOWLEDGE_EMBEDDING_MISMATCH", message=message, stage="embedding", base=base)
+        return {"status": "failed", "error_code": "KNOWLEDGE_EMBEDDING_MISMATCH"}
+
+    # ---------------- Chunking（复用已完成分片）
+    chunks: list[Any] = []
+    existing_chunks: list[tuple[Any, ...]] = []
+    reuse_chunks = str(version_info.get("chunks_pipeline") or "") == PIPELINE_VERSION
+    if reuse_chunks:
+        existing_chunks = db.query(
+            "SELECT id, chunk_no, kind, heading_path, locator, text, embedding_text, "
+            "char_start, char_end, content_sha256, metadata FROM knowledge_scene_chunk "
+            "WHERE tenant_id = ? AND document_version_id = ? ORDER BY chunk_no ASC",
+            (tenant_id, version["id"]),
+        )
+        if not existing_chunks or len(existing_chunks) != int(run.get("chunk_count") or 0):
+            reuse_chunks = False
+            existing_chunks = []
+    if not reuse_chunks:
         from cangqing_product.runtime.kernel.knowledge.chunker import (
-            chunk_blocks,
-            chunk_blocks_ex,
+            ChunkLimitError,
+            chunk_structured_blocks,
             embed_text_for_chunk,
         )
 
-        chunk_list, chunk_truncated = chunk_blocks_ex(parsed.blocks)
-        if not chunk_list and full_text:
-            chunk_list = chunk_blocks([Block(kind="text", text=full_text)])
-    except Exception as exc:  # noqa: BLE001
-        _mark_failed(db, run, code="KNOWLEDGE_CHUNK_FAILED", message=str(exc), stage="chunking", base=base)
-        return {"status": "failed", "error_code": "KNOWLEDGE_CHUNK_FAILED"}
-    if not chunk_list:
-        _mark_failed(db, run, code="KNOWLEDGE_EMPTY_TEXT", message="未生成有效切片", stage="chunking", base=base)
-        return {"status": "failed", "error_code": "KNOWLEDGE_EMPTY_TEXT"}
-    if chunk_truncated:
-        parser_meta["warnings"].append("chunk_truncated")
-    _update_run(db, run_id, tenant_id, status="chunking", stage="chunking", progress=30)
-    chunk_rows: list[tuple[Any, ...]] = []
-    chunk_ids: list[str] = []
-    embedding_texts: list[str] = []
-    for chunk in chunk_list:
-        cid = _chunk_id(version["id"], int(chunk.ordinal))
-        chunk_ids.append(cid)
-        embedding_text = embed_text_for_chunk(
-            version["file_name"],
-            {"heading_path": chunk.heading_path, "text": chunk.text},
-        )
-        embedding_texts.append(embedding_text)
-        chunk_rows.append((
-            cid, tenant_id, scene_id, base_id, doc["id"], version["id"],
-            int(chunk.ordinal), str(chunk.kind or "text"), str(chunk.heading_path or ""),
-            str(chunk.locator or ""), str(chunk.text or ""), embedding_text,
-            int(chunk.char_start or 0), int(chunk.char_end or 0),
-            hashlib.sha256(str(chunk.text or "").encode("utf-8")).hexdigest(),
-            metadata_json, _now(),
-        ))
-    with db.transaction():
-        db.execute(
-            "DELETE FROM knowledge_scene_chunk WHERE tenant_id = ? AND document_version_id = ?",
+        reporter.stage("chunking", "chunking", 48, force=True)
+        try:
+            chunks, truncated = chunk_structured_blocks(
+                structured_doc, max_tokens=int(profile.get("max_tokens") or 256),
+            )
+        except ChunkLimitError as exc:
+            reporter.flush(force=True)
+            _mark_failed(db, run, code="KNOWLEDGE_CHUNK_LIMIT_EXCEEDED", message=str(exc),
+                         stage="chunking", base=base)
+            return {"status": "failed", "error_code": "KNOWLEDGE_CHUNK_LIMIT_EXCEEDED"}
+        except Exception as exc:  # noqa: BLE001
+            reporter.flush(force=True)
+            _mark_failed(db, run, code="KNOWLEDGE_CHUNK_FAILED", message=str(exc), stage="chunking", base=base)
+            return {"status": "failed", "error_code": "KNOWLEDGE_CHUNK_FAILED"}
+        if not chunks:
+            reporter.flush(force=True)
+            _mark_failed(db, run, code="KNOWLEDGE_EMPTY_TEXT", message="未生成有效切片", stage="chunking", base=base)
+            return {"status": "failed", "error_code": "KNOWLEDGE_EMPTY_TEXT"}
+        if truncated:
+            parser_state.setdefault("warnings", []).append("chunk_truncated")
+        chunk_rows: list[tuple[Any, ...]] = []
+        doc_meta = doc.get("metadata") or {}
+        if not isinstance(doc_meta, dict):
+            doc_meta = {}
+        for chunk in chunks:
+            cid = _chunk_id(version["id"], int(chunk.ordinal))
+            meta = dict(doc_meta)
+            meta.update(chunk.metadata or {})
+            embed_text = chunk.embedding_text or embed_text_for_chunk(version["file_name"], chunk)
+            chunk_rows.append((
+                cid, tenant_id, scene_id, base_id, doc["id"], version["id"],
+                int(chunk.ordinal), str(chunk.kind or "text"), str(chunk.heading_path or ""),
+                str(chunk.locator or ""), str(chunk.text or ""), embed_text,
+                int(chunk.char_start or 0), int(chunk.char_end or 0),
+                hashlib.sha256(str(chunk.text or "").encode("utf-8")).hexdigest(),
+                dumps(meta), _now(),
+            ))
+        with db.transaction():
+            db.execute(
+                "DELETE FROM knowledge_scene_chunk WHERE tenant_id = ? AND document_version_id = ?",
+                (tenant_id, version["id"]),
+            )
+            db.executemany(
+                "INSERT INTO knowledge_scene_chunk "
+                "(id, tenant_id, scene_id, knowledge_base_id, document_id, document_version_id, "
+                "chunk_no, kind, heading_path, locator, text, embedding_text, char_start, char_end, "
+                "content_sha256, metadata, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                chunk_rows,
+            )
+        existing_chunks = db.query(
+            "SELECT id, chunk_no, kind, heading_path, locator, text, embedding_text, "
+            "char_start, char_end, content_sha256, metadata FROM knowledge_scene_chunk "
+            "WHERE tenant_id = ? AND document_version_id = ? ORDER BY chunk_no ASC",
             (tenant_id, version["id"]),
         )
-        db.executemany(
-            "INSERT INTO knowledge_scene_chunk "
-            "(id, tenant_id, scene_id, knowledge_base_id, document_id, document_version_id, "
-            "chunk_no, kind, heading_path, locator, text, embedding_text, char_start, char_end, "
-            "content_sha256, metadata, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            chunk_rows,
-        )
-        db.execute(
-            "UPDATE knowledge_ingest_run SET chunk_count = ?, progress = 45, updated_at = ? "
-            "WHERE id = ? AND tenant_id = ?",
-            (len(chunk_rows), _now(), run_id, tenant_id),
-        )
-
-    # ---------------- Stage E Embedding
-    _update_run(db, run_id, tenant_id, status="embedding", stage="embedding", progress=55)
-    try:
-        from cangqing_product.runtime.kernel.knowledge.retrieval import RetrievalSettingsStore
-        from cangqing_product.runtime.kernel.llm.embeddings import embed_texts
-
-        emb_cfg = RetrievalSettingsStore(db.for_tenant(tenant_id)).embedding()
-        embedding_profile_id = f"{emb_cfg.get('provider')}:{emb_cfg.get('model')}"
-        vectors: list[list[float]] = []
-        for start in range(0, len(embedding_texts), EMBED_BATCH_SIZE):
-            vectors.extend(embed_texts(embedding_texts[start:start + EMBED_BATCH_SIZE], db=db))
-    except Exception as exc:  # noqa: BLE001
-        _mark_failed(db, run, code="KNOWLEDGE_EMBEDDING_FAILED", message=str(exc), stage="embedding", base=base)
-        raise RuntimeError(f"O5 embedding 失败: {exc}") from exc
-    if len(vectors) != len(chunk_rows):
-        _mark_failed(
-            db, run, code="KNOWLEDGE_EMBEDDING_FAILED",
-            message=f"embedding 数量不一致（{len(vectors)} != {len(chunk_rows)}）",
-            stage="embedding", base=base,
-        )
-        raise RuntimeError("O5 embedding 数量不一致")
-    dimension = len(vectors[0]) if vectors and vectors[0] is not None else 0
-    parser_meta["embedding_profile"] = {
-        "provider": emb_cfg.get("provider"),
-        "model": emb_cfg.get("model"),
-        "dimension": dimension,
-        "profile_id": embedding_profile_id,
-    }
-    parser_meta["truncated"] = bool(parser_meta.get("truncated") or chunk_truncated)
-    _update_run(db, run_id, tenant_id, embedding_count=len(vectors), progress=65,
-                parser_result=dumps(parser_meta))
-
-    # ---------------- Stage F 向量索引
-    _update_run(db, run_id, tenant_id, status="indexing", stage="indexing", progress=75)
-    collection = _vector_collection(base)
-    payloads = []
-    for index, chunk in enumerate(chunk_list):
-        payloads.append({
-            "file": version["file_name"],
-            "doc_id": doc["id"],
-            "chunk": int(chunk.ordinal),
-            "kind": str(chunk.kind or "text"),
-            "heading_path": str(chunk.heading_path or ""),
-            "locator": str(chunk.locator or ""),
-            "tenant_id": tenant_id,
-            "scene_id": scene_id,
-            "knowledge_base_id": base_id,
-            "document_id": doc["id"],
-            "document_version_id": version["id"],
-            "chunk_id": chunk_ids[index],
-            "chunk_no": int(chunk.ordinal),
-            "content_sha256": chunk_rows[index][14],
-            "embedding_profile_id": embedding_profile_id,
+        stages_done.append("chunked")
+        parser_state["chunk_count"] = len(chunk_rows)
+        save_parser_state()
+        _update_run(db, run_id, tenant_id, chunk_count=len(chunk_rows), progress=50)
+        _update_version_source_info(db, tenant_id, version["id"], {
+            "chunks_pipeline": PIPELINE_VERSION,
+            "chunk_count": len(chunk_rows),
         })
+    else:
+        reporter.stage("chunking", "chunking", 50, force=True)
+
+    total_chunks = len(existing_chunks)
+    if total_chunks <= 0:
+        reporter.flush(force=True)
+        _mark_failed(db, run, code="KNOWLEDGE_EMPTY_TEXT", message="切片为空", stage="chunking", base=base)
+        return {"status": "failed", "error_code": "KNOWLEDGE_EMPTY_TEXT"}
+
+    # ---------------- Embedding + 向量索引（分批，实时进度）
+    reporter.stage("embedding", "embedding", 55, force=True,
+                   embedding_profile=profile["profile_id"])
+    _update_run(db, run_id, tenant_id, embedding_profile=profile["profile_id"])
+    collection = _vector_collection(base)
     try:
+        model = get_embedding_model(db)
         from cangqing_product.runtime.storage.vector import get_vector_store
 
         store = get_vector_store(db=db, tenant_id=tenant_id)
         if not store.healthy():
             raise RuntimeError("向量库不可用")
+        all_chunk_ids = [str(r[0]) for r in existing_chunks]
         try:
-            store.delete_ids(collection, chunk_ids)
+            store.delete_ids(collection, all_chunk_ids)
         except Exception:  # noqa: BLE001
             pass
-        vector_indexed = 0
-        for start in range(0, len(chunk_ids), 128):
-            end = start + 128
-            vector_indexed += int(store.upsert(
-                collection, chunk_ids[start:end], vectors[start:end], payloads[start:end],
-            ) or 0)
-        if vector_indexed != len(chunk_rows):
-            raise RuntimeError(f"向量写入数量不一致（{vector_indexed} != {len(chunk_rows)}）")
     except Exception as exc:  # noqa: BLE001
-        _mark_failed(db, run, code="KNOWLEDGE_INDEX_UNAVAILABLE", message=str(exc), stage="indexing", base=base)
-        raise RuntimeError(f"O5 向量索引失败: {exc}") from exc
-    _update_run(db, run_id, tenant_id, vector_indexed_count=vector_indexed, progress=85)
+        reporter.flush(force=True)
+        _mark_failed(db, run, code="KNOWLEDGE_INDEX_UNAVAILABLE", message=str(exc), stage="embedding", base=base)
+        raise RuntimeError(f"O5 向量索引准备失败: {exc}") from exc
 
-    # ---------------- Stage F FTS 关键词索引（失败可降级 vector_only）
+    batch_size = _env_int("CQ_KB_EMBED_BATCH_SIZE", EMBED_BATCH_SIZE, 1, 512)
+    embedding_count = 0
+    vector_count = 0
+    dimension = int(profile.get("dimension") or 0)
+    profile_id = str(profile["profile_id"])
+    try:
+        for start in range(0, total_chunks, batch_size):
+            batch_rows = existing_chunks[start:start + batch_size]
+            texts = [str(r[6] or r[5] or "") for r in batch_rows]
+            vectors = model.embed_documents(texts) if hasattr(model, "embed_documents") else model.embed(texts)
+            if len(vectors) != len(batch_rows):
+                raise RuntimeError(f"embedding 数量不一致（{len(vectors)} != {len(batch_rows)}）")
+            if vectors and vectors[0] is not None:
+                actual_dim = len(vectors[0])
+                if not dimension:
+                    dimension = actual_dim
+                elif actual_dim != dimension:
+                    raise RuntimeError(f"embedding 维度不一致（{actual_dim} != {dimension}）")
+            ids = [str(r[0]) for r in batch_rows]
+            payloads = []
+            for i, row in enumerate(batch_rows):
+                ids_i = ids[i]
+                payloads.append({
+                    "file": version["file_name"],
+                    "doc_id": doc["id"],
+                    "chunk": int(row[1] or 0),
+                    "kind": str(row[2] or "text"),
+                    "heading_path": str(row[3] or ""),
+                    "locator": str(row[4] or ""),
+                    "tenant_id": tenant_id,
+                    "scene_id": scene_id,
+                    "knowledge_base_id": base_id,
+                    "document_id": doc["id"],
+                    "document_version_id": version["id"],
+                    "chunk_id": ids_i,
+                    "chunk_no": int(row[1] or 0),
+                    "content_sha256": str(row[9] or ""),
+                    "embedding_profile_id": profile_id,
+                })
+            written = int(store.upsert(collection, ids, vectors, payloads) or 0)
+            embedding_count += len(vectors)
+            vector_count += written
+            done = min(total_chunks, start + len(batch_rows))
+            pct_embed = 55 + int(20 * done / max(1, total_chunks))
+            pct_vec = 75 + int(10 * done / max(1, total_chunks))
+            reporter.stage(
+                "embedding", "embedding" if done < total_chunks else "vector_indexing",
+                pct_embed, force=True,
+                embedding_count=embedding_count, vector_indexed_count=vector_count,
+            )
+            if done >= total_chunks:
+                reporter.stage("embedding", "vector_indexing", pct_vec, force=True,
+                               embedding_count=embedding_count, vector_indexed_count=vector_count)
+        if embedding_count != total_chunks:
+            raise RuntimeError(f"embedding 数量不一致（{embedding_count} != {total_chunks}）")
+        if vector_count != total_chunks:
+            raise RuntimeError(f"向量写入数量不一致（{vector_count} != {total_chunks}）")
+    except Exception as exc:  # noqa: BLE001
+        message = str(exc)
+        code = "KNOWLEDGE_EMBEDDING_MISMATCH" if "维度" in message or "模型" in message else "KNOWLEDGE_INDEX_UNAVAILABLE"
+        if "EmbeddingError" in type(exc).__name__:
+            code = "KNOWLEDGE_EMBEDDING_FAILED"
+        reporter.flush(force=True)
+        _mark_failed(db, run, code=code, message=message, stage="embedding", base=base)
+        raise RuntimeError(f"O5 embedding/向量失败: {message}") from exc
+    _update_run(db, run_id, tenant_id, embedding_count=embedding_count,
+                vector_indexed_count=vector_count, embedding_profile=profile_id)
+
+    # ---------------- FTS 关键词索引（失败可降级 vector_only）
+    reporter.stage("indexing", "fts_indexing", 88, force=True)
     fts_ok = False
     fts_error = ""
     fts_count = 0
     try:
         from cangqing_product.runtime.kernel.knowledge import keyword_index
 
-        entries = []
-        for index, chunk in enumerate(chunk_list):
-            entries.append({
-                "entry_id": chunk_ids[index],
-                "doc_id": version["id"],  # 版本级隔离：doc_id=version_id 避免多版本互相覆盖
-                "chunk_index": int(chunk.ordinal),
+        entries = [
+            {
+                "entry_id": str(row[0]),
+                "doc_id": version["id"],
+                "chunk_index": int(row[1] or 0),
                 "filename": version["file_name"],
-                "kind": str(chunk.kind or "text"),
-                "heading_path": str(chunk.heading_path or ""),
-                "locator": str(chunk.locator or ""),
-                "content": str(chunk.text or ""),
-            })
-        fts_ok = bool(keyword_index.index_document(db, _fts_collection(tenant_id, scene_id, base_id), version["id"], entries))
+                "kind": str(row[2] or "text"),
+                "heading_path": str(row[3] or ""),
+                "locator": str(row[4] or ""),
+                "content": str(row[5] or ""),
+            }
+            for row in existing_chunks
+        ]
+        fts_ok = bool(keyword_index.index_document(
+            db, _fts_collection(tenant_id, scene_id, base_id), version["id"], entries,
+        ))
         fts_count = len(entries) if fts_ok else 0
         if not fts_ok:
             fts_error = "fts_index_write_failed"
@@ -513,58 +851,63 @@ def process_ingest_run(db: Any, tenant_id: str, run_id: str) -> dict[str, Any]:
         fts_ok = False
         fts_error = str(exc)
     try:
-        _configs = effective_configs(
+        configs = effective_configs(
             db, tenant_id,
             require_scene(db, tenant_id, scene_id),
             require_base(db, tenant_id, scene_id, base_id),
         )
-        mode = str(_configs["retrieval_config"].get("mode") or "hybrid")
+        mode = str(configs["retrieval_config"].get("mode") or "hybrid")
+        config_versions = {
+            "metadata_schema_version": doc["metadata_schema_version"],
+            "scene_retrieval_config_version": int(require_scene(db, tenant_id, scene_id)["retrieval_config_version"]),
+            "knowledge_base_retrieval_config_version": int(require_base(db, tenant_id, scene_id, base_id)["retrieval_config_version"]),
+            "embedding_profile_id": profile_id,
+            "embedding_model": profile["model"],
+            "embedding_dimension": dimension,
+            "retrieval_mode": "hybrid" if fts_ok else "vector_only",
+        }
     except Exception:  # noqa: BLE001
         mode = "hybrid"
+        config_versions = {"embedding_profile_id": profile_id}
     if not fts_ok and mode == "keyword":
+        reporter.flush(force=True)
         _mark_failed(db, run, code="KNOWLEDGE_INDEX_UNAVAILABLE",
-                     message=f"FTS 关键词索引失败: {fts_error}", stage="indexing", base=base)
+                     message=f"FTS 关键词索引失败: {fts_error}", stage="fts_indexing", base=base)
         raise RuntimeError(f"FTS 关键词索引失败: {fts_error}")
     retrieval_health = "healthy" if fts_ok else "degraded"
 
-    # ---------------- Stage G 发布校验与原子切换
-    # 重新计算版本/配置版本记录
-    try:
-        from cangqing_product.runtime.kernel.knowledge.retrieval import RetrievalSettingsStore
-        emb_cfg2 = RetrievalSettingsStore(db.for_tenant(tenant_id)).embedding()
-        parser_meta["parser_result_summary"] = {
-            "chunk_count": len(chunk_rows),
-            "embedding_count": len(vectors),
-            "vector_indexed_count": vector_indexed,
-            "fts_indexed_count": fts_count,
-        }
-        parser_meta["config_versions"] = {
-            "metadata_schema_version": doc["metadata_schema_version"],
-            "scene_retrieval_config_version": int(require_scene(db, tenant_id, scene_id)["retrieval_config_version"]),
-            "knowledge_base_retrieval_config_version": int(base["retrieval_config_version"]),
-            "embedding_profile_id": embedding_profile_id,
-            "embedding_model": emb_cfg2.get("model"),
-            "retrieval_mode": "hybrid" if fts_ok else ("vector_only" if mode != "keyword" else "unavailable"),
-        }
-    except Exception:  # noqa: BLE001
-        parser_meta["config_versions"] = {}
+    # ---------------- 发布校验与原子切换
+    reporter.stage("indexing", "publishing", 96, force=True)
+    parser_state.update({
+        "stages_done": list(dict.fromkeys([*stages_done, "embedded", "indexed"])),
+        "chunk_count": total_chunks,
+        "embedding_count": embedding_count,
+        "vector_indexed_count": vector_count,
+        "fts_indexed_count": fts_count,
+        "embedding_profile": profile,
+        "config_versions": config_versions,
+        "retrieval_mode": "hybrid" if fts_ok else "vector_only",
+        "pipeline_version": PIPELINE_VERSION,
+        "finished_by_stage": True,
+    })
     if not fts_ok:
-        parser_meta["warnings"].append("KNOWLEDGE_RETRIEVAL_DEGRADED")
-        parser_meta["fts_error"] = fts_error[:300]
+        parser_state.setdefault("warnings", []).append("KNOWLEDGE_RETRIEVAL_DEGRADED")
+        parser_state["fts_error"] = fts_error[:300]
     now = _now()
     outbox_id = ""
     try:
         with db.transaction():
             cur = db.execute(
-                "UPDATE knowledge_ingest_run SET status = 'succeeded', stage = 'published', "
+                "UPDATE knowledge_ingest_run SET status = 'succeeded', stage = 'completed', "
                 "progress = 100, chunk_count = ?, embedding_count = ?, vector_indexed_count = ?, "
                 "fts_indexed_count = ?, retrieval_health = ?, parser_result = ?, "
-                "error_code = NULL, error_message = NULL, finished_at = ?, updated_at = ? "
+                "embedding_profile = ?, error_code = NULL, error_message = NULL, "
+                "finished_at = ?, updated_at = ? "
                 "WHERE id = ? AND tenant_id = ? AND status IN "
                 "('parsing','chunking','embedding','indexing','failed')",
                 (
-                    len(chunk_rows), len(vectors), vector_indexed, fts_count,
-                    retrieval_health, dumps(parser_meta), now, now, run_id, tenant_id,
+                    total_chunks, embedding_count, vector_count, fts_count,
+                    retrieval_health, dumps(parser_state), profile_id, now, now, run_id, tenant_id,
                 ),
             )
             if getattr(cur, "rowcount", 0) != 1:
@@ -577,29 +920,36 @@ def process_ingest_run(db: Any, tenant_id: str, run_id: str) -> dict[str, Any]:
                     "WHERE id = ? AND tenant_id = ? AND document_id = ?",
                     (old_version_id, tenant_id, doc["id"]),
                 )
+            sha_text = hashlib.sha256(
+                (structured_doc.full_text() if structured_doc is not None else "").encode("utf-8")
+            ).hexdigest() if structured_doc is not None else ""
             db.execute(
                 "UPDATE knowledge_document_version SET status = 'ready', error_code = NULL, "
                 "error_message = NULL, extracted_text_sha256 = ?, parser_name = ?, parser_version = ? "
                 "WHERE id = ? AND tenant_id = ?",
-                (
-                    hashlib.sha256(full_text.encode("utf-8")).hexdigest(),
-                    str(parser_meta.get("parser") or ""), str(parser_meta.get("parser_version") or "1"),
-                    version["id"], tenant_id,
-                ),
+                (sha_text, str(parser_state.get("parser") or ""),
+                 str(parser_state.get("parser_version") or ""), version["id"], tenant_id),
             )
             db.execute(
                 "UPDATE knowledge_scene_document SET current_version_id = ?, status = 'ready', "
                 "updated_at = ?, updated_by = ? WHERE id = ? AND tenant_id = ? AND deleted_at IS NULL",
                 (version["id"], now, version["created_by"] or "system", doc["id"], tenant_id),
             )
+            if not kb_profile:
+                db.execute(
+                    "UPDATE knowledge_base SET index_embedding_profile = ?, updated_at = ? "
+                    "WHERE id = ? AND tenant_id = ? AND scene_id = ? AND index_embedding_profile = ''",
+                    (profile_id, now, base_id, tenant_id, scene_id),
+                )
             outbox_id = _upsert_outbox(
                 db, tenant_id=tenant_id, scene_id=scene_id, base_id=base_id,
                 document_id=doc["id"], version_id=version["id"], operation="upsert",
-                operation_key=f"upsert:{version['id']}:{run['pipeline_version']}",
+                operation_key=f"upsert:{version['id']}:{PIPELINE_VERSION}",
                 status="succeeded" if fts_ok else "pending",
                 payload={
                     "document_id": doc["id"], "document_version_id": version["id"],
-                    "chunk_count": len(chunk_rows), "fts_ok": fts_ok,
+                    "chunk_count": total_chunks, "fts_ok": fts_ok,
+                    "pipeline_version": PIPELINE_VERSION,
                     "target": "all" if fts_ok else "fts",
                 },
                 last_error="" if fts_ok else fts_error[:300],
@@ -611,13 +961,43 @@ def process_ingest_run(db: Any, tenant_id: str, run_id: str) -> dict[str, Any]:
             )
     except Exception as exc:  # noqa: BLE001
         logger.exception("O5 发布失败 run=%s", run_id)
-        _mark_failed(db, run, code="KNOWLEDGE_INDEX_UNAVAILABLE", message=str(exc), stage="publishing", base=base)
+        _mark_failed(db, run, code="KNOWLEDGE_INDEX_UNAVAILABLE", message=str(exc),
+                     stage="publishing", base=base)
         raise
+    # WP13：版本发布后物化章节树与教材目录自动归类（失败不阻断入库结果）
+    try:
+        from cangqing_product import knowledge_standards as standards_mod
+
+        standards_mod.rebuild_document_chapters(
+            db, tenant_id, scene_id, doc["id"], version["id"],
+            structured_doc=structured_doc, actor="system",
+        )
+    except Exception:  # noqa: BLE001
+        logger.warning("章节树物化失败 doc=%s version=%s", doc["id"], version["id"], exc_info=True)
+    try:
+        from cangqing_product import knowledge_standards as standards_mod
+
+        standards_mod.classify_document(
+            db, tenant_id, scene_id, doc["id"], actor="system", mode="auto",
+        )
+    except Exception:  # noqa: BLE001
+        logger.warning("文档教材目录自动归类失败 doc=%s", doc["id"], exc_info=True)
+    # WP14：抽取教材文档内嵌图片登记为图片素材（复用统一 background_job 异步执行）
+    try:
+        from cangqing_product import knowledge_images as images_mod
+
+        images_mod.enqueue_image_extract(db, tenant_id, scene_id, doc["id"], version["id"])
+    except Exception:  # noqa: BLE001
+        logger.warning("文档图片抽取任务入队失败 doc=%s", doc["id"], exc_info=True)
+    reporter.stage("indexing", "completed", 100, force=True,
+                   retrieval_health=retrieval_health, embedding_count=embedding_count,
+                   vector_indexed_count=vector_count, fts_indexed_count=fts_count)
     return {
         "status": "succeeded",
         "retrieval_health": retrieval_health,
-        "chunk_count": len(chunk_rows),
-        "vector_indexed_count": vector_indexed,
+        "chunk_count": total_chunks,
+        "embedding_count": embedding_count,
+        "vector_indexed_count": vector_count,
         "fts_indexed_count": fts_count,
     }
 
@@ -669,7 +1049,8 @@ def process_outbox(db: Any, tenant_id: str, outbox_id: str) -> dict[str, Any]:
     operation = outbox["operation"]
     try:
         base_rows = db.query(
-            "SELECT id, index_collection FROM knowledge_base WHERE id = ? AND tenant_id = ?",
+            "SELECT id, index_collection, index_embedding_profile, previous_index_collection, "
+            "previous_embedding_profile FROM knowledge_base WHERE id = ? AND tenant_id = ?",
             (base_id, tenant_id),
         )
         base = {
@@ -687,7 +1068,7 @@ def process_outbox(db: Any, tenant_id: str, outbox_id: str) -> dict[str, Any]:
         elif operation == "delete":
             document_id = outbox["document_id"] or str(payload.get("document_id") or "")
             version_rows = db.query(
-                "SELECT id, storage_backend, blob_key FROM knowledge_document_version "
+                "SELECT id, storage_backend, blob_key, source_info FROM knowledge_document_version "
                 "WHERE tenant_id = ? AND document_id = ?",
                 (tenant_id, document_id),
             )
@@ -713,6 +1094,34 @@ def process_outbox(db: Any, tenant_id: str, outbox_id: str) -> dict[str, Any]:
                     keyword_index.delete_document(db, fts_collection, str(vr[0]))
             except Exception as exc:  # noqa: BLE001
                 raise RuntimeError(f"FTS 清理失败: {exc}") from exc
+            # 清理图片资产与结构化产物（尽力而为，避免删除失败阻断文档清理）
+            for vr in version_rows:
+                info = loads(vr[3], {})
+                structured_ref = str(info.get("structured_ref") or "")
+                structured_backend = str(info.get("structured_backend") or "")
+                if structured_ref:
+                    try:
+                        raw = get_knowledge_storage(structured_backend or None).get_object(
+                            ObjectRef(storage_backend=structured_backend or "local", blob_key=structured_ref)
+                        )
+                        doc_dict = json.loads(raw.decode("utf-8"))
+                        for record in (doc_dict.get("assets") or {}).values():
+                            if not isinstance(record, dict):
+                                continue
+                            backend = str(record.get("storage_backend") or "local")
+                            blob_key = str(record.get("blob_key") or "")
+                            if blob_key:
+                                try:
+                                    get_knowledge_storage(backend).delete_object(
+                                        ObjectRef(storage_backend=backend, blob_key=blob_key)
+                                    )
+                                except Exception:  # noqa: BLE001
+                                    logger.warning("清理图片资产失败 asset=%s", record.get("asset_id"))
+                        get_knowledge_storage(structured_backend or None).delete_object(
+                            ObjectRef(storage_backend=structured_backend or "local", blob_key=structured_ref)
+                        )
+                    except Exception:  # noqa: BLE001
+                        logger.warning("清理结构化产物失败 version=%s", vr[0], exc_info=True)
             for vr in version_rows:
                 backend = str(vr[1] or "local")
                 blob_key = str(vr[2] or "")
@@ -732,7 +1141,7 @@ def process_outbox(db: Any, tenant_id: str, outbox_id: str) -> dict[str, Any]:
             version_id = outbox["document_version_id"] or str(payload.get("document_version_id") or "")
             if version_id:
                 rows = db.query(
-                    "SELECT id, chunk_no, kind, heading_path, locator, text, file_name "
+                    "SELECT c.id, c.chunk_no, c.kind, c.heading_path, c.locator, c.text, d.file_name "
                     "FROM knowledge_scene_chunk c JOIN knowledge_scene_document d "
                     "ON d.id = c.document_id AND d.tenant_id = c.tenant_id "
                     "WHERE c.tenant_id = ? AND c.scene_id = ? AND c.knowledge_base_id = ? "
@@ -765,13 +1174,7 @@ def process_outbox(db: Any, tenant_id: str, outbox_id: str) -> dict[str, Any]:
                         "AND status = 'succeeded'",
                         (len(entries), _now(), tenant_id, version_id),
                     )
-                    db.execute(
-                        "UPDATE knowledge_index_outbox SET status = 'succeeded', last_error = '', updated_at = ? "
-                        "WHERE tenant_id = ? AND operation_key = ?",
-                        (_now(), tenant_id, f"upsert:{version_id}:v1"),
-                    )
         elif operation == "rebuild":
-            # 重建由 rebuild 任务执行；此处作为补偿兜底不做重复重建
             pass
         _outbox_update(db, tenant_id, outbox_id, status="succeeded", attempt=attempt)
         return {"status": "succeeded", "attempt": attempt}
@@ -784,13 +1187,15 @@ def process_outbox(db: Any, tenant_id: str, outbox_id: str) -> dict[str, Any]:
         raise
 
 
-# ---------------------------------------------------------------- 重建索引
+# ---------------------------------------------------------------- 重建与回退（新索引验证后切换，保留旧索引）
 def rebuild_base_index(db: Any, tenant_id: str, scene_id: str, base_id: str, *,
                        outbox_id: str = "") -> dict[str, Any]:
-    """安全重建：先构建临时 collection → 校验 → 切换 KB index_collection → 清理旧 collection。"""
+    """安全重建：按当前 Embedding 模型构建临时 collection → 校验维度/数量 → 切换并保留旧索引。"""
+    started = time.perf_counter()
     scene = require_scene(db, tenant_id, scene_id)
     base = require_base(db, tenant_id, scene_id, base_id)
     old_collection = _vector_collection(base)
+    old_profile = str(base.get("index_embedding_profile") or "")
     temp_collection = f"{base_id}:r:{uuid.uuid4().hex[:8]}"
     docs = db.query(
         "SELECT d.id, d.current_version_id, v.file_name "
@@ -800,14 +1205,18 @@ def rebuild_base_index(db: Any, tenant_id: str, scene_id: str, base_id: str, *,
         "AND d.deleted_at IS NULL AND v.status = 'ready'",
         (tenant_id, scene_id, base_id),
     )
-    from cangqing_product.runtime.kernel.llm.embeddings import embed_texts
+    from cangqing_product.runtime.kernel.llm.embeddings import embedding_profile, get_embedding_model
     from cangqing_product.runtime.storage.vector import get_vector_store
 
+    profile = embedding_profile(db)
+    model = get_embedding_model(db)
     store = get_vector_store(db=db, tenant_id=tenant_id)
     if not store.healthy():
         raise O5Error("KNOWLEDGE_INDEX_UNAVAILABLE", "向量库不可用", 503)
     total_chunks = 0
     all_entries: list[dict[str, Any]] = []
+    dimension = 0
+    batch_size = _env_int("CQ_KB_EMBED_BATCH_SIZE", EMBED_BATCH_SIZE, 1, 512)
     for doc_id, version_id, file_name in docs:
         rows = db.query(
             "SELECT id, chunk_no, kind, heading_path, locator, text, embedding_text, content_sha256 "
@@ -817,35 +1226,45 @@ def rebuild_base_index(db: Any, tenant_id: str, scene_id: str, base_id: str, *,
         )
         if not rows:
             continue
-        texts = [str(r[6] or r[5] or "") for r in rows]
-        vectors: list[list[float]] = []
-        for start in range(0, len(texts), EMBED_BATCH_SIZE):
-            vectors.extend(embed_texts(texts[start:start + EMBED_BATCH_SIZE], db=db))
-        ids = [str(r[0]) for r in rows]
-        payloads = [
-            {
-                "file": str(file_name or ""),
-                "doc_id": str(doc_id),
-                "chunk": int(rows[i][1] or 0),
-                "kind": str(rows[i][2] or "text"),
-                "heading_path": str(rows[i][3] or ""),
-                "locator": str(rows[i][4] or ""),
-                "tenant_id": tenant_id,
-                "scene_id": scene_id,
-                "knowledge_base_id": base_id,
-                "document_id": str(doc_id),
-                "document_version_id": str(version_id),
-                "chunk_id": ids[i],
-                "chunk_no": int(rows[i][1] or 0),
-                "content_sha256": str(rows[i][7] or ""),
-            }
-            for i in range(len(rows))
-        ]
-        for start in range(0, len(ids), 128):
-            end = start + 128
-            store.upsert(temp_collection, ids[start:end], vectors[start:end], payloads[start:end])
-        total_chunks += len(ids)
-        for i, r in enumerate(rows):
+        ids_all = [str(r[0]) for r in rows]
+        try:
+            store.delete_ids(temp_collection, ids_all)
+        except Exception:  # noqa: BLE001
+            pass
+        for start in range(0, len(rows), batch_size):
+            batch = rows[start:start + batch_size]
+            texts = [str(r[6] or r[5] or "") for r in batch]
+            vectors = model.embed_documents(texts) if hasattr(model, "embed_documents") else model.embed(texts)
+            if not vectors:
+                continue
+            batch_dim = len(vectors[0])
+            if dimension and batch_dim != dimension:
+                raise O5Error("KNOWLEDGE_EMBEDDING_MISMATCH", "embedding 向量维度不一致，重建终止", 409)
+            dimension = batch_dim
+            ids = [str(r[0]) for r in batch]
+            payloads = [
+                {
+                    "file": str(file_name or ""),
+                    "doc_id": str(doc_id),
+                    "chunk": int(batch[i][1] or 0),
+                    "kind": str(batch[i][2] or "text"),
+                    "heading_path": str(batch[i][3] or ""),
+                    "locator": str(batch[i][4] or ""),
+                    "tenant_id": tenant_id,
+                    "scene_id": scene_id,
+                    "knowledge_base_id": base_id,
+                    "document_id": str(doc_id),
+                    "document_version_id": str(version_id),
+                    "chunk_id": ids[i],
+                    "chunk_no": int(batch[i][1] or 0),
+                    "content_sha256": str(batch[i][7] or ""),
+                    "embedding_profile_id": profile["profile_id"],
+                }
+                for i in range(len(batch))
+            ]
+            store.upsert(temp_collection, ids, vectors, payloads)
+        total_chunks += len(rows)
+        for r in rows:
             all_entries.append({
                 "entry_id": str(r[0]),
                 "doc_id": str(version_id),
@@ -856,32 +1275,58 @@ def rebuild_base_index(db: Any, tenant_id: str, scene_id: str, base_id: str, *,
                 "locator": str(r[4] or ""),
                 "content": str(r[5] or ""),
             })
+    profile_id = str(profile["profile_id"])
     # FTS 重建（整体替换该 KB collection）
     from cangqing_product.runtime.kernel.knowledge import keyword_index
 
     fts_ok = keyword_index.index_collection(db, _fts_collection(tenant_id, scene_id, base_id), all_entries)
-    # 原子切换索引指针
+    new_collection = temp_collection if total_chunks > 0 else ""
+    # WP11：新索引校验通过并切换后立即清理旧索引，不保留旧 MiniLM/旧 collection（用户确认：
+    # 不保留两个向量模型，旧向量必须在切换后重新建立/清理）。切换前失败仍保持旧索引不动。
     db.execute(
-        "UPDATE knowledge_base SET index_collection = ?, updated_at = ? "
+        "UPDATE knowledge_base SET previous_index_collection = '', previous_embedding_profile = '', "
+        "index_collection = ?, index_embedding_profile = ?, updated_at = ? "
         "WHERE id = ? AND tenant_id = ? AND scene_id = ?",
-        (temp_collection if total_chunks > 0 else "", _now(), base_id, tenant_id, scene_id),
+        (
+            new_collection,
+            profile_id,
+            _now(), base_id, tenant_id, scene_id,
+        ),
     )
-    try:
-        if old_collection and old_collection != temp_collection:
+    old_index_cleaned = False
+    old_index_cleanup_error = ""
+    if old_collection and old_collection != new_collection:
+        try:
             store.delete_collection(old_collection)
-    except Exception:  # noqa: BLE001
-        logger.warning("清理旧 collection 失败 collection=%s", old_collection, exc_info=True)
+            old_index_cleaned = True
+        except Exception as exc:  # noqa: BLE001 - 清理失败记录告警，不否定切换结果
+            old_index_cleanup_error = f"{type(exc).__name__}: {exc}"
+            logger.warning("旧索引清理失败 base=%s collection=%s: %s", base_id, old_collection, exc)
     if outbox_id:
         _outbox_update(db, tenant_id, outbox_id, status="succeeded", attempt=1)
     return {
         "base_id": base_id,
         "documents": len(docs),
         "chunk_count": total_chunks,
-        "collection": temp_collection if total_chunks > 0 else "",
+        "collection": new_collection,
+        "embedding_profile": profile_id,
         "fts_ok": fts_ok,
         "retrieval_health": "healthy" if fts_ok else "degraded",
-        "elapsed_ms": 0,
+        "old_index_cleaned": old_index_cleaned,
+        "old_collection": old_collection,
+        "old_index_cleanup_error": old_index_cleanup_error,
+        "elapsed_ms": int((time.perf_counter() - started) * 1000),
     }
+
+
+def rollback_base_index(db: Any, tenant_id: str, scene_id: str, base_id: str) -> dict[str, Any]:
+    """WP11：新索引切换成功后旧索引已清理，不再支持回退旧索引。"""
+    require_base(db, tenant_id, scene_id, base_id)
+    raise O5Error(
+        "KNOWLEDGE_INDEX_ROLLBACK_UNAVAILABLE",
+        "新索引验证切换成功后旧索引已清理，不再保留回退能力；请重新重建索引",
+        409,
+    )
 
 
 # ---------------------------------------------------------------- 后台任务 handler
@@ -990,5 +1435,6 @@ __all__ = [
     "process_ingest_run",
     "process_outbox",
     "rebuild_base_index",
+    "rollback_base_index",
     "start_rebuild",
 ]

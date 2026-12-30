@@ -53,6 +53,7 @@ type ModelRow = {
   provider_id: string
   provider_name: string
   model: string
+  model_enabled: boolean
   is_default_model: boolean
   provider_enabled: boolean
   provider_is_default: boolean
@@ -130,6 +131,7 @@ export default function ModelsPage() {
     const keyword = modelSearch.trim().toLowerCase()
     const rows: ModelRow[] = []
     for (const provider of providers) {
+      const disabled = new Set(provider.disabled_models ?? [])
       for (const model of provider.models) {
         if (
           keyword &&
@@ -142,6 +144,7 @@ export default function ModelsPage() {
           provider_id: provider.id,
           provider_name: provider.name,
           model,
+          model_enabled: !disabled.has(model),
           is_default_model: provider.default_model === model,
           provider_enabled: provider.enabled,
           provider_is_default: provider.is_default,
@@ -318,6 +321,7 @@ export default function ModelsPage() {
       }
       setConfigOpen(false)
       setEditing(null)
+      resetForm()
       await load()
     } catch (err) {
       message.error(errorMessage(err, '保存失败'))
@@ -498,28 +502,59 @@ export default function ModelsPage() {
       render: (value: boolean) => (value ? <Tag color="green">启用</Tag> : <Tag>停用</Tag>),
     },
     {
+      title: '模型状态',
+      dataIndex: 'model_enabled',
+      width: 110,
+      render: (value: boolean, record) => (
+        <Space size={4}>
+          {value ? <Tag color="green">启用</Tag> : <Tag>停用</Tag>}
+          {record.provider_is_default && record.is_default_model && <Tag color="blue">默认模型</Tag>}
+        </Space>
+      ),
+    },
+    {
       title: '操作',
       key: 'actions',
-      width: 150,
+      width: 260,
       render: (_, record) => {
         if (!canManage) return <span className="cq-ops-inline-muted">只读</span>
-        if (record.provider_is_default && record.is_default_model) {
-          return <span className="cq-ops-inline-muted">当前默认</span>
-        }
         return (
-          <SensitiveAction
-            buttonText="设为默认"
-            title={`设为默认模型 · ${record.model}`}
-            description={`将 ${record.provider_name} 的模型 ${record.model} 设为平台默认模型。`}
-            impact="影响新会话与自动路由默认模型选择；不修改历史运行与价格版本快照。"
-            size="small"
-            disabled={!record.provider_enabled}
-            onConfirm={async (reason) => {
-              await opsModelsApi.setDefaultProvider(record.provider_id, record.model, reason)
-              message.success(`已将 ${record.model} 设为默认模型`)
-              await load()
-            }}
-          />
+          <div className="cq-ops-table-actions">
+            <SensitiveAction
+              buttonText={record.model_enabled ? '停用模型' : '启用模型'}
+              title={`${record.model_enabled ? '停用' : '启用'}模型 · ${record.model}`}
+              description={
+                record.model_enabled
+                  ? '停用后该模型不再参与默认模型选择/新会话调用（不删除模型清单，不改历史运行与价格版本快照）。'
+                  : '启用后该模型恢复可用（不修改历史运行与价格版本快照）。'
+              }
+              impact="仅修改 llm_provider.extra_json.disabled_models，不新建模型表/不改模型网关。"
+              size="small"
+              disabled={record.provider_is_default && record.is_default_model && record.model_enabled}
+              onConfirm={async (reason) => {
+                await opsModelsApi.toggleModel(record.provider_id, record.model, !record.model_enabled, reason)
+                message.success(record.model_enabled ? '模型已停用' : '模型已启用')
+                await load()
+              }}
+            />
+            {record.provider_is_default && record.is_default_model ? (
+              <span className="cq-ops-inline-muted">当前默认</span>
+            ) : (
+              <SensitiveAction
+                buttonText="设为默认"
+                title={`设为默认模型 · ${record.model}`}
+                description={`将 ${record.provider_name} 的模型 ${record.model} 设为平台默认模型。`}
+                impact="影响新会话与自动路由默认模型选择；不修改历史运行与价格版本快照。"
+                size="small"
+                disabled={!record.provider_enabled || !record.model_enabled}
+                onConfirm={async (reason) => {
+                  await opsModelsApi.setModelDefault(record.provider_id, record.model, reason)
+                  message.success(`已将 ${record.model} 设为默认模型`)
+                  await load()
+                }}
+              />
+            )}
+          </div>
         )
       },
     },

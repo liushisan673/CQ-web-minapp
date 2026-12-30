@@ -482,6 +482,34 @@ def test_ensure_synced_backfills_historical_and_cleans_orphans(db):
         keyword_index.delete_collection(db, "emp-1")
 
 
+def test_ensure_synced_preserves_o5_scene_fts_collection(db):
+    """O5 场景 FTS collection 独立维护，启动对齐不得当孤儿清理。"""
+    collection = "default:scene1:base1"
+    keyword_index.index_collection(
+        db,
+        collection,
+        [
+            {
+                "entry_id": "c1",
+                "doc_id": "v1",
+                "chunk_index": 0,
+                "filename": "物理教材.docx",
+                "kind": "text",
+                "heading_path": "第十二章 欧姆定律",
+                "locator": "p1",
+                "content": "欧姆定律：导体中的电流与导体两端的电压成正比。",
+            }
+        ],
+    )
+    try:
+        summary = keyword_index.ensure_synced(db)
+        assert summary["collections"] >= 1
+        found = keyword_index.search(db, collection, "欧姆定律")
+        assert found and found[0]["entry_id"] == "c1"
+    finally:
+        keyword_index.delete_collection(db, collection)
+
+
 def test_upload_chunked_retrieval_hits_middle_section(db):
     knowledge = KnowledgeStore(db)
     content = (

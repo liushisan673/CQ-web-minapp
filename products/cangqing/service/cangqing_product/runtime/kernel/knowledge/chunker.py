@@ -18,11 +18,22 @@ from __future__ import annotations
 
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Any
 
 from cangqing_product.runtime.kernel.knowledge.parsing.base import Block
 
 _SENTENCE_BOUNDARY = re.compile(r"[。！？!?；;]\s*|\n+")
+
+
+class ChunkLimitError(ValueError):
+    """切片数量超过 max_chunks 上限（WP11：明确报错，不静默截断）。"""
+
+    code = "KNOWLEDGE_CHUNK_LIMIT_EXCEEDED"
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self.message = message
 
 
 @dataclass(frozen=True)
@@ -32,7 +43,7 @@ class ChunkConfig:
     min_chars: int = 50
     overlap_chars: int = 40
     table_rows_per_chunk: int = 40
-    max_chunks: int = 2000
+    max_chunks: int = 10000
 
 
 @dataclass
@@ -44,6 +55,9 @@ class Chunk:
     text: str
     char_start: int = 0
     char_end: int = 0
+    # 结构化来源元数据（章节/页码/bbox/资产引用/角色等）；旧路径默认为空字典
+    metadata: dict = field(default_factory=dict)
+    embedding_text: str = ""
 
 
 def _env_int(name: str, default: int, minimum: int = 0) -> int:
@@ -67,6 +81,13 @@ def load_chunk_config() -> ChunkConfig:
         maximum // 2,
         _env_int("CQ_KB_CHUNK_OVERLAP_CHARS", defaults.overlap_chars, 0),
     )
+    default_max_chunks = defaults.max_chunks
+    try:
+        from cangqing_product.runtime.kernel.knowledge.parsing import settings as parsing_settings
+
+        default_max_chunks = parsing_settings.max_chunks_per_doc()
+    except Exception:  # noqa: BLE001 - 配置不可读时用内置默认 10000
+        default_max_chunks = defaults.max_chunks
     return ChunkConfig(
         target_chars=target,
         max_chars=maximum,
@@ -75,7 +96,7 @@ def load_chunk_config() -> ChunkConfig:
         table_rows_per_chunk=_env_int(
             "CQ_KB_TABLE_ROWS_PER_CHUNK", defaults.table_rows_per_chunk, 1
         ),
-        max_chunks=_env_int("CQ_KB_MAX_CHUNKS_PER_DOC", defaults.max_chunks, 1),
+        max_chunks=_env_int("CQ_KB_MAX_CHUNKS_PER_DOC", default_max_chunks, 1),
     )
 
 
@@ -407,3 +428,396 @@ def embed_text_for_chunk(filename: str, chunk: Chunk | dict) -> str:
         text = chunk.text
     header = f"{filename} | {heading}" if heading else filename
     return f"[{header}]\n{text}"
+
+
+# ================================================================ 教育教材结构化切片（WP04）
+def config_for_model_max_tokens(max_tokens: int) -> ChunkConfig:
+    """按 embedding 模型 token 上限自适应切片长度；显式 CQ_KB_CHUNK_* 优先。"""
+    base = load_chunk_config()
+    if os.environ.get("CQ_KB_CHUNK_TARGET_CHARS", "").strip() or os.environ.get("CQ_KB_CHUNK_MAX_CHARS", "").strip():
+        return base
+    if int(max_tokens or 256) <= 256:
+        return base
+    # 中文约 1 字/token；预留文件名 + 章节路径上下文余量
+    target = max(180, min(int(max_tokens * 0.65), 900))
+    maximum = max(target, min(int(max_tokens * 0.8), 1100))
+    return ChunkConfig(
+        target_chars=target,
+        max_chars=maximum,
+        min_chars=min(80, max(20, target // 4)),
+        overlap_chars=min(80, maximum // 5),
+        table_rows_per_chunk=base.table_rows_per_chunk,
+        max_chunks=base.max_chunks,
+    )
+
+
+def _role_of_text(text: str) -> str:
+    value = str(text or "")
+    if re.search(r"(参考答案|答案|解答|解析)", value):
+        return "answer"
+    if re.search(r"(例题|例\s*\d+|典例|典题)", value):
+        return "example"
+    if re.search(r"(习题|练习|作业|试题|测试题|巩固训练|课后练习)", value):
+        return "exercise"
+    return "content"
+
+
+def _is_role_heading(title: str) -> bool:
+    return _role_of_text(title) != "content"
+
+
+def _inline_content_role(text: str) -> str:
+    """正文块自身以例题/习题/参考答案等开头时识别角色（不依赖标题样式）。"""
+    head = str(text or "").strip()[:48]
+    if not head:
+        return ""
+    if re.match(r"^(?:参考答案|答案|解答|解析)\s*[：:、.．\s]?", head):
+        return "answer"
+    if re.match(r"^(?:例题|例\s*\d+|典例|典题)\s*[：:、.．\s\d]?", head):
+        return "example"
+    if re.match(r"^(?:习题|练习|作业|试题|测试题|巩固训练|课后练习)\s*[：:、.．\s\d一二三四五六七八九十]?", head):
+        return "exercise"
+    return ""
+
+
+def _block_locator(sb: Any) -> str:
+    extra = getattr(sb, "extra", {}) or {}
+    locator = str(extra.get("locator") or "")
+    if locator:
+        return locator
+    page = int(getattr(sb, "page_number", 0) or 0)
+    return f"p.{page}" if page else ""
+
+
+def chunk_structured_blocks(
+    blocks_or_doc: Any, cfg: ChunkConfig | None = None, *,
+    max_tokens: int | None = None,
+) -> tuple[list[Chunk], bool]:
+    """把统一结构化块切成教育教材友好切片，保留章节/页码/公式/表格/图片/角色元数据。
+
+    - 章节/标题为边界；超长才二次切；
+    - 公式永不截断；表格不丢表头、保持行列文本；
+    - 图片+图注合并，保留 asset_reference；
+    - 例题/习题/答案通过 content_role + section_group 建立同章节关联（不生成任何文档外内容）。
+    """
+    from cangqing_product.runtime.kernel.knowledge.parsing.structured import (
+        StructuredDocument,
+        StructuredBlock,
+    )
+
+    if isinstance(blocks_or_doc, StructuredDocument):
+        source_blocks = blocks_or_doc.blocks
+        cfg = cfg or (config_for_model_max_tokens(max_tokens) if max_tokens else load_chunk_config())
+        parser_name = blocks_or_doc.parser_name
+        parser_version = blocks_or_doc.parser_version
+    else:
+        source_blocks = list(blocks_or_doc or [])
+        cfg = cfg or (config_for_model_max_tokens(max_tokens) if max_tokens else load_chunk_config())
+        parser_name = ""
+        parser_version = ""
+
+    chunks: list[Chunk] = []
+    cursor = 0
+    heading_stack: list[tuple[int, str]] = []
+    role_by_section: dict[str, str] = {}
+
+    def current_chapter() -> str:
+        return " > ".join(title for _, title in heading_stack if title)
+
+    def current_role() -> str:
+        for _, title in reversed(heading_stack):
+            role = _role_of_text(title)
+            if role != "content":
+                return role
+        chapter = current_chapter()
+        if chapter in role_by_section:
+            return role_by_section[chapter]
+        return "content"
+
+    def current_group() -> str:
+        parts = [title for _, title in heading_stack if title and not _is_role_heading(title)]
+        if not parts:
+            parts = [title for _, title in heading_stack if title]
+        return " > ".join(parts)
+
+    def merge_meta(items: list[Any], chapter: str, role: str, group: str) -> dict[str, Any]:
+        pages = [int(b.page_number) for b in items if int(getattr(b, "page_number", 0) or 0) > 0]
+        bboxes = [b.bbox for b in items if isinstance(getattr(b, "bbox", None), list)]
+        assets = [b.asset_reference for b in items if getattr(b, "asset_reference", "")]
+        block_ids = [b.block_id for b in items if getattr(b, "block_id", "")]
+        confs = [b.confidence for b in items if isinstance(getattr(b, "confidence", None), (int, float))]
+        locators = [_block_locator(b) for b in items]
+        locators = [x for x in dict.fromkeys(locators) if x]
+        source: dict[str, Any] = {
+            "chapter_path": chapter,
+            "content_role": role,
+            "section_group": group,
+            "page_start": min(pages) if pages else 0,
+            "page_end": max(pages) if pages else 0,
+            "block_ids": block_ids,
+            "parser_name": parser_name or next((getattr(b, "parser_name", "") for b in items if getattr(b, "parser_name", "")), ""),
+            "parser_version": parser_version or next((getattr(b, "parser_version", "") for b in items if getattr(b, "parser_version", "")), ""),
+            "locators": locators,
+        }
+        if bboxes:
+            source["bboxes"] = bboxes[:20]
+        if assets:
+            source["asset_references"] = list(dict.fromkeys(assets))
+        if confs:
+            source["confidence"] = round(sum(confs) / len(confs), 4)
+        return {"_source": source}
+
+    def emit(kind: str, text: str, chapter: str, locator: str, items: list[Any], start: int, end: int,
+             extra_meta: dict[str, Any] | None = None, role_override: str = "") -> None:
+        text = str(text or "").strip()
+        if not text:
+            return
+        meta = merge_meta(items, chapter, role_override or current_role(), current_group())
+        if extra_meta:
+            meta["_source"].update(extra_meta)
+        chunks.append(
+            Chunk(
+                ordinal=0,
+                kind=kind,
+                heading_path=chapter,
+                locator=locator,
+                text=text,
+                char_start=start,
+                char_end=end,
+                metadata=meta,
+            )
+        )
+
+    # 缓冲：相邻同章节同角色同类型正文/列表合并
+    buf_items: list[Any] = []
+    buf_parts: list[str] = []
+    buf_chapter = ""
+    buf_role = ""
+    buf_kind = "text"
+    buf_start = 0
+    buf_end = 0
+    buf_extra: dict[str, Any] = {}
+
+    def flush_buffer() -> None:
+        nonlocal buf_items, buf_parts, buf_chapter, buf_role, buf_kind, buf_start, buf_end, buf_extra
+        if not buf_parts:
+            buf_items, buf_chapter, buf_role, buf_extra = [], "", "", {}
+            return
+        text = "\n\n".join(p for p in buf_parts if p.strip()).strip()
+        if text:
+            locator = "；".join(dict.fromkeys(filter(None, (_block_locator(b) for b in buf_items))))
+            emit(buf_kind, text, buf_chapter, locator, list(buf_items), buf_start, buf_end,
+                 extra_meta=dict(buf_extra) if buf_extra else None, role_override=buf_role)
+        buf_items = []
+        buf_parts = []
+        buf_chapter = ""
+        buf_role = ""
+        buf_kind = "text"
+        buf_start = 0
+        buf_end = 0
+        buf_extra = {}
+
+    def append_text(kind: str, text: str, block: Any, start: int, role_override: str = "") -> None:
+        nonlocal buf_items, buf_parts, buf_chapter, buf_role, buf_kind, buf_start, buf_end, buf_extra
+        chapter = current_chapter()
+        role = role_override or current_role()
+        nonlocal cursor
+        if len(text) > cfg.max_chars:
+            flush_buffer()
+            offset = start
+            for piece in split_long_text(text, cfg):
+                emit(kind, piece, chapter, _block_locator(block), [block], offset, offset + len(piece))
+                offset += max(0, len(piece) - cfg.overlap_chars)
+            return
+        if buf_parts and (buf_chapter != chapter or buf_role != role or buf_kind != kind):
+            flush_buffer()
+        merged_len = sum(len(p) for p in buf_parts) + 2 * max(0, len(buf_parts) - 1)
+        fits = merged_len + len(text) + (2 if buf_parts else 0) <= cfg.target_chars
+        small_ok = merged_len < cfg.min_chars and merged_len + len(text) <= cfg.max_chars
+        if buf_parts and not (fits or small_ok):
+            flush_buffer()
+        if not buf_parts:
+            buf_chapter = chapter
+            buf_role = role
+            buf_kind = kind
+            buf_start = start
+        buf_items.append(block)
+        buf_parts.append(text)
+        buf_end = start + len(text)
+
+    index = 0
+    total = len(source_blocks)
+    while index < total:
+        block = source_blocks[index]
+        index += 1
+        start = cursor
+        content = str(getattr(block, "content", "") or getattr(block, "text", "") or "").strip()
+        cursor += len(content) + 2
+        btype = str(getattr(block, "block_type", "") or getattr(block, "kind", "paragraph") or "paragraph")
+        if btype in ("page", "document"):
+            continue
+        if btype == "heading":
+            flush_buffer()
+            level = int((getattr(block, "extra", {}) or {}).get("level") or 1)
+            heading_stack = [item for item in heading_stack if item[0] < level]
+            heading_stack.append((level, content))
+            chapter = current_chapter()
+            role_by_section[chapter] = _role_of_text(content)
+            continue
+        chapter = current_chapter()
+        role = current_role()
+        if btype == "caption":
+            # 若下一条/上一条为 figure/table，优先由对应块消费；此处保留独立 caption
+            flush_buffer()
+            emit("caption", content, chapter, _block_locator(block), [block], start, start + len(content))
+            continue
+        if btype == "formula":
+            latex = str((getattr(block, "extra", {}) or {}).get("latex") or content)
+            latex_clean = latex.strip()
+            if latex_clean.startswith("$$") and latex_clean.endswith("$$"):
+                formula_text = latex_clean
+            else:
+                formula_text = f"$${latex_clean.strip('$').strip()}$$"
+            if not formula_text or formula_text == "$$$$":
+                continue
+            # 公式不截断；若紧跟正文缓冲且可容纳，则与解释文本同块
+            merged_len = sum(len(p) for p in buf_parts) + 2 * max(0, len(buf_parts) - 1)
+            if (
+                buf_parts
+                and buf_chapter == chapter
+                and buf_role == role
+                and merged_len + len(formula_text) + 2 <= cfg.max_chars
+            ):
+                buf_items.append(block)
+                buf_parts.append(formula_text)
+                buf_end = start + len(formula_text)
+                buf_extra["has_formula"] = True
+                buf_extra.setdefault("latex", latex_clean.strip("$").strip())
+                continue
+            flush_buffer()
+            if len(formula_text) <= cfg.max_chars * 2:
+                emit(
+                    "formula", formula_text, chapter, _block_locator(block), [block],
+                    start, start + len(formula_text),
+                    extra_meta={"latex": latex_clean.strip("$").strip(), "has_formula": True},
+                )
+            else:
+                # 超长公式不截断（保护公式语义），拆分为多个完整片段仅按换行边界
+                pos = 0
+                part = 0
+                while pos < len(formula_text):
+                    part += 1
+                    piece = formula_text[pos:pos + max(cfg.max_chars, 2000)]
+                    emit(
+                        "formula", piece, chapter, _block_locator(block), [block],
+                        start + pos, start + pos + len(piece),
+                        extra_meta={"latex": latex_clean.strip("$").strip(), "has_formula": True,
+                                    "formula_part": part},
+                    )
+                    pos += len(piece)
+            continue
+        if btype == "table":
+            flush_buffer()
+            extra = getattr(block, "extra", {}) or {}
+            rows = extra.get("table_rows")
+            if isinstance(rows, list) and rows:
+                text_lines = ["\t".join(str(c) for c in row) for row in rows if isinstance(row, (list, tuple))]
+                table_text = "\n".join(text_lines)
+            else:
+                table_text = content
+            if not table_text.strip():
+                continue
+            # 复用既有表格行分组（表头重复、超宽保护），并附加结构元数据
+            legacy_blocks = [
+                Block(
+                    kind="table",
+                    text=table_text,
+                    heading_path=chapter,
+                    locator=_block_locator(block),
+                    page_number=int(getattr(block, "page_number", 0) or 0),
+                )
+            ]
+            sub_chunks, _sub_trunc = chunk_blocks_ex(legacy_blocks, cfg)
+            table_meta = {
+                "table_index": extra.get("table_index", 0),
+                "row_count": len(rows) if isinstance(rows, list) else len(table_text.split("\n")),
+                "has_table": True,
+            }
+            if isinstance(rows, list) and rows and isinstance(rows[0], (list, tuple)):
+                table_meta["columns"] = [str(c) for c in rows[0]][:40]
+            for sub in sub_chunks:
+                emit(
+                    "table", sub.text, chapter, sub.locator or _block_locator(block), [block],
+                    start, start + len(sub.text), extra_meta=table_meta,
+                )
+            continue
+        if btype == "code":
+            flush_buffer()
+            emit("code", content, chapter, _block_locator(block), [block], start, start + len(content))
+            continue
+        if btype == "figure":
+            flush_buffer()
+            extra = getattr(block, "extra", {}) or {}
+            caption = str(extra.get("caption") or "")
+            ocr_text = str(extra.get("ocr_text") or "")
+            # 关联紧随其后的 caption 块（若 parent_block_id 指向当前图或紧邻）
+            caption_text = caption
+            caption_blocks = [block]
+            if index < total:
+                nxt = source_blocks[index]
+                nxt_type = str(getattr(nxt, "block_type", "") or getattr(nxt, "kind", ""))
+                nxt_text = str(getattr(nxt, "content", "") or getattr(nxt, "text", "") or "").strip()
+                nxt_parent = str(getattr(nxt, "parent_block_id", "") or "")
+                if nxt_type == "caption" and (not nxt_parent or nxt_parent == str(getattr(block, "block_id", ""))):
+                    caption_text = "\n".join(x for x in (caption_text, nxt_text) if x)
+                    caption_blocks.append(nxt)
+                    index += 1
+            parts = []
+            if caption_text.strip():
+                parts.append(caption_text.strip())
+            if ocr_text.strip() and ocr_text.strip() != caption_text.strip():
+                parts.append(ocr_text.strip())
+            if not parts:
+                parts.append("[图片]")
+            fig_text = "\n".join(parts)
+            asset_ref = str(getattr(block, "asset_reference", "") or extra.get("asset_reference") or "")
+            meta_extra = {
+                "asset_references": [asset_ref] if asset_ref else [],
+                "has_figure": True,
+                "caption": caption_text.strip(),
+            }
+            if len(fig_text) > cfg.max_chars:
+                offset = start
+                pieces = split_long_text(fig_text, cfg) or [fig_text[:cfg.max_chars]]
+                for part_index, piece in enumerate(pieces):
+                    emit(
+                        "figure", piece, chapter, _block_locator(block), caption_blocks,
+                        offset, offset + len(piece),
+                        extra_meta={**meta_extra, "figure_part": part_index + 1},
+                    )
+                    offset += len(piece)
+            else:
+                emit("figure", fig_text, chapter, _block_locator(block), caption_blocks,
+                     start, start + len(fig_text), extra_meta=meta_extra)
+            continue
+        # paragraph / list / 其他
+        kind = "list" if btype == "list" else "text"
+        append_text(kind, content, block, start, role_override=_inline_content_role(content))
+
+    flush_buffer()
+
+    # WP11：结构化切片超限不再静默截断，明确抛出 ChunkLimitError（由入库流水线标记失败）
+    if len(chunks) > cfg.max_chunks:
+        raise ChunkLimitError(
+            f"切片数量超过上限（实际 {len(chunks)} > 上限 {cfg.max_chunks}），"
+            "请调整 CQ_KB_MAX_CHUNKS_PER_DOC/运营端解析配置或拆分文档"
+        )
+    for i, chunk in enumerate(chunks):
+        chunk.ordinal = i
+        chunk.embedding_text = embed_text_for_chunk("", chunk)
+    return chunks, False
+
+
+def chunk_structured(doc: Any, cfg: ChunkConfig | None = None, *, max_tokens: int | None = None) -> list[Chunk]:
+    chunks, _truncated = chunk_structured_blocks(doc, cfg, max_tokens=max_tokens)
+    return chunks

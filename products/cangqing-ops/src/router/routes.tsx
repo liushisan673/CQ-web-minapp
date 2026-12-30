@@ -42,7 +42,10 @@ export type Phase = 'O0' | 'O1' | 'O2' | 'O3' | 'O4' | 'O5' | 'O6' | 'O7' | 'O8'
 export type MenuGroupKey =
   | 'overview'
   | 'users'
-  | 'billing'
+  | 'billing-catalog'
+  | 'billing-trade'
+  | 'billing-account'
+  | 'billing-analytics'
   | 'agents'
   | 'knowledge'
   | 'models'
@@ -50,11 +53,14 @@ export type MenuGroupKey =
   | 'files'
   | 'audit'
 
-/** 运营后台一级展示模块（固定 9 个，按展示顺序；仅分组，不代表具体功能全集）。 */
+/** 运营后台一级展示模块（按展示顺序；仅分组，不代表具体功能全集）。计费模块按业务链路拆为四组。 */
 export const MENU_GROUPS: Array<{ key: MenuGroupKey; label: string }> = [
   { key: 'overview', label: '可视化面板' },
   { key: 'users', label: '用户管理' },
-  { key: 'billing', label: '套餐设置' },
+  { key: 'billing-catalog', label: '商品与定价' },
+  { key: 'billing-trade', label: '交易与支付' },
+  { key: 'billing-account', label: '用户账户' },
+  { key: 'billing-analytics', label: '经营分析' },
   { key: 'agents', label: '智能体管理' },
   { key: 'knowledge', label: '知识库管理' },
   { key: 'models', label: '模型管理' },
@@ -93,22 +99,34 @@ export type RouteMeta = {
     | 'background-jobs'
     | 'models'
     | 'billing-packages'
+    | 'billing-package-detail'
+    | 'billing-reports'
     | 'billing-rules'
     | 'billing-pricing'
     | 'billing-channels'
     | 'billing-simulator'
     | 'billing-accounts'
     | 'billing-account-detail'
+    | 'billing-audit'
     | 'billing-orders'
     | 'billing-order-detail'
     | 'billing-refunds'
+    | 'billing-refund-detail'
+    | 'billing-dead-letters'
     | 'billing-reconciliation'
+    | 'billing-reconciliation-detail'
     | 'users'
     | 'user-detail'
     | 'feedback'
     | 'minor-mode'
     | 'knowledge-scenes'
     | 'knowledge-scene-detail'
+    | 'route-policies'
+    | 'mcp-profiles'
+    | 'wechat-channels'
+    | 'files-overview'
+    | 'files-watermark'
+    | 'files-policies'
   phase: Phase
   group?: MenuGroupKey
   menu?: boolean
@@ -264,7 +282,7 @@ export const ROUTES: RouteMeta[] = [
     path: '/routing',
     key: 'routing',
     title: '路由策略',
-    kind: 'module',
+    kind: 'route-policies',
     phase: 'O4',
     group: 'agents',
     menu: false,
@@ -291,7 +309,7 @@ export const ROUTES: RouteMeta[] = [
     path: '/mcp',
     key: 'mcp',
     title: '能力配置',
-    kind: 'module',
+    kind: 'mcp-profiles',
     phase: 'O4',
     group: 'agents',
     menu: true,
@@ -406,7 +424,7 @@ export const ROUTES: RouteMeta[] = [
     path: '/wechat-channels',
     key: 'wechat-channels',
     title: '微信渠道',
-    kind: 'module',
+    kind: 'wechat-channels',
     phase: 'O7',
     group: 'content',
     menu: true,
@@ -438,12 +456,12 @@ export const ROUTES: RouteMeta[] = [
     title: '定价管理',
     kind: 'billing-pricing',
     phase: 'O3',
-    group: 'billing',
+    group: 'billing-catalog',
     menu: true,
     order: 2,
     icon: <PayCircleOutlined />,
     permission: ['billing.read'],
-    breadcrumb: ['套餐设置', '定价管理'],
+    breadcrumb: ['商品与定价', '定价管理'],
     module: {
       summary: '价格版本（基础兑换比例/舍入）、模型倍率/成本、资源定价的草稿/发布/归档（测试版运营接口）：草稿不影响生效版本，发布后立即用于计费与计费模拟器；同一时间仅一个生效版本。',
       features: [
@@ -468,12 +486,12 @@ export const ROUTES: RouteMeta[] = [
     title: '计费规则',
     kind: 'billing-rules',
     phase: 'O3',
-    group: 'billing',
+    group: 'billing-catalog',
     menu: true,
     order: 3,
     icon: <FileTextOutlined />,
     permission: ['billing.read'],
-    breadcrumb: ['套餐设置', '计费规则'],
+    breadcrumb: ['商品与定价', '计费规则'],
     module: {
       summary: '分组中文表单配置计费规则（注册赠送、签到、预授权/结算/估算参数等）；计费模式（off/shadow/enforce）可在本页切换（权限+原因+reauth+审计，部署可用 CQ_BILLING_MODE_LOCK=1 锁定为环境变量只读）。',
       features: [
@@ -494,15 +512,15 @@ export const ROUTES: RouteMeta[] = [
   {
     path: '/billing/packages',
     key: 'billing-packages',
-    title: '会员套餐与积分规则',
+    title: '会员套餐',
     kind: 'billing-packages',
     phase: 'O3',
-    group: 'billing',
+    group: 'billing-catalog',
     menu: true,
     order: 1,
     icon: <GiftOutlined />,
     permission: ['billing.read'],
-    breadcrumb: ['套餐设置', '会员套餐与积分规则'],
+    breadcrumb: ['商品与定价', '会员套餐'],
     module: {
       summary: '会员套餐（档位/价格/周期/兑换积分/会员周期/限购/上下架/适用端）版本化运营；手动续费、不自动续费；订单保存套餐快照。',
       features: [
@@ -520,17 +538,28 @@ export const ROUTES: RouteMeta[] = [
     },
   },
   {
+    path: '/billing/packages/:packageId',
+    key: 'billing-package-detail',
+    title: '套餐详情',
+    kind: 'billing-package-detail',
+    phase: 'O3',
+    group: 'billing-catalog',
+    menuKey: 'billing-packages',
+    permission: ['billing.read'],
+    breadcrumb: ['商品与定价', '会员套餐', '套餐详情'],
+  },
+  {
     path: '/billing/payment-channels',
     key: 'billing-payment-channels',
     title: '支付渠道',
     kind: 'billing-channels',
     phase: 'O3',
-    group: 'billing',
+    group: 'billing-trade',
     menu: true,
     order: 4,
     icon: <CreditCardOutlined />,
     permission: ['billing.read'],
-    breadcrumb: ['套餐设置', '支付渠道'],
+    breadcrumb: ['交易与支付', '支付渠道'],
     module: {
       summary: '平台支付渠道配置（schema 驱动、密钥只写不回显、启停/测试/变更记录）；与微信登录/微信 AI 渠道配置独立。',
       features: [
@@ -553,12 +582,12 @@ export const ROUTES: RouteMeta[] = [
     title: '计费模拟器',
     kind: 'billing-simulator',
     phase: 'O3',
-    group: 'billing',
+    group: 'billing-catalog',
     menu: true,
     order: 5,
     icon: <CalculatorOutlined />,
     permission: ['billing.read'],
-    breadcrumb: ['套餐设置', '计费模拟器'],
+    breadcrumb: ['商品与定价', '计费模拟器'],
     module: {
       summary: 'dry-run 计费试算：展示结果、公式与价格版本；不写账务、不产生流水、不预扣、不改余额。',
       features: [
@@ -579,12 +608,12 @@ export const ROUTES: RouteMeta[] = [
     title: '账户管理',
     kind: 'billing-accounts',
     phase: 'O3',
-    group: 'billing',
+    group: 'billing-account',
     menu: true,
     order: 6,
     icon: <AccountBookOutlined />,
     permission: ['billing.read'],
-    breadcrumb: ['套餐设置', '账户管理'],
+    breadcrumb: ['用户账户', '账户管理'],
     module: {
       summary: '个人计费账户/积分账户查询与后台发放/扣除/补偿入口；资金操作只生成批次与流水，不直改余额。',
       features: [
@@ -607,10 +636,10 @@ export const ROUTES: RouteMeta[] = [
     title: '账户详情',
     kind: 'billing-account-detail',
     phase: 'O3',
-    group: 'billing',
+    group: 'billing-account',
     menuKey: 'billing-accounts',
     permission: ['billing.read'],
-    breadcrumb: ['套餐设置', '账户管理', '账户详情'],
+    breadcrumb: ['用户账户', '账户管理', '账户详情'],
     module: {
       summary: '账户详情：余额/批次/流水/预扣与任务账单/关联订单；资金操作仍只通过 AdjustCreditModal 生成流水与批次。',
       features: [
@@ -627,17 +656,30 @@ export const ROUTES: RouteMeta[] = [
     },
   },
   {
+    path: '/billing/audit',
+    key: 'billing-audit',
+    title: '计费审计',
+    kind: 'billing-audit',
+    phase: 'O3',
+    group: 'billing-account',
+    menu: true,
+    order: 2,
+    icon: <AuditOutlined />,
+    permission: ['billing.audit.read'],
+    breadcrumb: ['用户账户', '计费审计'],
+  },
+  {
     path: '/billing/orders',
     key: 'billing-orders',
     title: '订单与支付',
     kind: 'billing-orders',
     phase: 'O3',
-    group: 'billing',
+    group: 'billing-trade',
     menu: true,
     order: 7,
     icon: <ProfileOutlined />,
     permission: ['billing.read'],
-    breadcrumb: ['套餐设置', '订单与支付'],
+    breadcrumb: ['交易与支付', '订单与支付'],
     module: {
       summary: '订单与支付异常排查、查单、幂等重放履约与关闭未支付订单；支付成功与积分到账分开展示。',
       features: [
@@ -659,10 +701,10 @@ export const ROUTES: RouteMeta[] = [
     title: '订单详情',
     kind: 'billing-order-detail',
     phase: 'O3',
-    group: 'billing',
+    group: 'billing-trade',
     menuKey: 'billing-orders',
     permission: ['billing.read'],
-    breadcrumb: ['套餐设置', '订单与支付', '订单详情'],
+    breadcrumb: ['交易与支付', '订单与支付', '订单详情'],
     module: {
       summary: '订单详情：状态机、支付交易、回调摘要（脱敏）、履约 Outbox、退款记录与异常处置。',
       features: [
@@ -685,12 +727,12 @@ export const ROUTES: RouteMeta[] = [
     title: '退款管理',
     kind: 'billing-refunds',
     phase: 'O3',
-    group: 'billing',
+    group: 'billing-trade',
     menu: true,
     order: 8,
     icon: <RollbackOutlined />,
     permission: ['billing.read'],
-    breadcrumb: ['套餐设置', '退款管理'],
+    breadcrumb: ['交易与支付', '退款管理'],
     module: {
       summary: '退款审核与双轴执行跟踪：人民币退款（payment_refund_status）与积分回收（credit_reclaim_status）独立展示与跟踪。',
       features: [
@@ -707,17 +749,39 @@ export const ROUTES: RouteMeta[] = [
     },
   },
   {
+    path: '/billing/refunds/:refundId',
+    key: 'billing-refund-detail',
+    title: '退款详情',
+    kind: 'billing-refund-detail',
+    phase: 'O3',
+    group: 'billing-trade',
+    menuKey: 'billing-refunds',
+    permission: ['billing.read'],
+    breadcrumb: ['交易与支付', '退款管理', '退款详情'],
+  },
+  {
+    path: '/billing/dead-letters',
+    key: 'billing-dead-letters',
+    title: '死信任务',
+    kind: 'billing-dead-letters',
+    phase: 'O3',
+    group: 'billing-trade',
+    menuKey: 'billing-refunds',
+    permission: ['billing.read'],
+    breadcrumb: ['交易与支付', '退款管理', '死信任务'],
+  },
+  {
     path: '/billing/reconciliation',
     key: 'billing-reconciliation',
     title: '对账管理',
     kind: 'billing-reconciliation',
     phase: 'O3',
-    group: 'billing',
+    group: 'billing-trade',
     menu: true,
     order: 9,
     icon: <DiffOutlined />,
     permission: ['billing.read'],
-    breadcrumb: ['套餐设置', '对账管理'],
+    breadcrumb: ['交易与支付', '对账管理'],
     module: {
       summary: '对账批次导入 → 核对 → 差异处置 → 关闭；差异不自动改账，人工调整/补偿走合规路径并审计。',
       features: [
@@ -738,17 +802,28 @@ export const ROUTES: RouteMeta[] = [
     },
   },
   {
+    path: '/billing/reconciliation/:reconciliationId',
+    key: 'billing-reconciliation-detail',
+    title: '对账批次详情',
+    kind: 'billing-reconciliation-detail',
+    phase: 'O3',
+    group: 'billing-trade',
+    menuKey: 'billing-reconciliation',
+    permission: ['billing.read'],
+    breadcrumb: ['交易与支付', '对账管理', '批次详情'],
+  },
+  {
     path: '/billing/reports',
     key: 'billing-reports',
-    title: '报表与成本毛利',
-    kind: 'module',
+    title: '经营分析',
+    kind: 'billing-reports',
     phase: 'O3',
-    group: 'billing',
+    group: 'billing-analytics',
     menu: true,
     order: 10,
     icon: <BarChartOutlined />,
     permission: ['billing.report.read'],
-    breadcrumb: ['套餐设置', '报表与成本毛利'],
+    breadcrumb: ['经营分析', '经营报表'],
     module: {
       summary: '计费报表后端接口尚未实现，本页面保持未开通骨架（不展示假数据/假趋势图）；账务、订单、退款与对账事实可通过已接入的账户/订单/退款/对账页面查询。',
       features: [
@@ -1028,15 +1103,22 @@ export const ROUTES: RouteMeta[] = [
       summary: '通用知识场景管理平台：场景是逻辑容器，内部可创建多个知识库；O5 独立领域表与旧员工知识库隔离，共享解析/切片/嵌入/向量/FTS/RRF 引擎。',
       features: [
         '场景列表/搜索/状态筛选/创建/编辑/启停/归档',
-        '场景详情工作空间：概览、知识库、加工任务、检索测试、智能体关联、场景设置、质量与审计',
+        '场景详情工作空间：概览、知识库、资产库、标准知识、教材目录、加工任务、检索测试、智能体关联、场景设置、质量与审计',
+        '统一资产基础：目录树可视化、自定义目录、资产状态/审核/来源/关联',
+        '标准知识：5 类标准、绑定/上传文档、适用范围与生效时间、审核发布归档与版本化',
+        '教材目录树与章节物化：metadata 自动归类、人工调整、章节树查询与重建',
+        '文档质量治理：可配置规则、background_job 质检任务、问题清单与处置复核留痕',
         '独立知识库、文档版本、KnowledgeStorage、五权限与敏感操作二次验证',
       ],
       apiDeps: [
         'GET/POST /api/ops/knowledge/scenes',
         'GET/PATCH /api/ops/knowledge/scenes/{scene_id}',
         'POST /api/ops/knowledge/scenes/{scene_id}/activate|disable|archive',
+        'GET/POST /api/ops/knowledge/scenes/{scene_id}/standards、POST /actions',
+        'GET /api/ops/knowledge/scenes/{scene_id}/textbooks/tree、/{document_id}/chapters',
+        'GET/PUT /api/ops/knowledge/quality/config、场景 /quality/checks|summary|issues',
       ],
-      migrationDeps: ['082 O5 独立知识场景领域表', 'KnowledgeStorage', 'background_job 统一任务'],
+      migrationDeps: ['082 O5 独立知识场景领域表', '085 统一资产与目录', '086 标准/章节/质量治理', 'KnowledgeStorage', 'background_job 统一任务'],
     },
   },
   {
@@ -1074,6 +1156,78 @@ export const ROUTES: RouteMeta[] = [
     menuKey: 'knowledge',
     permission: ['ops.knowledge.read'],
     breadcrumb: ['知识场景管理', '知识库'],
+  },
+  {
+    path: '/knowledge/:sceneId/assets',
+    key: 'knowledge-scene-assets',
+    title: '场景资产库',
+    kind: 'knowledge-scene-detail',
+    phase: 'O5',
+    group: 'knowledge',
+    menu: false,
+    menuKey: 'knowledge',
+    permission: ['ops.knowledge.read'],
+    breadcrumb: ['知识场景管理', '资产库'],
+  },
+  {
+    path: '/knowledge/:sceneId/standards',
+    key: 'knowledge-scene-standards',
+    title: '场景标准知识',
+    kind: 'knowledge-scene-detail',
+    phase: 'O5',
+    group: 'knowledge',
+    menu: false,
+    menuKey: 'knowledge',
+    permission: ['ops.knowledge.read'],
+    breadcrumb: ['知识场景管理', '标准知识'],
+  },
+  {
+    path: '/knowledge/:sceneId/textbooks',
+    key: 'knowledge-scene-textbooks',
+    title: '场景教材目录',
+    kind: 'knowledge-scene-detail',
+    phase: 'O5',
+    group: 'knowledge',
+    menu: false,
+    menuKey: 'knowledge',
+    permission: ['ops.knowledge.read'],
+    breadcrumb: ['知识场景管理', '教材目录'],
+  },
+  {
+    path: '/knowledge/:sceneId/images',
+    key: 'knowledge-scene-images',
+    title: '场景图片素材',
+    kind: 'knowledge-scene-detail',
+    phase: 'O5',
+    group: 'knowledge',
+    menu: false,
+    menuKey: 'knowledge',
+    permission: ['ops.knowledge.read'],
+    breadcrumb: ['知识场景管理', '图片素材'],
+  },
+  {
+    path: '/knowledge/:sceneId/exams',
+    key: 'knowledge-scene-exams',
+    title: '场景试题试卷',
+    kind: 'knowledge-scene-detail',
+    phase: 'O5',
+    group: 'knowledge',
+    menu: false,
+    menuKey: 'knowledge',
+    permission: ['ops.knowledge.read'],
+    breadcrumb: ['知识场景管理', '试题试卷'],
+  },
+  {
+    path: '/knowledge/:sceneId/graph',
+    key: 'knowledge-scene-graph',
+    title: '场景知识图谱',
+    kind: 'knowledge-scene-detail',
+    phase: 'O5',
+    group: 'knowledge',
+    menu: false,
+    menuKey: 'knowledge',
+    permission: ['ops.knowledge.read'],
+    breadcrumb: ['知识场景管理', '知识图谱'],
   },
   {
     path: '/knowledge/:sceneId/bases/:baseId',
@@ -1347,7 +1501,7 @@ export const ROUTES: RouteMeta[] = [
     path: '/files',
     key: 'files',
     title: '文件概览',
-    kind: 'module',
+    kind: 'files-overview',
     phase: 'O8',
     group: 'files',
     menu: true,
@@ -1373,7 +1527,7 @@ export const ROUTES: RouteMeta[] = [
     path: '/files/watermark',
     key: 'files-watermark',
     title: '水印配置',
-    kind: 'module',
+    kind: 'files-watermark',
     phase: 'O8',
     group: 'files',
     menu: true,
@@ -1403,7 +1557,7 @@ export const ROUTES: RouteMeta[] = [
     path: '/files/policies',
     key: 'files-policies',
     title: '文件策略',
-    kind: 'module',
+    kind: 'files-policies',
     phase: 'O8',
     group: 'files',
     menu: true,

@@ -1,42 +1,74 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  Alert, App, Button, Drawer, Form, Input, Modal, Space, Table, Tag, Tooltip,
+  Alert, App, Button, Descriptions, Form, Input, Modal, Space, Table, Tag, Tooltip,
 } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { ReloadOutlined } from '@ant-design/icons'
 import { billingOpsApi, type PaymentChannel } from '../../api/billingOps'
 import { errorMessage } from '../../api/client'
-import SensitiveAction from '../../components/sensitive/SensitiveAction'
 import { useAuth } from '../../auth/AuthContext'
+import DetailPanel from '../../components/common/DetailPanel'
+import OperationHistory, { type OperationHistoryItem } from '../../components/common/OperationHistory'
+import PageHeader from '../../components/common/PageHeader'
+import RelatedLinks from '../../components/common/RelatedLinks'
+import SummaryStrip from '../../components/common/SummaryStrip'
+import SensitiveAction from '../../components/sensitive/SensitiveAction'
+import { useUrlQuery } from '../../hooks/useUrlQuery'
+import { navigate } from '../../router/hash'
 import { formatDateTime } from '../../utils/format'
-
-const CHANNEL_LABEL: Record<string, string> = {
-  wechat_web: '微信支付（Web）',
-  alipay_web: '支付宝（Web）',
-  wechat_miniapp: '微信支付（小程序）',
-  mock: '测试替身（仅非生产验证）',
-}
+import { opsLink } from '../../utils/links'
+import { channelLabel } from './billingMeta'
 
 type ConfigState = {
   channel: PaymentChannel
-  values: Record<string, string>
   note: string
   reason: string
   error: string | null
 }
 
+type TestResult = {
+  ok: boolean
+  detail: string
+  at: string
+  available: boolean
+}
+
+function describeChanges(changes: Array<Record<string, unknown>> | undefined): { lines: string[]; raw: string } {
+  const lines: string[] = []
+  const raw = JSON.stringify(changes ?? [], null, 2)
+  for (const change of changes ?? []) {
+    if (!change || typeof change !== 'object') continue
+    if (change.config_updated) {
+      const fields = Array.isArray(change.fields) ? change.fields.map(String) : []
+      lines.push(`更新凭据配置字段：${fields.length ? fields.join('、') : '（字段列表为空）'}（配置值不回显）`)
+    }
+    if (typeof change.enabled === 'boolean') {
+      lines.push(`启用状态变更为：${change.enabled ? '已启用' : '未启用'}`)
+    }
+    for (const key of Object.keys(change)) {
+      if (key === 'config_updated' || key === 'fields' || key === 'enabled') continue
+      lines.push(`未识别字段变化：${key}`)
+    }
+  }
+  return { lines, raw }
+}
+
+/** 支付渠道：列表展示启用 / 可用 / 凭据三类独立状态，下方详情区集中展示配置、操作记录与关联入口。 */
 export default function BillingChannelsPage() {
   const { message } = App.useApp()
   const { hasPerm } = useAuth()
   const canManage = hasPerm('billing.payment.manage')
+  const url = useUrlQuery()
+  const selectedKey = url.get('channel', '')
 
   const [channels, setChannels] = useState<PaymentChannel[]>([])
+  const [loaded, setLoaded] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [configState, setConfigState] = useState<ConfigState | null>(null)
   const [saving, setSaving] = useState(false)
-  const [logChannel, setLogChannel] = useState<PaymentChannel | null>(null)
   const [testing, setTesting] = useState<string | null>(null)
+  const [testResults, setTestResults] = useState<Record<string, TestResult>>({})
   const [form] = Form.useForm()
 
   const load = useCallback(async () => {
@@ -45,9 +77,11 @@ export default function BillingChannelsPage() {
     try {
       const res = await billingOpsApi.listChannels()
       setChannels(res.channels ?? [])
+      setLoaded(true)
     } catch (err) {
       setError(errorMessage(err, '支付渠道加载失败'))
       setChannels([])
+      setLoaded(false)
     } finally {
       setLoading(false)
     }
@@ -55,15 +89,18 @@ export default function BillingChannelsPage() {
 
   useEffect(() => { void load() }, [load])
 
+  const selectedChannel = useMemo(
+    () => channels.find((item) => item.channel === selectedKey) || null,
+    [channels, selectedKey],
+  )
+
+  function selectChannel(channel: string) {
+    url.setParams({ channel: channel === selectedKey ? undefined : channel })
+  }
+
   function openConfig(channel: PaymentChannel) {
-    setConfigState({
-      channel,
-      values: {},
-      note: '',
-      reason: '',
-      error: null,
-    })
     form.resetFields()
+    setConfigState({ channel, note: '', reason: '', error: null })
   }
 
   async function submitConfig() {
@@ -105,14 +142,21 @@ export default function BillingChannelsPage() {
     setTesting(channel.channel)
     try {
       const res = await billingOpsApi.testChannel(channel.channel)
-      if (res.ok) {
-        message.success(res.detail || '渠道测试通过')
-      } else {
-        message.warning(res.detail || '渠道暂不可用')
-      }
+      const at = new Date().toISOString()
+      setTestResults((prev) => ({
+        ...prev,
+        [channel.channel]: { ok: Boolean(res.ok), detail: res.detail || '', at, available: Boolean(res.available) },
+      }))
+      if (res.ok) message.success(res.detail || '渠道测试通过')
+      else message.warning(res.detail || '渠道暂不可用')
       await load()
     } catch (err) {
-      message.error(errorMessage(err, '渠道测试失败'))
+      const detail = errorMessage(err, '渠道测试失败')
+      setTestResults((prev) => ({
+        ...prev,
+        [channel.channel]: { ok: false, detail, at: new Date().toISOString(), available: false },
+      }))
+      message.error(detail)
     } finally {
       setTesting(null)
     }
@@ -134,36 +178,54 @@ export default function BillingChannelsPage() {
     }
   }
 
+  function unavailableReason(channel: PaymentChannel): string {
+    const parts: string[] = []
+    if (!channel.enabled) parts.push('渠道未启用')
+    if (!channel.config_configured) parts.push('尚未配置凭据')
+    if (channel.note) parts.push(channel.note)
+    return parts.length ? parts.join('；') : '后端当前未返回可用性说明'
+  }
+
   const columns: ColumnsType<PaymentChannel> = [
     {
       title: '渠道',
       key: 'channel',
-      width: 220,
+      width: 230,
       render: (_, record) => (
         <div className="cq-ops-stack-tight">
-          <strong>{CHANNEL_LABEL[record.channel] ?? record.name}</strong>
+          <strong>{channelLabel(record.channel)}</strong>
           <div className="cq-ops-inline-muted">
             <span className="cq-ops-code">{record.channel}</span>
           </div>
-          <div className="cq-ops-inline-muted">{record.note}</div>
+          <div className="cq-ops-inline-muted">{record.note || '—'}</div>
         </div>
       ),
     },
     {
       title: '启用状态',
       key: 'enabled',
-      width: 130,
+      width: 110,
+      render: (_, record) => (
+        record.enabled ? <Tag color="green">已启用</Tag> : <Tag>未启用</Tag>
+      ),
+    },
+    {
+      title: '可用状态',
+      key: 'available',
+      width: 190,
       render: (_, record) => (
         <div className="cq-ops-stack-tight">
-          {record.enabled ? <Tag color="green">已启用</Tag> : <Tag>未启用</Tag>}
           {record.available ? <Tag color="blue">当前可用</Tag> : <Tag>不可用</Tag>}
+          {!record.available && (
+            <span className="cq-ops-inline-muted">{unavailableReason(record)}</span>
+          )}
         </div>
       ),
     },
     {
-      title: '密钥/凭据配置',
+      title: '凭据配置状态',
       key: 'config',
-      width: 160,
+      width: 150,
       render: (_, record) => (
         record.config_configured
           ? <Tag color="green">已配置（不回显）</Tag>
@@ -175,11 +237,12 @@ export default function BillingChannelsPage() {
       dataIndex: 'merchant_scope',
       key: 'merchant_scope',
       width: 110,
+      render: (value: string) => value || '—',
     },
     {
       title: '最近更新',
       key: 'updated',
-      width: 190,
+      width: 180,
       render: (_, record) => (
         <div className="cq-ops-stack-tight">
           <span>{formatDateTime(record.updated_at)}</span>
@@ -190,78 +253,86 @@ export default function BillingChannelsPage() {
     {
       title: '操作',
       key: 'actions',
-      width: 280,
+      width: 170,
       fixed: 'right',
-      render: (_, record) => {
-        if (!canManage) return <span className="cq-ops-inline-muted">只读（缺少 billing.payment.manage）</span>
-        return (
-          <Space size={6} wrap className="cq-ops-table-actions">
-            <Button size="small" onClick={() => openConfig(record)}>配置</Button>
-            <Button size="small" onClick={() => setLogChannel(record)}>变更记录</Button>
-            <Button
-              size="small"
-              loading={testing === record.channel}
-              onClick={() => void handleTest(record)}
-            >
-              测试
-            </Button>
-            {record.enabled ? (
-              <SensitiveAction
-                buttonText="停用"
-                size="small"
-                danger
-                title={`停用支付渠道：${CHANNEL_LABEL[record.channel] ?? record.channel}`}
-                description="停用后新支付下单/支付将不可用（已创建的支付交易仍按本地记录处理）。"
-                confirmText="确认停用"
-                onConfirm={(reason) => toggle(record, false, reason)}
-              />
-            ) : (
-              <Tooltip
-                title={record.available ? undefined : '渠道资质未就绪或测试替身开关未开启，后端会拒绝启用'}
-              >
-                <span>
-                  <SensitiveAction
-                    buttonText="启用"
-                    size="small"
-                    type="primary"
-                    disabled={!record.available && record.channel !== 'mock'}
-                    title={`启用支付渠道：${CHANNEL_LABEL[record.channel] ?? record.channel}`}
-                    description="真实渠道须在资质就绪后由后端校验通过方可启用；当前启停只写入本地渠道表，不伪造真实支付。"
-                    confirmText="确认启用"
-                    onConfirm={(reason) => toggle(record, true, reason)}
-                  />
-                </span>
-              </Tooltip>
-            )}
-          </Space>
-        )
-      },
+      render: (_, record) => (
+        <Space size={6} wrap>
+          <Button
+            size="small"
+            type={record.channel === selectedKey ? 'primary' : 'default'}
+            onClick={() => selectChannel(record.channel)}
+          >
+            {record.channel === selectedKey ? '收起详情' : '查看详情'}
+          </Button>
+          {canManage && (
+            <Button size="small" onClick={() => openConfig(record)}>配置凭据</Button>
+          )}
+        </Space>
+      ),
     },
   ]
 
   const fields = configState?.channel.schema?.fields ?? []
+  const testResult = selectedChannel ? testResults[selectedChannel.channel] : undefined
+
+  const historyItems: OperationHistoryItem[] = useMemo(() => {
+    if (!selectedChannel) return []
+    return [...(selectedChannel.change_log ?? [])].reverse().map((entry, index) => {
+      const described = describeChanges(entry.changes)
+      const title = described.lines.length > 0
+        ? described.lines.join('；')
+        : '渠道配置变更（未识别具体字段）'
+      return {
+        key: `${entry.at ?? 'entry'}-${index}`,
+        time: entry.at,
+        title,
+        description: (
+          <div className="cq-ops-stack-tight">
+            {entry.change_note && <span>变更说明：{entry.change_note}</span>}
+            <span>操作原因：{entry.reason || '—'}</span>
+            <span>操作人：{entry.by || '—'}</span>
+            <details>
+              <summary className="cq-ops-muted">查看原始变更数据</summary>
+              <pre className="cq-ops-code">{described.raw}</pre>
+            </details>
+          </div>
+        ),
+      }
+    })
+  }, [selectedChannel])
+
+  const summary = useMemo(() => ({
+    total: channels.length,
+    enabled: channels.filter((item) => item.enabled).length,
+    available: channels.filter((item) => item.available).length,
+    configured: channels.filter((item) => item.config_configured).length,
+  }), [channels])
 
   return (
     <div className="cq-ops-page">
-      <div className="cq-ops-page-header">
-        <div className="cq-ops-page-header-left">
-          <h2>支付渠道</h2>
-          <p className="cq-ops-page-desc">
-            平台支付渠道配置：字段 schema 由后端下发，密钥类凭据提交后加密存储且只写不回显；真实支付渠道资质（M-03）
-            未就绪时不可启用，测试替身仅在非生产验证时通过环境变量 + 启用开关同时生效。
-          </p>
-        </div>
-        <div className="cq-ops-page-actions">
-          <Button icon={<ReloadOutlined />} onClick={() => void load()}>刷新</Button>
-        </div>
-      </div>
+      <PageHeader
+        title="支付渠道"
+        description="平台支付渠道配置与运行状态：字段 schema 由后端下发，凭据加密存储且只写不回显；启用状态、可用状态、凭据配置状态为三个不同业务概念，分开展示。"
+        actions={<Button icon={<ReloadOutlined />} loading={loading} onClick={() => void load()}>刷新</Button>}
+      />
 
       <Alert
         type="info"
         showIcon
         title="密钥只写不回显"
-        description="渠道配置提交后经加密存储，页面与接口不回显密钥明文；变更记录只保留谁在何时改了什么字段，不记录密钥内容。与微信登录 provider、微信 AI 渠道配置彼此独立。"
+        description="配置提交后加密存储，页面与接口不回显明文；变更记录只保留谁在何时改了什么字段，不记录密钥内容；本页与微信登录 provider、微信 AI 渠道配置彼此独立。"
       />
+
+      <SummaryStrip
+        loading={loading && !loaded}
+        items={[
+          { key: 'total', label: '渠道数量', value: loaded ? summary.total : undefined, hint: '当前渠道配置条数', tone: 'primary' },
+          { key: 'enabled', label: '已启用', value: loaded ? summary.enabled : undefined, hint: 'enabled = true' },
+          { key: 'available', label: '当前可用', value: loaded ? summary.available : undefined, hint: '后端 channel_available 判定', tone: summary.available > 0 ? 'success' : 'default' },
+          { key: 'configured', label: '凭据已配置', value: loaded ? summary.configured : undefined, hint: '仅显示是否已配置，不回显内容' },
+        ]}
+      />
+
       {error && <Alert type="error" showIcon title={error} />}
 
       <Table<PaymentChannel>
@@ -271,11 +342,200 @@ export default function BillingChannelsPage() {
         dataSource={channels}
         pagination={false}
         scroll={{ x: 1200 }}
+        locale={{
+          emptyText: (
+            <div className="cq-ops-state-block">
+              <strong>暂无支付渠道配置</strong>
+              <span>渠道配置数据来自后端渠道表；请确认后端已初始化渠道种子数据。</span>
+            </div>
+          ),
+        }}
       />
+
+      {selectedChannel && (
+        <div className="cq-ops-stack">
+          <DetailPanel
+            title={`渠道详情：${channelLabel(selectedChannel.channel)}`}
+            description={(
+              <>
+                渠道标识 <span className="cq-ops-code">{selectedChannel.channel}</span>
+                {' '}· 当前查看来自列表选择（URL 参数 channel）
+              </>
+            )}
+            extra={canManage ? (
+              <Space wrap>
+                <Button onClick={() => openConfig(selectedChannel)}>配置凭据</Button>
+                <Button
+                  loading={testing === selectedChannel.channel}
+                  onClick={() => void handleTest(selectedChannel)}
+                >
+                  测试渠道
+                </Button>
+                {selectedChannel.enabled ? (
+                  <SensitiveAction
+                    buttonText="停用"
+                    danger
+                    title={`停用支付渠道：${channelLabel(selectedChannel.channel)}`}
+                    description="停用后新支付下单/支付将不可用（已创建的支付交易仍按本地记录处理）。"
+                    confirmText="确认停用"
+                    onConfirm={(reason) => toggle(selectedChannel, false, reason)}
+                  />
+                ) : (
+                  <Tooltip
+                    title={selectedChannel.available ? undefined : '渠道资质未就绪或测试替身开关未开启，后端会拒绝启用'}
+                  >
+                    <span>
+                      <SensitiveAction
+                        buttonText="启用"
+                        type="primary"
+                        disabled={!selectedChannel.available && selectedChannel.channel !== 'mock'}
+                        title={`启用支付渠道：${channelLabel(selectedChannel.channel)}`}
+                        description="真实渠道须在资质就绪后由后端校验通过方可启用；当前启停只写入本地渠道表，不伪造真实支付。"
+                        confirmText="确认启用"
+                        onConfirm={(reason) => toggle(selectedChannel, true, reason)}
+                      />
+                    </span>
+                  </Tooltip>
+                )}
+              </Space>
+            ) : (
+              <span className="cq-ops-inline-muted">只读（缺少 billing.payment.manage）</span>
+            )}
+          >
+            <div className="cq-ops-stack">
+              <Descriptions
+                bordered
+                size="small"
+                column={2}
+                items={[
+                  { key: 'name', label: '渠道名称', children: channelLabel(selectedChannel.channel) },
+                  { key: 'code', label: '渠道标识', children: <span className="cq-ops-code">{selectedChannel.channel}</span> },
+                  {
+                    key: 'enabled',
+                    label: '启用状态',
+                    children: selectedChannel.enabled ? <Tag color="green">已启用</Tag> : <Tag>未启用</Tag>,
+                  },
+                  {
+                    key: 'available',
+                    label: '可用状态',
+                    children: (
+                      <Space size={6} wrap>
+                        {selectedChannel.available ? <Tag color="blue">当前可用</Tag> : <Tag>不可用</Tag>}
+                        {!selectedChannel.available && (
+                          <span className="cq-ops-muted">{unavailableReason(selectedChannel)}</span>
+                        )}
+                      </Space>
+                    ),
+                  },
+                  {
+                    key: 'config',
+                    label: '凭据配置状态',
+                    children: selectedChannel.config_configured
+                      ? <Tag color="green">已配置（不回显）</Tag>
+                      : <Tag>未配置</Tag>,
+                  },
+                  { key: 'merchant_scope', label: '商家范围', children: selectedChannel.merchant_scope || '—' },
+                  {
+                    key: 'pay_methods',
+                    label: '支持的支付方式',
+                    span: 2,
+                    children: (
+                      <span className="cq-ops-muted">
+                        当前渠道接口未返回独立支付方式字段，仅返回渠道名称与商家范围；具体支付能力以后端渠道实现为准（接口缺口）。
+                      </span>
+                    ),
+                  },
+                  {
+                    key: 'updated',
+                    label: '最近更新',
+                    children: `${formatDateTime(selectedChannel.updated_at)} · ${selectedChannel.updated_by || '—'}`,
+                  },
+                  { key: 'note', label: '说明', children: selectedChannel.note || '—' },
+                ]}
+              />
+
+              <div className="cq-ops-section-title">配置参数（仅字段名，不展示值）</div>
+              {(selectedChannel.schema?.fields ?? []).length > 0 ? (
+                <div className="cq-ops-row">
+                  {(selectedChannel.schema?.fields ?? []).map((field) => (
+                    <Tag key={field} className="cq-ops-code">{field}</Tag>
+                  ))}
+                  <span className="cq-ops-muted">字段名由后端 schema 下发；提交后整体加密存储，页面不回显任何值。</span>
+                </div>
+              ) : (
+                <div className="cq-ops-muted">
+                  该渠道未定义配置字段（schema 为空）；{selectedChannel.config_configured ? '当前已有已配置凭据。' : '当前未配置凭据。'}
+                </div>
+              )}
+            </div>
+          </DetailPanel>
+
+          <div className="cq-ops-split">
+            <DetailPanel
+              title="渠道测试"
+              description="测试接口为即时请求，结果来自后端返回；后端未持久化测试历史，刷新页面后无法恢复本次记录。"
+            >
+              <div className="cq-ops-stack">
+                {testResult ? (
+                  <Alert
+                    type={testResult.ok ? 'success' : 'warning'}
+                    showIcon
+                    title={testResult.ok ? '本次测试通过' : '本次测试未通过'}
+                    description={(
+                      <div className="cq-ops-stack-tight">
+                        <span>{testResult.detail || '—'}</span>
+                        <span className="cq-ops-inline-muted">
+                          测试时间：{formatDateTime(testResult.at)} · 接口返回 available={String(testResult.available)}
+                        </span>
+                      </div>
+                    )}
+                  />
+                ) : (
+                  <div className="cq-ops-state-block">
+                    <strong>尚未在本次会话测试该渠道</strong>
+                    <span>{canManage ? '点击右上角「测试渠道」调用后端测试接口并展示真实返回结果。' : '当前账号缺少 billing.payment.manage 权限，不可执行测试。'}</span>
+                  </div>
+                )}
+                <div className="cq-ops-form-hint">
+                  接口缺口：渠道列表接口当前未返回最近测试时间/结果，也没有测试历史查询接口；仅能展示本次操作的即时反馈。
+                </div>
+              </div>
+            </DetailPanel>
+
+            <DetailPanel title="关联业务入口">
+              <RelatedLinks
+                items={[
+                  {
+                    key: 'orders',
+                    title: '订单管理',
+                    description: '按当前渠道筛选订单（订单列表接口支持 channel 精确筛选）',
+                    meta: `channel=${selectedChannel.channel}`,
+                    onClick: () => navigate(opsLink('/billing/orders', { channel: selectedChannel.channel })),
+                  },
+                  {
+                    key: 'refunds',
+                    title: '退款管理',
+                    description: '进入退款列表（退款列表接口暂不支持按支付渠道筛选，不伪造渠道筛选效果）',
+                    meta: '无渠道筛选参数',
+                    onClick: () => navigate(opsLink('/billing/refunds')),
+                  },
+                ]}
+              />
+            </DetailPanel>
+          </div>
+
+          <DetailPanel
+            title={`变更历史（最近 ${(selectedChannel.change_log ?? []).length} 条）`}
+            description="来自渠道 change_log，仅保留操作人、时间、原因、说明与变更字段摘要，不含任何凭据明文。"
+          >
+            <OperationHistory items={historyItems} emptyText="暂无变更记录" />
+          </DetailPanel>
+        </div>
+      )}
 
       <Modal
         open={Boolean(configState)}
-        title={configState ? `配置支付渠道：${CHANNEL_LABEL[configState.channel.channel] ?? configState.channel.channel}` : '配置支付渠道'}
+        title={configState ? `配置支付渠道：${channelLabel(configState.channel.channel)}` : '配置支付渠道'}
         okText="保存配置"
         cancelText="取消"
         confirmLoading={saving}
@@ -290,11 +550,11 @@ export default function BillingChannelsPage() {
               type="warning"
               showIcon
               title="提交将整体替换该渠道已保存的配置"
-              description="为避免部分覆盖导致密钥缺失，请填写全部字段后一次性提交；已保存的明文不会回显，留空字段不会被提交。"
+              description="为避免部分覆盖导致密钥缺失，请填写全部字段后一次性提交；已保存的明文不会回显，留空字段不会被提交。变更会写入计费审计与渠道变更记录。"
             />
-            <Form form={form} layout="vertical">
+            <Form form={form} layout="vertical" autoComplete="off">
               {fields.length === 0 && (
-                <div className="cq-ops-muted">该渠道未定义配置字段（schema 为空）。</div>
+                <div className="cq-ops-muted">该渠道未定义配置字段（schema 为空），当前无法通过此表单提交凭据。</div>
               )}
               {fields.map((field) => (
                 <Form.Item
@@ -302,7 +562,7 @@ export default function BillingChannelsPage() {
                   label={`${field}（密钥/凭据，只写不回显）`}
                   name={field}
                 >
-                  <Input.Password autoComplete="off" placeholder="输入后提交保存，不会回显" />
+                  <Input.Password autoComplete="new-password" placeholder="输入后提交保存，不会回显" />
                 </Form.Item>
               ))}
               <Form.Item label="变更说明（可选）">
@@ -326,40 +586,6 @@ export default function BillingChannelsPage() {
           </div>
         )}
       </Modal>
-
-      <Drawer
-        open={Boolean(logChannel)}
-        title={logChannel ? `变更记录：${CHANNEL_LABEL[logChannel.channel] ?? logChannel.channel}` : '变更记录'}
-        width={560}
-        onClose={() => setLogChannel(null)}
-        destroyOnHidden
-      >
-        {logChannel && (
-          <div className="cq-ops-stack">
-            {(logChannel.change_log ?? []).length === 0 && (
-              <div className="cq-ops-muted">暂无变更记录。</div>
-            )}
-            {[...(logChannel.change_log ?? [])].reverse().map((entry, index) => (
-              <div key={`${entry.at ?? 'entry'}-${index}`} className="cq-ops-provider-card">
-                <div className="cq-ops-provider-card-body">
-                  <div className="cq-ops-provider-card-name">
-                    {formatDateTime(entry.at)} · {entry.by || '—'}
-                  </div>
-                  {entry.change_note && (
-                    <div className="cq-ops-provider-card-desc">{entry.change_note}</div>
-                  )}
-                  {entry.reason && (
-                    <div className="cq-ops-muted">原因：{entry.reason}</div>
-                  )}
-                  <pre className="cq-ops-code">
-                    {JSON.stringify(entry.changes ?? [], null, 2)}
-                  </pre>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </Drawer>
     </div>
   )
 }

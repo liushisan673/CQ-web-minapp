@@ -19,6 +19,11 @@ skills:
 tools:
   allowed:
     - kb.search
+    - kb.read
+    - asset.search
+    - asset.read
+    - asset.export
+    - asset.materialize
   connectors: []
   model_preference: cloud
 handoff:

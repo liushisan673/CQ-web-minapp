@@ -25,7 +25,7 @@ logger = logging.getLogger("cangqing_product.runtime.kernel.knowledge.retrieval"
 KEY = "retrieval"
 
 EMBEDDING_PROVIDERS = [
-    {"id": "local_onnx", "name": "内置本地 ONNX（all-MiniLM-L6-v2，离线）"},
+    {"id": "local_onnx", "name": "内置本地 ONNX（BGE-small-zh-v1.5，离线）"},
     {"id": "ollama", "name": "Ollama（本地/内网）"},
 ]
 
@@ -40,11 +40,15 @@ LEGACY_VECTOR_BACKENDS = {"local": "chroma"}
 
 DEFAULT_EMBEDDING = {
     "provider": "local_onnx",
-    "model": "all-MiniLM-L6-v2",
+    "model": "BAAI/bge-small-zh-v1.5",
     "base_url": "http://localhost:11434",
     "timeout": 20,
     "model_dir": "",
-    "max_tokens": 256,
+    "max_tokens": 512,
+    "dimension": 0,
+    "pooling": "",
+    "query_prefix": "",
+    "model_version": "",
 }
 
 DEFAULT_VECTOR = {
@@ -104,22 +108,52 @@ class RetrievalSettingsStore:
         provider = _normalize_provider(raw_provider)
         model = str(item.get("model") or "").strip()
         if provider == "local_onnx":
-            # 旧 hash 配置（或未填模型名）映射到新默认模型
+            # 旧 hash 配置（或未填模型名）映射到新默认模型（WP11：BGE-small-zh-v1.5）
             if raw_provider == "hash" or not model:
                 model = str(DEFAULT_EMBEDDING["model"])
+        default_tokens = int(DEFAULT_EMBEDDING["max_tokens"])
+        if provider == "local_onnx":
+            try:
+                from cangqing_product.runtime.kernel.llm.embeddings import get_model_preset
+
+                preset_tokens = int(get_model_preset(model).get("max_tokens") or 0)
+                if preset_tokens:
+                    default_tokens = preset_tokens
+            except Exception:  # noqa: BLE001
+                pass
+        stored_tokens = item.get("max_tokens")
+        resolved_tokens = int(stored_tokens) if stored_tokens not in (None, "", 0) else default_tokens
+        preset: dict[str, Any] = {}
+        if provider == "local_onnx":
+            try:
+                from cangqing_product.runtime.kernel.llm.embeddings import get_model_preset
+
+                preset = get_model_preset(model)
+            except Exception:  # noqa: BLE001
+                preset = {}
+        stored_dim = item.get("dimension")
+        resolved_dim = (
+            int(stored_dim) if stored_dim not in (None, "", 0)
+            else int(preset.get("dimension") or 0)
+        )
+        stored_pooling = str(item.get("pooling") or "").strip().lower()
+        resolved_pooling = stored_pooling or str(preset.get("pooling") or "").strip().lower()
+        stored_prefix = item.get("query_prefix")
+        resolved_prefix = (
+            str(stored_prefix) if stored_prefix not in (None, "")
+            else str(preset.get("query_prefix") or "")
+        )
         return {
             "provider": provider,
             "model": model,
             "base_url": str(item.get("base_url") or DEFAULT_EMBEDDING["base_url"]).rstrip("/"),
             "timeout": int(item.get("timeout") or DEFAULT_EMBEDDING["timeout"]),
             "model_dir": str(item.get("model_dir") or "").strip(),
-            "max_tokens": max(
-                16,
-                min(
-                    int(item.get("max_tokens") or DEFAULT_EMBEDDING["max_tokens"]),
-                    512,
-                ),
-            ),
+            "max_tokens": max(16, min(resolved_tokens, 8192)),
+            "dimension": max(0, min(resolved_dim, 16384)),
+            "pooling": resolved_pooling,
+            "query_prefix": resolved_prefix,
+            "model_version": str(item.get("model_version") or preset.get("model_version") or "").strip(),
         }
 
     def vector(self) -> dict[str, Any]:
@@ -173,8 +207,21 @@ class RetrievalSettingsStore:
         _, updated_at = self._raw()
         embedding = self.embedding()
         vector = self.vector()
+        try:
+            from cangqing_product.runtime.kernel.llm.embeddings import EMBEDDING_MODEL_PRESETS
+
+            presets = [
+                {"id": key, **value}
+                for key, value in EMBEDDING_MODEL_PRESETS.items()
+            ]
+        except Exception:  # noqa: BLE001
+            presets = []
         return {
-            "embedding": {**embedding, "providers": EMBEDDING_PROVIDERS},
+            "embedding": {
+                **embedding,
+                "providers": EMBEDDING_PROVIDERS,
+                "model_presets": presets,
+            },
             "vector": {**vector, "backends": VECTOR_BACKENDS},
             "hybrid": self.hybrid(),
             "rerank": self.rerank(),
@@ -189,7 +236,11 @@ class RetrievalSettingsStore:
         embedding_base_url: str = "",
         embedding_timeout: int = 20,
         embedding_model_dir: str = "",
-        embedding_max_tokens: int = 256,
+        embedding_max_tokens: int = 0,
+        embedding_dimension: int = 0,
+        embedding_pooling: str = "",
+        embedding_query_prefix: str = "",
+        embedding_model_version: str = "",
         vector_backend: str = "chroma",
         vector_url: str = "",
         vector_timeout: int = 30,
@@ -226,6 +277,26 @@ class RetrievalSettingsStore:
 
             cipher = CredentialCipher().encrypt(str(rerank_api_key).strip())
 
+        # WP11：未显式传入的模型参数按模型预设补齐（默认 BGE small zh：512/cls/query 前缀），
+        # 显式传入的值保持兼容（如旧测试 save(MiniLM) 仍按 MiniLM 预设 256/mean）。
+        preset: dict[str, Any] = {}
+        if provider == "local_onnx":
+            try:
+                from cangqing_product.runtime.kernel.llm.embeddings import get_model_preset
+
+                preset = get_model_preset(model)
+            except Exception:  # noqa: BLE001
+                preset = {}
+        resolved_max_tokens = int(embedding_max_tokens or preset.get("max_tokens") or DEFAULT_EMBEDDING["max_tokens"])
+        resolved_dimension = int(embedding_dimension or preset.get("dimension") or 0)
+        resolved_pooling = str(embedding_pooling or preset.get("pooling") or "").strip().lower()
+        resolved_prefix = (
+            str(embedding_query_prefix)
+            if str(embedding_query_prefix or "") != ""
+            else str(preset.get("query_prefix") or "")
+        )
+        resolved_version = str(embedding_model_version or preset.get("model_version") or "").strip()
+
         value = {
             "embedding": {
                 "provider": provider,
@@ -236,7 +307,11 @@ class RetrievalSettingsStore:
                 ),
                 "timeout": max(3, min(int(embedding_timeout), 120)),
                 "model_dir": str(embedding_model_dir or "").strip(),
-                "max_tokens": max(16, min(int(embedding_max_tokens or 256), 512)),
+                "max_tokens": max(16, min(resolved_max_tokens, 8192)),
+                "dimension": max(0, min(resolved_dimension, 16384)),
+                "pooling": resolved_pooling,
+                "query_prefix": resolved_prefix,
+                "model_version": resolved_version,
             },
             "vector": {
                 "backend": vector_value,

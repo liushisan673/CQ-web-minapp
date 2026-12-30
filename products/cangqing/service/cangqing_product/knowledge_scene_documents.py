@@ -55,7 +55,7 @@ _TEXT_EXTENSIONS = (".txt", ".md", ".markdown", ".csv", ".json", ".yaml", ".yml"
 _DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 _XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 _IDEM_RE = re.compile(r"^[\x21-\x7e]{8,128}$")
-PIPELINE_VERSION = "v1"
+PIPELINE_VERSION = "v2"
 
 
 def _env_int(name: str, default: int, minimum: int = 1, maximum: int = 10000) -> int:
@@ -69,19 +69,27 @@ def _env_int(name: str, default: int, minimum: int = 1, maximum: int = 10000) ->
 
 
 def max_upload_bytes() -> int:
-    return _env_int("CQ_O5_KNOWLEDGE_MAX_UPLOAD_MB", 50, 1, 1024) * 1024 * 1024
+    return _env_int("CQ_O5_KNOWLEDGE_MAX_UPLOAD_MB", 200, 1, 2048) * 1024 * 1024
 
 
 def max_pdf_pages() -> int:
-    return _env_int("CQ_O5_KNOWLEDGE_MAX_PDF_PAGES", 80, 1, 2000)
+    from cangqing_product.runtime.kernel.knowledge.parsing import settings as parsing_settings
+
+    legacy = os.environ.get("CQ_KB_MAX_PDF_PAGES", "").strip()
+    if legacy and not os.environ.get("CQ_O5_KNOWLEDGE_MAX_PDF_PAGES", "").strip():
+        try:
+            return max(1, min(int(legacy), 10000))
+        except ValueError:
+            pass
+    return parsing_settings.max_pdf_pages()
 
 
 def max_zip_uncompressed_bytes() -> int:
-    return _env_int("CQ_O5_KNOWLEDGE_MAX_UNCOMPRESSED_MB", 200, 1, 4096) * 1024 * 1024
+    return _env_int("CQ_O5_KNOWLEDGE_MAX_UNCOMPRESSED_MB", 500, 1, 4096) * 1024 * 1024
 
 
 def max_zip_entries() -> int:
-    return _env_int("CQ_O5_KNOWLEDGE_MAX_ZIP_ENTRIES", 5000, 1, 20000)
+    return _env_int("CQ_O5_KNOWLEDGE_MAX_ZIP_ENTRIES", 10000, 1, 50000)
 
 
 def _now() -> str:
@@ -228,7 +236,8 @@ _RUN_COLUMNS = (
     "id, tenant_id, scene_id, knowledge_base_id, document_id, document_version_id, "
     "job_id, status, progress, stage, attempt, idempotency_key, pipeline_version, "
     "parser_result, chunk_count, embedding_count, vector_indexed_count, fts_indexed_count, "
-    "retrieval_health, error_code, error_message, started_at, finished_at, created_at, updated_at"
+    "retrieval_health, error_code, error_message, started_at, finished_at, created_at, updated_at, "
+    "total_pages, processed_pages, structured_ref, embedding_profile"
 )
 
 
@@ -306,7 +315,10 @@ def _run_dict(row: tuple[Any, ...]) -> dict[str, Any]:
     data = dict(zip(keys, values))
     data["progress"] = int(data.get("progress") or 0)
     data["attempt"] = int(data.get("attempt") or 0)
-    for key in ("chunk_count", "embedding_count", "vector_indexed_count", "fts_indexed_count"):
+    for key in (
+        "chunk_count", "embedding_count", "vector_indexed_count", "fts_indexed_count",
+        "total_pages", "processed_pages",
+    ):
         data[key] = int(data.get(key) or 0)
     data["parser_result"] = loads(data.get("parser_result"), {})
     data.pop("tenant_id", None)
@@ -572,6 +584,22 @@ def upload_document(
             db, tenant_id, scene_id, base_id, document_id, version_id, ref,
         )
         raise
+    # WP12：为文档创建/同步统一资产映射（失败不阻断上传，后续列表/回填会自愈）
+    try:
+        from cangqing_product import knowledge_assets as asset_mod
+
+        asset_mod.sync_document_asset(db, tenant_id, scene_id, document_id, actor=actor[:128])
+    except Exception:  # noqa: BLE001
+        pass
+    # WP13：按文档 metadata 约定字段自动归类教材目录（失败不阻断上传）
+    try:
+        from cangqing_product import knowledge_standards as standards_mod
+
+        standards_mod.classify_document(
+            db, tenant_id, scene_id, document_id, actor=actor[:128], mode="auto",
+        )
+    except Exception:  # noqa: BLE001
+        pass
     return {
         "document_id": document_id,
         "version_id": version_id,

@@ -371,8 +371,20 @@ def ensure_synced(db: Any) -> dict[str, int]:
 
     indexed = _indexed_docs_by_collection(db)
     all_collections = set(expected) | set(indexed)
+    # O5 场景 FTS collection 由 knowledge_ingestion 独立维护（格式 tenant:scene:base），
+    # 不属于 legacy knowledge_document 对齐范围，必须跳过，避免启动时被当成孤儿误删。
+    try:
+        scene_rows = db.query("SELECT tenant_id, scene_id, id FROM knowledge_base")
+        scene_collections = {
+            f"{str(tenant or 'default')}:{str(scene_id)}:{str(base_id)}"
+            for tenant, scene_id, base_id in scene_rows
+        }
+    except Exception:  # noqa: BLE001 - 旧库未迁移/场景表不可读时按格式兜底
+        scene_collections = set()
     rebuilt = 0
     for collection in sorted(all_collections):
+        if collection in scene_collections or str(collection).count(":") >= 2:
+            continue
         if expected.get(collection, set()) == indexed.get(collection, set()):
             continue
         owner = owners.get(collection)

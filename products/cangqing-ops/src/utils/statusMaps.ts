@@ -143,15 +143,38 @@ export const BILLING_PAYMENT_STATUS_MAP: Record<string, string> = {
 
 export const BILLING_REFUND_STATUS_MAP: Record<string, string> = {
   pending_review: '待审核',
-  approved: '已通过',
-  rejected: '已驳回',
+  approved: '已通过待执行',
   processing: '处理中',
+  pending_confirm: '结果待确认',
+  reclaim_failed: '积分回收失败',
+  rejected: '已驳回',
+  cancelled: '已取消',
+  expired: '已超期关闭',
   completed: '已完成',
   failed: '失败',
 }
 
+export const BILLING_REVIEW_STATUS_MAP: Record<string, string> = {
+  pending: '待审核',
+  approved: '审核通过',
+  rejected: '审核拒绝',
+}
+
+export const BILLING_ORIGIN_MAP: Record<string, string> = {
+  user: '用户申请',
+  ops: '运营发起',
+}
+
+export const BILLING_FREEZE_STATUS_MAP: Record<string, string> = {
+  frozen: '冻结中',
+  reclaimed: '已回收',
+  released: '已解除',
+}
+
 export const BILLING_AXIS_STATUS_MAP: Record<string, string> = {
   pending: '待处理',
+  processing: '处理中',
+  unknown: '结果待确认',
   succeeded: '成功',
   skipped: '已跳过（无剩余可回收）',
   failed: '失败',
@@ -167,6 +190,7 @@ export const RECON_DIFF_TYPE_MAP: Record<string, string> = {
   missing_transaction: '缺少支付交易',
   missing_order: '缺少对应订单',
   status_mismatch: '状态不一致',
+  missing_in_external: '外部账单缺失',
 }
 
 export const RECON_DIFF_STATUS_MAP: Record<string, string> = {
@@ -212,6 +236,29 @@ export const BILLING_RESERVATION_STATUS_MAP: Record<string, string> = {
   settled: '已结算',
   expired: '已过期',
   reserved_partial: '部分结算',
+}
+
+/** 履约 Outbox 事件状态（订单积分到账链路）。 */
+export const BILLING_FULFILLMENT_STATUS_MAP: Record<string, string> = {
+  pending: '待执行',
+  processing: '处理中',
+  succeeded: '已完成',
+  failed: '失败',
+}
+
+/** 积分批次状态（后端使用 active / depleted，另兼容 expired 等历史值）。 */
+export const BILLING_LOT_STATUS_MAP: Record<string, string> = {
+  active: '有效',
+  depleted: '已用完',
+  exhausted: '已用完',
+  expired: '已过期',
+  frozen: '已冻结',
+}
+
+/** 退款处置说明中的处置方式（对账差异）。 */
+export const RECON_RESOLUTION_TYPE_MAP: Record<string, string> = {
+  mark_resolved: '标记已处置',
+  manual_adjust: '人工调整',
 }
 
 export function statusLabel(

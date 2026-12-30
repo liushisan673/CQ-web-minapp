@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
-  App, Button, Input, InputNumber, Modal, Select, Spin, Table, Tabs, Tag, Tooltip,
+  App, Button, Input, Modal, Select, Spin, Table, Tabs, Tag, Tooltip,
 } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import {
@@ -96,7 +96,6 @@ export default function BillingPage() {
   const [refundsLoading, setRefundsLoading] = useState(false)
   const [refundOrder, setRefundOrder] = useState<BillingOrder | null>(null)
   const [refundReason, setRefundReason] = useState('')
-  const [refundAmount, setRefundAmount] = useState<number | null>(null)
   const [refundSubmitting, setRefundSubmitting] = useState(false)
   const [refundError, setRefundError] = useState('')
   const [refundTip, setRefundTip] = useState('')
@@ -357,9 +356,23 @@ export default function BillingPage() {
   function openRefund(order: BillingOrder) {
     setRefundOrder(order)
     setRefundReason('')
-    setRefundAmount(null)
     setRefundError('')
     setRefundTip('')
+  }
+
+  async function cancelRefund(refundId: string) {
+    try {
+      const res = await api.billingCancelRefund(refundId, '用户取消退款申请')
+      if (res.status === 'cancelled') {
+        message.success('退款申请已取消，积分冻结已解除')
+      } else {
+        message.info(res.detail || res.status)
+      }
+      await loadRefunds()
+      await loadOrders()
+    } catch (caught) {
+      message.error((caught as Error).message || '取消退款申请失败')
+    }
   }
 
   async function submitRefund() {
@@ -373,14 +386,12 @@ export default function BillingPage() {
     setRefundError('')
     setRefundTip('')
     try {
-      const amountCents = refundAmount !== null && refundAmount > 0
-        ? Math.round(refundAmount * 100)
-        : null
-      const res = await api.billingCreateRefund(refundOrder.order_id, reason, amountCents)
+      const res = await api.billingCreateRefund(refundOrder.order_id, reason)
       if (res.status === 'created') {
         setRefundTip(
-          `退款申请已提交，预估可退 ${formatCents(res.max_refundable_cents ?? refundOrder.amount_cents)}；`
-          + (res.estimate_note || '计费可能延迟，实际以到账金额为准；通过后一般 5 个工作日内原路退回'),
+          `退款申请已提交，后端按未消费基础积分计算可退 ${formatCents(res.max_refundable_cents ?? refundOrder.amount_cents)}，`
+          + '套餐剩余基础积分已冻结，待运营审核；'
+          + (res.estimate_note || '通过后一般 5 个工作日内原路退回'),
         )
         await loadRefunds()
         await loadOrders()
@@ -602,8 +613,37 @@ export default function BillingPage() {
         </div>
       ),
     },
-    { title: '原因', dataIndex: 'reason', key: 'reason', render: (v: string) => v || '—' },
+    {
+      title: '原因 / 进度说明',
+      key: 'reason',
+      render: (_, r) => (
+        <div>
+          <div>{r.reason || '—'}</div>
+          {r.review_reason && <div className="cq-muted">审核原因：{r.review_reason}</div>}
+          {r.close_reason && <div className="cq-muted">关闭原因：{r.close_reason}</div>}
+          {r.channel_error_message && r.status !== 'completed' && (
+            <div className="cq-muted">支付退款：{r.channel_error_message}</div>
+          )}
+          {r.credit_reclaim_error && r.credit_reclaim_status !== 'succeeded' && (
+            <div className="cq-muted">积分回收：{r.credit_reclaim_error}</div>
+          )}
+          {r.expires_at && ['pending_review', 'approved'].includes(r.status) && (
+            <div className="cq-muted">有效期至：{fmtTime(r.expires_at)}</div>
+          )}
+        </div>
+      ),
+    },
     { title: '时间', dataIndex: 'created_at', key: 'time', width: 160, render: (v: string) => fmtTime(v) },
+    {
+      title: '操作',
+      key: 'actions',
+      width: 100,
+      render: (_, r) => (
+        r.can_cancel
+        ? <Button size="small" danger onClick={() => void cancelRefund(r.refund_id)}>取消申请</Button>
+        : '—'
+      ),
+    },
   ]
 
   async function resumePay(order: BillingOrder) {
@@ -1081,21 +1121,10 @@ export default function BillingPage() {
         {refundOrder && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div className="cq-card-desc">
-              订单金额 {formatCents(refundOrder.amount_cents, refundOrder.currency)}。退款规则：已消耗积分对应金额不支持自动退款；
-              超过 12 个月的订单不支持自动退款；同一账号同时仅允许一笔处理中退款申请；支付退款成功后才会回收对应积分；
-              通过后一般 5 个工作日内原路退回。可退金额为预估，实际以到账为准。
-            </div>
-            <div>
-              <div className="cq-muted">退款金额（元，留空表示按系统预估可退金额申请）</div>
-              <InputNumber
-                style={{ width: '100%' }}
-                min={0.01}
-                step={1}
-                precision={2}
-                value={refundAmount ?? undefined}
-                onChange={(v) => setRefundAmount(v === null ? null : Number(v))}
-                placeholder="留空由系统按规则计算可退金额"
-              />
+              订单金额 {formatCents(refundOrder.amount_cents, refundOrder.currency)}。退款规则：只退还未消费基础积分对应金额，
+              赠送积分不退款；每个套餐订单一次性退还当前可退款金额（金额由后端计算，不支持指定部分退款）；剩余基础积分为 0 时不可申请；
+              超过 12 个月的订单不支持退款；申请提交后立即冻结该套餐剩余基础积分，7 天内未完成审核与渠道受理将自动关闭并解冻；
+              支付退款成功后才会回收被冻结的积分；审核拒绝后积分冻结解除，可重新申请。
             </div>
             <div>
               <div className="cq-muted">退款原因（必填）</div>

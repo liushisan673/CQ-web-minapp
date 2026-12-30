@@ -1,0 +1,73 @@
+{
+  "stage": "O5 WP07-WP10",
+  "date": "2026-12-30",
+  "hardware": {
+    "cpu": "Intel(R) Core(TM) Ultra 5 225 / 10 cores / 10 logical processors",
+    "memory_gb": 15.38,
+    "os": "Windows 11 家庭版 中文版 10.0.26300",
+    "gpu": "none (CPU inference)"
+  },
+  "runtime": {
+    "python": "3.14.6",
+    "onnxruntime": "1.32.0",
+    "rapidocr-onnxruntime": "1.2.3",
+    "chromadb": "1.5.9",
+    "pypdf": "7.4.2",
+    "pypdfium2": "5.16.1",
+    "python-docx": "1.2.0",
+    "openpyxl": "3.1.5",
+    "numpy": "2.5.5",
+    "tokenizers": "0.23.3",
+    "psycopg": "3.3.10"
+  },
+  "models": {
+    "minilm": {
+      "name": "all-MiniLM-L6-v2",
+      "dir": "products/cangqing/deploy/models/all-MiniLM-L6-v2/onnx",
+      "dimension": 384,
+      "pooling": "mean",
+      "max_tokens": 256,
+      "query_prefix": "",
+      "model_version": "sentence-transformers/all-MiniLM-L6-v2"
+    },
+    "bge_small_zh": {
+      "name": "BAAI/bge-small-zh-v1.5",
+      "dir": ".runtime/models/bge-small-zh-v1.5/onnx",
+      "dimension": 512,
+      "pooling": "cls",
+      "max_tokens": 512,
+      "query_prefix": "为这个句子生成表示以用于检索相关文章：",
+      "model_version": "bge-small-zh-v1.5"
+    },
+    "bge_m3": "not loaded / not tested",
+    "mineru": "not deployed / not configured (license additional terms pending legal review)"
+  },
+  "env_params": {
+    "CQ_KB_ONNX_THREADS": "(unset / onnxruntime default)",
+    "CQ_KB_OCR_CONCURRENCY": "1 (default)",
+    "CQ_KB_OCR_DPI": "160 (default)",
+    "CQ_KB_OCR_ENABLED": "1 except failure-injection tests",
+    "CQ_KB_OCR_IMAGES": "0 for WP08 corpus ingestion and WP09 DOCX structural parse; PDF scanned pages OCR still enabled; DOCX image OCR separately sampled with 40 real images",
+    "CQ_KB_EMBED_BATCH_SIZE": "32 (default)",
+    "CQ_BACKGROUND_JOB_CONCURRENCY": "2 for WP10 stability",
+    "CQ_KB_CHUNK_TARGET_CHARS": "260 (fixed for both models)",
+    "CQ_KB_CHUNK_MAX_CHARS": "330 (fixed for both models)",
+    "CQ_KB_CHUNK_OVERLAP_CHARS": "40",
+    "CQ_KB_TABLE_ROWS_PER_CHUNK": "10",
+    "CQ_KB_MAX_CHUNKS_PER_DOC": "20000 (default 2000 truncates large DOCX at ~40% content)",
+    "CQ_O5_KNOWLEDGE_MAX_PDF_PAGES": "600 (default 500 rejects the 548-page real textbook)",
+    "CQ_KB_PDF_ENGINE": "auto"
+  },
+  "retrieval_eval": {
+    "modes": ["vector", "hybrid"],
+    "top_k": 10,
+    "candidate_k": 30,
+    "rrf_k": 60,
+    "vector_weight": 1.0,
+    "keyword_weight": 1.0,
+    "rerank_enabled": false,
+    "passes": "forward + reverse order, per-question best rank for quality, all samples for latency",
+    "questions": 51,
+    "ground_truth": "manual annotation: evidence_quotes matched against chunk text; 2 chapter_locate questions use page-range fallback (no model output used)"
+  }
+}

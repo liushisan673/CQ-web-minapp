@@ -18,7 +18,7 @@ from cangqing_product.runtime.storage.tenant import normalize_tenant_id, tenant_
 logger = logging.getLogger("cangqing_product.runtime.kernel.knowledge.migrate")
 
 STATE_BACKEND = "chroma"
-DEFAULT_EMBEDDING_MODEL = "all-MiniLM-L6-v2"
+DEFAULT_EMBEDDING_MODEL = "BAAI/bge-small-zh-v1.5"
 
 
 def _now() -> str:

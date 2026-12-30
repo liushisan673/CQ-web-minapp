@@ -22,6 +22,7 @@ export type ModelProvider = {
   base_url: string
   api_key_set: boolean
   models: string[]
+  disabled_models?: string[]
   default_model: string | null
   enabled: boolean
   is_default: boolean
@@ -112,4 +113,36 @@ export const opsModelsApi = {
       json: { api_key: apiKey },
       headers: reasonHeaders(reason),
     }),
+  listModels: (signal?: AbortSignal) =>
+    request<{ items: ModelCatalogItem[]; total: number }>('/api/ops/models', { signal }),
+  toggleModel: (providerId: string, model: string, enabled: boolean, reason: string) =>
+    request<{
+      provider_id: string
+      model: string
+      model_enabled: boolean
+      enabled: boolean
+      disabled_models: string[]
+      is_default_model: boolean
+    }>(`/api/ops/models/${enc(providerId)}/${encodeURIComponent(model)}`, {
+      method: 'PATCH',
+      json: { enabled },
+      headers: reasonHeaders(reason),
+    }),
+  setModelDefault: (providerId: string, model: string, reason: string) =>
+    request<{ provider: ModelProvider }>(
+      `/api/ops/models/${enc(providerId)}/${encodeURIComponent(model)}/default`,
+      { method: 'POST', headers: reasonHeaders(reason) },
+    ),
+}
+
+export type ModelCatalogItem = {
+  provider_id: string
+  provider_name: string
+  template_id?: string
+  model: string
+  enabled: boolean
+  model_enabled: boolean
+  provider_enabled: boolean
+  is_default_model: boolean
+  provider_is_default: boolean
 }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Alert,
   App,
+  AutoComplete,
   Button,
   Card,
   Collapse,
@@ -12,10 +13,12 @@ import {
   InputNumber,
   List,
   Modal,
+  Progress,
   Radio,
   Select,
   Space,
   Statistic,
+  Switch,
   Table,
   Tabs,
   Tag,
@@ -33,6 +36,8 @@ import {
   type KnowledgeIngestRun,
   type KnowledgeScene,
   type KnowledgeVersion,
+  type AssetAuthConfig,
+  type AssetHubMeta,
   type MetadataSchemaResponse,
   type RetrievalConfigResponse,
   type RetrievalHealth,
@@ -42,14 +47,28 @@ import { useAuth } from '../../auth/AuthContext'
 import EmptyState from '../../components/common/EmptyState'
 import ErrorState from '../../components/common/ErrorState'
 import SensitiveAction from '../../components/sensitive/SensitiveAction'
+import SceneAssets from './SceneAssets'
+import SceneExams from './SceneExams'
+import SceneGraph from './SceneGraph'
+import SceneImages from './SceneImages'
+import SceneAssetQuality from './SceneAssetQuality'
+import SceneQualityBoard from './SceneQualityBoard'
+import SceneStandards from './SceneStandards'
+import SceneTextbooks from './SceneTextbooks'
 import { navigate } from '../../router/hash'
 import { formatDateTime } from '../../utils/format'
 
-type SectionKey = 'overview' | 'bases' | 'jobs' | 'retrieval-test' | 'agents' | 'settings' | 'quality'
+type SectionKey = 'overview' | 'bases' | 'assets' | 'standards' | 'textbooks' | 'images' | 'exams' | 'graph' | 'jobs' | 'retrieval-test' | 'agents' | 'settings' | 'quality'
 
 const SECTIONS: Array<{ key: SectionKey; label: string }> = [
   { key: 'overview', label: '概览' },
   { key: 'bases', label: '知识库' },
+  { key: 'assets', label: '资产库' },
+  { key: 'standards', label: '标准知识' },
+  { key: 'textbooks', label: '教材目录' },
+  { key: 'images', label: '图片素材' },
+  { key: 'exams', label: '试题试卷' },
+  { key: 'graph', label: '知识图谱' },
   { key: 'jobs', label: '加工任务' },
   { key: 'retrieval-test', label: '检索测试' },
   { key: 'agents', label: '智能体关联' },
@@ -71,8 +90,44 @@ const RUN_STATUS_LABEL: Record<string, string> = {
   queued: '排队中', parsing: '解析中', chunking: '切片中', embedding: '向量化中',
   indexing: '索引中', succeeded: '已完成', failed: '失败', cancelled: '已取消', dead_letter: '死信',
 }
+const STAGE_LABEL: Record<string, string> = {
+  queued: '排队中',
+  page_detect: '页面检测',
+  parsing: '文档解析',
+  parsing_docx: '解析 Word',
+  ocr: 'OCR 识别',
+  structuring: '结构化',
+  chunking: '教育切片',
+  embedding: '向量化',
+  vector_indexing: '写入向量索引',
+  fts_indexing: '写入关键词索引',
+  publishing: '发布校验',
+  completed: '已完成',
+  published: '已完成',
+  failed: '失败',
+  scope: '作用域校验',
+  cancelled: '已取消',
+}
 const HEALTH_LABEL: Record<string, string> = {
   healthy: '健康', degraded: '降级', unavailable: '不可用', pending: '待检查',
+}
+const HEALTH_REASON_LABEL: Record<string, string> = {
+  no_active_base: '场景下暂无已启用的知识库，请先在「知识库」页签新建并启用知识库',
+  no_ready_content: '知识库暂无已完成索引且可检索的文档，请先上传文档并等待加工完成',
+  fts_unavailable: '关键词索引（FTS）不可用，当前降级为纯向量检索',
+  vector_unavailable: '向量索引不可用，当前无法检索',
+  vector_and_fts_unavailable: '向量索引与关键词索引均不可用',
+  chunk_truncated: '切片长度触发截断',
+  embedding_profile_mismatch: '知识库索引使用的 Embedding 模型与当前配置不一致，请先重建索引',
+  embedding_mismatch: 'Embedding 模型/维度不一致，请重建索引',
+  ocr_unavailable_for_pages: '部分扫描页 OCR 不可用，仅提取了可用文本',
+  ocr_unavailable_for_docx_images: 'Word 内嵌图片 OCR 不可用，仅保留图片引用',
+  pdf_pages_truncated: 'PDF 页数超过解析上限，超出部分未解析',
+}
+
+function healthReason(reason?: string): string {
+  if (!reason) return ''
+  return HEALTH_REASON_LABEL[reason] ?? reason
 }
 
 function parseJsonObject(text: string, label: string): Record<string, unknown> {
@@ -220,8 +275,13 @@ export default function KnowledgeSceneDetailPage({ sceneId, baseId, section }: P
             <SensitiveAction
               buttonText="启用场景"
               title={`启用场景「${scene.name}」`}
-              description="启用要求至少一个 active 知识库且具备有效可检索内容；成功后可被 Agent 检索。"
+              description={
+                bases.length === 0
+                  ? '当前场景尚无知识库：请先在「知识库」页签新建知识库、上传文档并等待加工完成后再启用。'
+                  : '启用要求至少一个 active 知识库且具备有效可检索内容；成功后可被 Agent 检索。'
+              }
               type="primary"
+              disabled={bases.length === 0}
               onConfirm={async (reason) => {
                 await runAction(() => knowledgeApi.activateScene(scene.id, reason), '场景已启用')
               }}
@@ -265,11 +325,17 @@ export default function KnowledgeSceneDetailPage({ sceneId, baseId, section }: P
       {sectionKey === 'bases' && (
         <SceneBases scene={scene} bases={bases} baseId={baseId} reloadAll={refresh} reloadBases={refresh} />
       )}
+      {sectionKey === 'assets' && <SceneAssets sceneId={sceneId} />}
+      {sectionKey === 'standards' && <SceneStandards sceneId={sceneId} />}
+      {sectionKey === 'textbooks' && <SceneTextbooks sceneId={sceneId} />}
+      {sectionKey === 'images' && <SceneImages sceneId={sceneId} />}
+      {sectionKey === 'exams' && <SceneExams sceneId={sceneId} />}
+      {sectionKey === 'graph' && <SceneGraph sceneId={sceneId} />}
       {sectionKey === 'jobs' && <SceneJobs sceneId={sceneId} bases={bases} />}
       {sectionKey === 'retrieval-test' && <SceneRetrievalTest scene={scene} bases={bases} />}
       {sectionKey === 'agents' && <SceneAgents sceneId={sceneId} />}
       {sectionKey === 'settings' && <SceneSettings scene={scene} bases={bases} reloadAll={refresh} />}
-      {sectionKey === 'quality' && <SceneQuality health={health} bases={bases} onGo={go} />}
+      {sectionKey === 'quality' && <SceneQuality sceneId={sceneId} health={health} bases={bases} onGo={go} />}
     </div>
   )
 }
@@ -300,7 +366,7 @@ function SceneOverview({ scene, health, bases, onGo }: {
             <div className="cq-ops-stack">
               <span>
                 向量索引：{health.vector_available ? '可用' : '不可用'}；关键词 FTS：{health.fts_available ? '可用' : '不可用'}
-                {health.reason ? `；原因：${health.reason}` : ''}
+                {health.reason ? `；原因：${healthReason(health.reason)}` : ''}
               </span>
               {health.affected_kb_ids && health.affected_kb_ids.length > 0 && (
                 <span>受影响知识库：{health.affected_kb_ids.join('、')}</span>
@@ -544,6 +610,7 @@ function BaseWorkspace({ sceneId, baseId, bases, onChanged }: {
 }) {
   const { message } = App.useApp()
   const { hasPerm } = useAuth()
+  const canManage = hasPerm('ops.knowledge.manage')
   const canProcess = hasPerm('ops.knowledge.process')
   const canDelete = hasPerm('ops.knowledge.delete')
   const [base, setBase] = useState<KnowledgeBase | null>(null)
@@ -762,6 +829,9 @@ function BaseWorkspace({ sceneId, baseId, bases, onChanged }: {
           <span>知识库文档：{base?.name ?? bases.find((b) => b.id === baseId)?.name ?? baseId}</span>
           {base && baseStatusTag(base.status)}
           {base && healthTag(base.retrieval_health)}
+          {base?.index_embedding_profile && (
+            <span className="cq-ops-page-desc">索引模型：{base.index_embedding_profile}</span>
+          )}
         </Space>
       }
       extra={<Button icon={<ReloadOutlined />} onClick={() => void load()} loading={loading}>刷新</Button>}
@@ -772,7 +842,7 @@ function BaseWorkspace({ sceneId, baseId, bases, onChanged }: {
           type="warning"
           showIcon
           title="当前知识库处于降级检索（vector_only）"
-          description={`FTS 关键词索引不可用${base.retrieval_health_reason ? `（${base.retrieval_health_reason}）` : ''}；向量检索仍可用，恢复后自动回到混合检索。`}
+          description={`关键词索引（FTS）不可用${base.retrieval_health_reason ? `（${healthReason(base.retrieval_health_reason)}）` : ''}；向量检索仍可用，恢复后自动回到混合检索。`}
         />
       )}
       <div className="cq-ops-toolbar">
@@ -819,6 +889,9 @@ function BaseWorkspace({ sceneId, baseId, bases, onChanged }: {
             上传文档
           </Button>
         )}
+        {canManage && base?.has_previous_index && (
+          <div className="cq-ops-page-desc">旧索引已在新索引验证切换后清理，不再支持回退旧索引。</div>
+        )}
       </div>
       {error ? (
         <ErrorState title="加载文档失败" message={errorMessage(error, '请稍后重试')} onRetry={() => void load()} />
@@ -862,7 +935,7 @@ function BaseWorkspace({ sceneId, baseId, bases, onChanged }: {
               <Button icon={<UploadOutlined />}>选择文件</Button>
             </Upload>
             {uploadPreview && <div className="cq-ops-page-desc">已选择：{uploadPreview}</div>}
-            <div className="cq-ops-page-desc">支持 .md/.txt/.csv/.json/.yaml/.pdf/.docx/.xlsx（PDF 无 OCR，扫描件会失败）</div>
+            <div className="cq-ops-page-desc">支持 .md/.txt/.csv/.json/.yaml/.pdf/.docx/.xlsx；扫描 PDF 自动使用 OCR（CPU 较慢，公式/复杂表格解析受限）</div>
           </Form.Item>
           <div className="cq-ops-form-grid">
             <Form.Item name="source" label="来源" initialValue="upload">
@@ -1023,6 +1096,36 @@ function DocumentDrawer({ sceneId, baseId, documentId, open, onClose, onChanged 
               ]}
             />
           )}
+          {doc?.latest_ingest_run && (
+            <Card title="最近加工进度" size="small">
+              <div className="cq-ops-stack">
+                <Progress
+                  percent={Math.min(100, Number(doc.latest_ingest_run.progress || 0))}
+                  size="small"
+                  status={doc.latest_ingest_run.status === 'failed' ? 'exception' : undefined}
+                />
+                <Descriptions
+                  column={2}
+                  items={[
+                    { key: 'stage', label: '当前阶段', children: STAGE_LABEL[doc.latest_ingest_run.stage] ?? doc.latest_ingest_run.stage },
+                    { key: 'status', label: '状态', children: RUN_STATUS_LABEL[doc.latest_ingest_run.status] ?? doc.latest_ingest_run.status },
+                    {
+                      key: 'pages', label: '页数（已处理/总页）',
+                      children: doc.latest_ingest_run.total_pages > 0
+                        ? `${doc.latest_ingest_run.processed_pages}/${doc.latest_ingest_run.total_pages}`
+                        : '—',
+                    },
+                    { key: 'profile', label: 'Embedding', children: doc.latest_ingest_run.embedding_profile || '—' },
+                    {
+                      key: 'counts', label: '切片/Embedding/向量/FTS',
+                      children: `${doc.latest_ingest_run.chunk_count} / ${doc.latest_ingest_run.embedding_count} / ${doc.latest_ingest_run.vector_indexed_count} / ${doc.latest_ingest_run.fts_indexed_count}`,
+                    },
+                    { key: 'health', label: '检索健康', children: healthTag(doc.latest_ingest_run.retrieval_health) },
+                  ]}
+                />
+              </div>
+            </Card>
+          )}
           {doc?.latest_ingest_run?.error_code || doc?.latest_ingest_run?.error_message ? (
             <Alert
               type="error"
@@ -1123,14 +1226,20 @@ function SceneJobs({ sceneId, bases }: { sceneId: string; bases: KnowledgeBase[]
     { title: '任务', dataIndex: 'id', key: 'id', width: 120, render: (v: string) => <span className="cq-ops-code">{v.slice(0, 10)}…</span> },
     { title: '知识库', dataIndex: 'knowledge_base_id', key: 'kb', width: 150, render: (v: string) => baseName.get(v) || v },
     { title: '状态', dataIndex: 'status', key: 'status', width: 100, render: (v: string) => <Tag>{RUN_STATUS_LABEL[v] ?? v}</Tag> },
-    { title: '阶段', dataIndex: 'stage', key: 'stage', width: 100 },
-    { title: '进度', dataIndex: 'progress', key: 'progress', width: 80, render: (v: number) => `${v}%` },
+    { title: '阶段', dataIndex: 'stage', key: 'stage', width: 130, render: (v: string) => STAGE_LABEL[v] ?? v },
+    { title: '进度', dataIndex: 'progress', key: 'progress', width: 140, render: (v: number) => <Progress percent={Math.min(100, Number(v || 0))} size="small" /> },
+    {
+      title: '页数（已处理/总页）',
+      key: 'pages',
+      width: 140,
+      render: (_v, r) => (r.total_pages > 0 ? `${r.processed_pages}/${r.total_pages}` : r.processed_pages ? String(r.processed_pages) : '—'),
+    },
     { title: '尝试', dataIndex: 'attempt', key: 'attempt', width: 65 },
     {
-      title: '计数（切片/向量/FTS）',
+      title: '计数（切片/Embedding/向量/FTS）',
       key: 'counts',
-      width: 180,
-      render: (_v, r) => `${r.chunk_count} / ${r.vector_indexed_count} / ${r.fts_indexed_count}`,
+      width: 230,
+      render: (_v, r) => `${r.chunk_count} / ${r.embedding_count} / ${r.vector_indexed_count} / ${r.fts_indexed_count}`,
     },
     { title: '检索健康', dataIndex: 'retrieval_health', key: 'health', width: 100, render: (v: string) => healthTag(v) },
     {
@@ -1257,7 +1366,7 @@ function SceneRetrievalTest({ scene, bases }: { scene: KnowledgeScene; bases: Kn
             <Space wrap>
               {healthTag(result.retrieval_health)}
               <Tag>{result.retrieval_mode}</Tag>
-              {result.reason && <span className="cq-ops-page-desc">原因：{result.reason}</span>}
+              {result.reason && <span className="cq-ops-page-desc">原因：{healthReason(result.reason)}</span>}
               {result.warnings?.map((w) => <Tag key={w} color="orange">{w}</Tag>)}
             </Space>
             {result.results.length === 0 ? (
@@ -1273,6 +1382,7 @@ function SceneRetrievalTest({ scene, bases }: { scene: KnowledgeScene; bases: Kn
                         <span className="cq-ops-code">score {item.score}</span>
                         <span>{item.source.file_name}</span>
                         {item.source.heading_path && <span className="cq-ops-page-desc">{item.source.heading_path}</span>}
+                        {item.source.page_start && <Tag color="geekblue">第 {item.source.page_start}{item.source.page_end && item.source.page_end !== item.source.page_start ? `-${item.source.page_end}` : ''} 页</Tag>}
                         {item.source.locator && <Tag>{item.source.locator}</Tag>}
                         <span className="cq-ops-page-desc">
                           KB {item.source.knowledge_base_id.slice(0, 8)} · 文档 {item.source.document_id.slice(0, 8)} · 版本 {item.source.document_version_id.slice(0, 8)}
@@ -1313,6 +1423,11 @@ function SceneAgents({ sceneId }: { sceneId: string }) {
   const [lookupId, setLookupId] = useState('')
   const [lookupResult, setLookupResult] = useState<{ employee_id: string; knowledge_access_mode: string; items: Array<Record<string, unknown>> } | null>(null)
   const [lookupLoading, setLookupLoading] = useState(false)
+  const [assetMeta, setAssetMeta] = useState<AssetHubMeta | null>(null)
+  const [authOpen, setAuthOpen] = useState(false)
+  const [authEditing, setAuthEditing] = useState<AgentBinding | null>(null)
+  const [authForm] = Form.useForm()
+  const [authSaving, setAuthSaving] = useState(false)
 
   const load = useCallback(async (signal?: AbortSignal) => {
     setLoading(true)
@@ -1332,6 +1447,82 @@ function SceneAgents({ sceneId }: { sceneId: string }) {
     void load(controller.signal)
     return () => controller.abort()
   }, [load])
+
+  useEffect(() => {
+    void knowledgeApi.getAssetHubMeta().then(setAssetMeta).catch(() => undefined)
+  }, [])
+
+  function bindingAuth(record: AgentBinding): AssetAuthConfig {
+    const profile = (record.retrieval_profile || {}) as Record<string, unknown>
+    const raw = (profile.asset_auth && typeof profile.asset_auth === 'object'
+      ? profile.asset_auth
+      : (Array.isArray(profile.asset_types) ? { types: profile.asset_types } : {})) as Record<string, unknown>
+    const list = (value: unknown): string[] => (
+      Array.isArray(value) ? value.map((item) => String(item)).filter(Boolean) : []
+    )
+    const types = list(raw.types ?? raw.asset_types)
+    return {
+      types: types.length ? types : (assetMeta?.default_asset_types ?? ['document']),
+      image_ids: list(raw.image_ids),
+      paper_ids: list(raw.paper_ids),
+      question_ids: list(raw.question_ids),
+      standard_ids: list(raw.standard_ids),
+      document_ids: list(raw.document_ids),
+      knowledge_point_ids: list(raw.knowledge_point_ids),
+      export_enabled: raw.export_enabled === undefined ? true : Boolean(raw.export_enabled),
+    }
+  }
+
+  function openAuthModal(record: AgentBinding) {
+    const auth = bindingAuth(record)
+    setAuthEditing(record)
+    authForm.setFieldsValue({
+      types: auth.types,
+      image_ids: auth.image_ids.join('，'),
+      paper_ids: auth.paper_ids.join('，'),
+      question_ids: auth.question_ids.join('，'),
+      standard_ids: auth.standard_ids.join('，'),
+      document_ids: auth.document_ids.join('，'),
+      knowledge_point_ids: auth.knowledge_point_ids.join('，'),
+      export_enabled: auth.export_enabled,
+      reason: '',
+    })
+    setAuthOpen(true)
+  }
+
+  async function submitAuth() {
+    if (!authEditing) return
+    let values
+    try { values = await authForm.validateFields() } catch { return }
+    const reason = String(values.reason || '').trim()
+    if (!reason) {
+      message.warning('请填写资产授权变更原因')
+      return
+    }
+    const split = (text: string): string[] => String(text || '')
+      .split(/[,，\n]/).map((item) => item.trim()).filter(Boolean)
+    const assetAuth: AssetAuthConfig = {
+      types: values.types || [],
+      image_ids: split(values.image_ids || ''),
+      paper_ids: split(values.paper_ids || ''),
+      question_ids: split(values.question_ids || ''),
+      standard_ids: split(values.standard_ids || ''),
+      document_ids: split(values.document_ids || ''),
+      knowledge_point_ids: split(values.knowledge_point_ids || ''),
+      export_enabled: Boolean(values.export_enabled),
+    }
+    setAuthSaving(true)
+    try {
+      await knowledgeApi.updateBindingAssetAuth(sceneId, authEditing.id, assetAuth, reason)
+      message.success('Agent 资产授权已更新（仅授权已发布资产可被统一调用）')
+      setAuthOpen(false)
+      await load()
+    } catch (err) {
+      message.error(errorMessage(err, '更新资产授权失败'))
+    } finally {
+      setAuthSaving(false)
+    }
+  }
 
   async function lookup() {
     const target = lookupId.trim()
@@ -1354,6 +1545,26 @@ function SceneAgents({ sceneId }: { sceneId: string }) {
   const columns: ColumnsType<AgentBinding> = [
     { title: 'Agent', key: 'agent', render: (_v, r) => `${r.employee_name || '—'}（${r.employee_id}）` },
     { title: '访问模式', dataIndex: 'access_mode', key: 'access_mode', width: 100 },
+    {
+      title: '资产授权（统一调用）',
+      key: 'asset_auth',
+      width: 250,
+      render: (_v, record) => {
+        const auth = bindingAuth(record)
+        const idCount = auth.image_ids.length + auth.paper_ids.length + auth.question_ids.length
+          + auth.standard_ids.length + auth.document_ids.length + auth.knowledge_point_ids.length
+        return (
+          <Space wrap size={4}>
+            {auth.types.map((item) => <Tag key={item}>{item}</Tag>)}
+            {idCount > 0 && <Tag color="blue">白名单 {idCount} 项</Tag>}
+            <Tag color={auth.export_enabled ? 'green' : 'default'}>Word 导出{auth.export_enabled ? '允许' : '禁止'}</Tag>
+            {canBind && record.status === 'active' && (
+              <Button size="small" type="link" onClick={() => openAuthModal(record)}>配置</Button>
+            )}
+          </Space>
+        )
+      },
+    },
     { title: '状态', dataIndex: 'status', key: 'status', width: 100, render: (v: string) => <Tag color={v === 'active' ? 'green' : 'default'}>{v === 'active' ? '已授权' : '已撤销'}</Tag> },
     { title: '创建时间', dataIndex: 'created_at', key: 'created', width: 165, render: (v: string) => formatDateTime(v) },
     { title: '撤销时间', dataIndex: 'revoked_at', key: 'revoked', width: 165, render: (v?: string | null) => formatDateTime(v) },
@@ -1491,6 +1702,68 @@ function SceneAgents({ sceneId }: { sceneId: string }) {
           </div>
         )}
       </Card>
+      <SceneAssetQuality sceneId={sceneId} bindings={items} />
+      <Modal
+        open={authOpen}
+        title={authEditing ? `配置资产授权 · ${authEditing.employee_name || authEditing.employee_id}` : '配置资产授权'}
+        width={720}
+        confirmLoading={authSaving}
+        okText="保存授权"
+        onCancel={() => setAuthOpen(false)}
+        onOk={() => void submitAuth()}
+      >
+        <Alert
+          className="cq-ops-mb-3"
+          type="warning"
+          showIcon
+          title="统一资产调用仅返回已发布资产；未列出的资产类型/未授权白名单一律不返回，不隐式回退 legacy。"
+          description={assetMeta?.pdf_note || 'PDF 导出暂未开通（当前支持 Word/docx 组合导出）。'}
+        />
+        <Form form={authForm} layout="vertical">
+          <Form.Item
+            name="types"
+            label="允许调用的资产类型"
+            rules={[{ required: true, message: '请选择至少一种资产类型' }]}
+          >
+            <Select
+              mode="multiple"
+              options={(assetMeta?.kinds || ['document', 'standard', 'image', 'question', 'exam_paper', 'knowledge_point', 'graph'])
+                .map((item) => ({ value: item, label: item }))}
+              placeholder="默认仅 document"
+            />
+          </Form.Item>
+          <div className="cq-ops-exam-form-grid">
+            <Form.Item name="document_ids" label="文档 ID 白名单（逗号分隔，留空=全部已发布）">
+              <Input placeholder="留空表示该类型全部已发布资产" />
+            </Form.Item>
+            <Form.Item name="standard_ids" label="标准 ID 白名单（逗号分隔）">
+              <Input placeholder="留空表示全部" />
+            </Form.Item>
+            <Form.Item name="image_ids" label="图片 ID 白名单（逗号分隔）">
+              <Input placeholder="留空表示全部" />
+            </Form.Item>
+            <Form.Item name="paper_ids" label="试卷 ID 白名单（逗号分隔）">
+              <Input placeholder="留空表示全部" />
+            </Form.Item>
+            <Form.Item name="question_ids" label="试题 ID 白名单（逗号分隔）">
+              <Input placeholder="留空表示全部" />
+            </Form.Item>
+            <Form.Item name="knowledge_point_ids" label="知识点/图谱实体 ID 白名单（逗号分隔）">
+              <Input placeholder="留空表示全部" />
+            </Form.Item>
+          </div>
+          <Form.Item name="export_enabled" label="允许组合导出带图 Word（docx）" valuePropName="checked">
+            <Switch />
+          </Form.Item>
+          <Form.Item
+            name="reason"
+            label="变更原因"
+            rules={[{ required: true, message: '请填写资产授权变更原因' }]}
+          >
+            <Input maxLength={500} placeholder="写入操作审计与 X-Ops-Reason；保存时按需再验证密码" />
+          </Form.Item>
+        </Form>
+      </Modal>
     </div>
   )
 }
@@ -1789,12 +2062,254 @@ function SceneSettings({ scene, bases, reloadAll }: {
           )}
         </div>
       </Card>
+
+      <EmbeddingSettingsCard />
     </div>
   )
 }
 
+// ---------------------------------------------------------------- embedding runtime config
+function EmbeddingSettingsCard() {
+  const { message } = App.useApp()
+  const { hasPerm } = useAuth()
+  const canManage = hasPerm('ops.knowledge.manage')
+  const [config, setConfig] = useState<Awaited<ReturnType<typeof knowledgeApi.getEmbeddingConfig>> | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [form] = Form.useForm<{
+    embedding_provider: string
+    embedding_model: string
+    embedding_model_dir?: string
+    embedding_base_url?: string
+    embedding_timeout?: number
+    embedding_max_tokens?: number
+    embedding_dimension?: number
+    embedding_pooling?: string
+    embedding_query_prefix?: string
+    embedding_model_version?: string
+    max_pdf_pages?: number
+    max_chunks_per_doc?: number
+    parse_concurrency?: number
+    ocr_concurrency?: number
+    ocr_images_enabled?: boolean
+    ocr_page_min_chars?: number
+    ocr_dpi?: number
+    ocr_max_image_side?: number
+    ocr_suspected_filter?: boolean
+    memory_high_watermark_percent?: number
+    max_queue?: number
+    docx_heading_heuristic?: boolean
+  }>()
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    try {
+      const data = await knowledgeApi.getEmbeddingConfig()
+      setConfig(data)
+      const emb = data.embedding
+      const parsing = data.parsing
+      form.setFieldsValue({
+        embedding_provider: emb.provider,
+        embedding_model: emb.model,
+        embedding_model_dir: emb.model_dir,
+        embedding_base_url: emb.base_url,
+        embedding_timeout: emb.timeout,
+        embedding_max_tokens: emb.max_tokens,
+        embedding_dimension: emb.dimension,
+        embedding_pooling: emb.pooling,
+        embedding_query_prefix: emb.query_prefix,
+        embedding_model_version: emb.model_version,
+        ...(parsing ? {
+          max_pdf_pages: parsing.max_pdf_pages,
+          max_chunks_per_doc: parsing.max_chunks_per_doc,
+          parse_concurrency: parsing.parse_concurrency,
+          ocr_concurrency: parsing.ocr_concurrency,
+          ocr_images_enabled: parsing.ocr_images_enabled,
+          ocr_page_min_chars: parsing.ocr_page_min_chars,
+          ocr_dpi: parsing.ocr_dpi,
+          ocr_max_image_side: parsing.ocr_max_image_side,
+          ocr_suspected_filter: parsing.ocr_suspected_filter,
+          memory_high_watermark_percent: parsing.memory_high_watermark_percent,
+          max_queue: parsing.max_queue,
+          docx_heading_heuristic: parsing.docx_heading_heuristic,
+        } : {}),
+      })
+    } catch (err) {
+      message.error(errorMessage(err, '加载 Embedding 配置失败'))
+    } finally {
+      setLoading(false)
+    }
+  }, [form, message])
+
+  useEffect(() => {
+    if (canManage) void load()
+  }, [canManage, load])
+
+  if (!canManage) return null
+
+  const presets = config?.embedding.model_presets ?? []
+  const modelOptions = presets.map((p) => ({
+    value: String(p.id),
+    label: `${String(p.display_name ?? p.id)}${p.dimension ? ` · ${String(p.dimension)} 维` : ''}`,
+  }))
+
+  async function handleSave() {
+    let values
+    try {
+      values = await form.validateFields()
+    } catch {
+      return
+    }
+    setSaving(true)
+    try {
+      const updated = await knowledgeApi.putEmbeddingConfig(values as Record<string, unknown>)
+      setConfig(updated)
+      message.success('Embedding/解析配置已更新；如更换模型或维度，请到各知识库执行「重建索引」（切换成功后会清理旧索引）')
+    } catch (err) {
+      message.error(errorMessage(err, '保存 Embedding 配置失败'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Card
+      title="知识库 Embedding 与解析运行时"
+      loading={loading}
+      extra={<Button onClick={() => void load()}>刷新状态</Button>}
+    >
+      <div className="cq-ops-stack">
+        <Alert
+          type="warning"
+          showIcon
+          title="切换 Embedding 模型或维度后必须重建索引"
+          description="系统会阻止不同模型/维度向量混入同一索引；重建时在临时 collection 构建并校验后切换，切换成功后旧索引会被清理（不再保留旧模型索引回退）。"
+        />
+        {config && (
+          <Descriptions
+            column={2}
+            items={[
+              { key: 'profile', label: '当前 Embedding Profile', children: <span className="cq-ops-code">{String(config.current_profile?.profile_id ?? '—')}</span> },
+              { key: 'pdf', label: 'PDF 解析引擎', children: config.parser?.pdf_engine ?? '—' },
+              {
+                key: 'ocr', label: 'OCR',
+                children: `${config.parser?.ocr?.available ? '可用' : '不可用'}（${String(config.parser?.ocr?.engine ?? '')}，并发 ${String(config.parsing?.ocr_concurrency ?? config.parser?.ocr?.concurrency ?? '')}）`,
+              },
+              { key: 'mineru', label: 'MinerU 解析服务', children: config.parser?.mineru?.configured ? `已配置（${String(config.parser?.mineru?.mode ?? '')}）` : '未配置（回退 pypdf + OCR）' },
+              { key: 'max_pages', label: 'PDF 最大页数', children: config.parsing?.max_pdf_pages ?? '—' },
+              { key: 'max_chunks', label: '单文档最大切片数', children: config.parsing?.max_chunks_per_doc ?? '—' },
+              { key: 'parse_concurrency', label: '解析并发', children: config.parsing?.parse_concurrency ?? '—' },
+              { key: 'memory_watermark', label: '内存水位告警（%）', children: config.parsing?.memory_high_watermark_percent ?? '—' },
+            ]}
+          />
+        )}
+        <Form form={form} layout="vertical">
+          <div className="cq-ops-form-grid">
+            <Form.Item name="embedding_provider" label="Embedding Provider" rules={[{ required: true, message: '请选择 Provider' }]}>
+              <Select options={(config?.embedding.providers ?? []).map((p) => ({ value: p.id, label: p.name }))} />
+            </Form.Item>
+            <Form.Item name="embedding_model" label="模型名称" rules={[{ required: true, message: '请输入模型名称' }]}>
+              <AutoComplete
+                options={modelOptions}
+                placeholder="例如 BAAI/bge-small-zh-v1.5"
+                filterOption={(input, option) => String(option?.value ?? '').toLowerCase().includes(input.toLowerCase())}
+              />
+            </Form.Item>
+          </div>
+          <div className="cq-ops-form-grid">
+            <Form.Item name="embedding_dimension" label="向量维度（0=按预设/自动）">
+              <InputNumber min={0} max={16384} style={{ width: '100%' }} />
+            </Form.Item>
+            <Form.Item name="embedding_pooling" label="池化方式">
+              <Select options={[
+                { value: '', label: '按模型预设' },
+                { value: 'mean', label: 'mean（均值池化）' },
+                { value: 'cls', label: 'cls（[CLS] 池化，BGE 常用）' },
+              ]} />
+            </Form.Item>
+            <Form.Item name="embedding_max_tokens" label="最大 Token">
+              <InputNumber min={16} max={8192} style={{ width: '100%' }} />
+            </Form.Item>
+          </div>
+          <div className="cq-ops-form-grid">
+            <Form.Item name="embedding_model_dir" label="本地模型目录（可选）">
+              <Input placeholder="留空使用 deploy/models/<model>/onnx" />
+            </Form.Item>
+            <Form.Item name="embedding_base_url" label="Ollama 地址（provider=ollama 时）">
+              <Input placeholder="http://localhost:11434" />
+            </Form.Item>
+            <Form.Item name="embedding_timeout" label="超时（秒）">
+              <InputNumber min={3} max={120} style={{ width: '100%' }} />
+            </Form.Item>
+          </div>
+          <div className="cq-ops-form-grid">
+            <Form.Item name="embedding_query_prefix" label="Query 前缀（检索向量专用，可留空）">
+              <Input placeholder="例如 BGE 中文检索指令" />
+            </Form.Item>
+            <Form.Item name="embedding_model_version" label="模型版本标识">
+              <Input placeholder="例如 bge-small-zh-v1.5" />
+            </Form.Item>
+          </div>
+          <Alert
+            type="info"
+            showIcon
+            title="解析、切片与资源保护配置（OCR 默认 RapidOCR CPU，低文本/扫描页按需触发）"
+            description="PDF 有文本层直接提取，仅文本字符数低于「低文本页阈值」的页面才触发 RapidOCR；Word 内嵌图片 OCR 默认关闭避免大量无效识别。参数由系统设置持久化，也支持环境变量临时覆盖；切片数超过上限时任务会明确失败，不会静默截断。"
+          />
+          <div className="cq-ops-form-grid">
+            <Form.Item name="max_pdf_pages" label="PDF 最大页数">
+              <InputNumber min={1} max={10000} style={{ width: '100%' }} />
+            </Form.Item>
+            <Form.Item name="max_chunks_per_doc" label="单文档最大切片数（超限报错）">
+              <InputNumber min={1} max={100000} style={{ width: '100%' }} />
+            </Form.Item>
+            <Form.Item name="parse_concurrency" label="解析并发数">
+              <InputNumber min={1} max={16} style={{ width: '100%' }} />
+            </Form.Item>
+          </div>
+          <div className="cq-ops-form-grid">
+            <Form.Item name="ocr_concurrency" label="OCR 并发数">
+              <InputNumber min={1} max={16} style={{ width: '100%' }} />
+            </Form.Item>
+            <Form.Item name="memory_high_watermark_percent" label="内存水位告警（%）">
+              <InputNumber min={30} max={99} style={{ width: '100%' }} />
+            </Form.Item>
+            <Form.Item name="max_queue" label="解析等待队列上限">
+              <InputNumber min={1} max={1000} style={{ width: '100%' }} />
+            </Form.Item>
+          </div>
+          <div className="cq-ops-form-grid">
+            <Form.Item name="ocr_page_min_chars" label="PDF 低文本页阈值（字符数低于则触发 OCR）">
+              <InputNumber min={1} max={10000} style={{ width: '100%' }} />
+            </Form.Item>
+            <Form.Item name="ocr_dpi" label="OCR 页面渲染 DPI（72-300）">
+              <InputNumber min={72} max={300} style={{ width: '100%' }} />
+            </Form.Item>
+            <Form.Item name="ocr_max_image_side" label="OCR 图片最长边限制（px）">
+              <InputNumber min={512} max={6000} style={{ width: '100%' }} />
+            </Form.Item>
+          </div>
+          <div className="cq-ops-form-grid">
+            <Form.Item name="ocr_images_enabled" label="启用 Word 内嵌图片 OCR（默认关闭，按需开启）" valuePropName="checked">
+              <Switch />
+            </Form.Item>
+            <Form.Item name="ocr_suspected_filter" label="仅 OCR 疑似文字图片（筛选跳过无效图片）" valuePropName="checked">
+              <Switch />
+            </Form.Item>
+            <Form.Item name="docx_heading_heuristic" label="DOCX 无样式标题启发式识别" valuePropName="checked">
+              <Switch />
+            </Form.Item>
+          </div>
+          <Button type="primary" loading={saving} onClick={() => void handleSave()}>保存 Embedding 与解析配置</Button>
+        </Form>
+      </div>
+    </Card>
+  )
+}
+
 // ---------------------------------------------------------------- quality
-function SceneQuality({ health, bases, onGo }: {
+function SceneQuality({ sceneId, health, bases, onGo }: {
+  sceneId: string
   health: RetrievalHealth | null
   bases: KnowledgeBase[]
   onGo: (key: SectionKey) => void
@@ -1810,7 +2325,7 @@ function SceneQuality({ health, bases, onGo }: {
             <Space wrap>
               {healthTag(health.retrieval_health)}
               <Tag>{health.retrieval_mode}</Tag>
-              {health.reason && <span>原因：{health.reason}</span>}
+              {health.reason && <span>原因：{healthReason(health.reason)}</span>}
             </Space>
             <Descriptions
               column={2}
@@ -1831,7 +2346,7 @@ function SceneQuality({ health, bases, onGo }: {
                 { title: '检索健康', dataIndex: 'retrieval_health', key: 'health', render: (v: string) => healthTag(v) },
                 { title: '检索模式', dataIndex: 'retrieval_mode', key: 'mode' },
                 { title: '可用文档', dataIndex: 'documents_ready', key: 'docs' },
-                { title: '原因', dataIndex: 'reason', key: 'reason', render: (v?: string) => v || '—' },
+                { title: '原因', dataIndex: 'reason', key: 'reason', render: (v?: string) => healthReason(v) || '—' },
               ]}
             />
           </div>
@@ -1842,9 +2357,10 @@ function SceneQuality({ health, bases, onGo }: {
       <Alert
         type="info"
         showIcon
-        title="质量评估与检索评估集属于后续阶段（P6）"
-        description="当前页面只展示真实检索健康、降级原因与加工状态；未实现的评估指标、图谱质量与人工审核队列不会伪造展示。"
+        title="检索健康与文档质量治理相互独立"
+        description="上方展示检索索引健康状态；下方文档质量治理基于可配置规则与后台质检任务生成真实问题清单与处置复核记录，未执行质检时不展示伪指标。检索评估集与图谱质量仍属于后续阶段。"
       />
+      <SceneQualityBoard sceneId={sceneId} />
     </div>
   )
 }

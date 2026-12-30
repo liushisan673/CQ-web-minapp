@@ -11,7 +11,10 @@ import json
 from dataclasses import asdict, dataclass, field
 
 #: 块类型：heading 只作章节边界；summary 为表格/工作表摘要，独立成块。
-BLOCK_KINDS = ("heading", "text", "list", "table", "code", "summary")
+BLOCK_KINDS = (
+    "heading", "text", "list", "table", "code", "summary",
+    "formula", "figure", "caption",
+)
 
 
 @dataclass
@@ -21,6 +24,18 @@ class Block:
     heading_path: str = ""
     level: int = 0
     locator: str = ""
+    # 统一结构化扩展字段（向后兼容；旧解析器可不填）
+    block_id: str = ""
+    page_number: int = 0
+    chapter_path: str = ""
+    bbox: list[float] | None = None
+    reading_order: int = 0
+    confidence: float | None = None
+    asset_reference: str = ""
+    parent_block_id: str = ""
+    parser_name: str = ""
+    parser_version: str = ""
+    extra: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -58,6 +73,17 @@ def blocks_from_json(raw: str) -> list[Block]:
                 heading_path=str(item.get("heading_path") or ""),
                 level=int(item.get("level") or 0),
                 locator=str(item.get("locator") or ""),
+                block_id=str(item.get("block_id") or ""),
+                page_number=int(item.get("page_number") or 0),
+                chapter_path=str(item.get("chapter_path") or ""),
+                bbox=item.get("bbox") if isinstance(item.get("bbox"), list) else None,
+                reading_order=int(item.get("reading_order") or 0),
+                confidence=float(item["confidence"]) if isinstance(item.get("confidence"), (int, float)) else None,
+                asset_reference=str(item.get("asset_reference") or ""),
+                parent_block_id=str(item.get("parent_block_id") or ""),
+                parser_name=str(item.get("parser_name") or ""),
+                parser_version=str(item.get("parser_version") or ""),
+                extra=item.get("extra") if isinstance(item.get("extra"), dict) else {},
             )
         )
     return blocks

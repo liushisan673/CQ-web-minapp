@@ -3,6 +3,7 @@ import { getThemeClass, getThemeMode } from '../../../utils/theme';
 import { formatCredits, formatCents, formatDateTime, getErrorMessage } from '../../../utils/format';
 import {
   cancelBillingOrder,
+  cancelBillingRefund,
   createBillingRefund,
   getBillingOrder,
   payBillingOrder,
@@ -28,6 +29,8 @@ interface RefundView {
   payAxis: string;
   creditAxis: string;
   reason: string;
+  progress: string;
+  canCancel: boolean;
 }
 
 Page({
@@ -54,7 +57,6 @@ Page({
     paying: false,
     refundOpen: false,
     refundReason: '',
-    refundAmountYuan: '',
     refundSubmitting: false,
     refundError: '',
     refundTip: '',
@@ -111,6 +113,14 @@ Page({
         payAxis: mapLabel(AXIS_STATUS_MAP, r.payment_refund_status, r.payment_refund_status),
         creditAxis: `${mapLabel(AXIS_STATUS_MAP, r.credit_reclaim_status, r.credit_reclaim_status)}（回收 ${formatCredits(r.credit_reclaim_actual_micro)} / 预期 ${formatCredits(r.credit_reclaim_expected_micro)}）`,
         reason: r.reason || '—',
+        progress: [
+          r.review_reason ? `审核原因：${r.review_reason}` : '',
+          r.close_reason ? `关闭原因：${r.close_reason}` : '',
+          r.channel_error_message && r.status !== 'completed' ? `支付退款：${r.channel_error_message}` : '',
+          r.credit_reclaim_error && r.credit_reclaim_status !== 'succeeded' ? `积分回收：${r.credit_reclaim_error}` : '',
+          r.expires_at && ['pending_review', 'approved'].indexOf(r.status) >= 0 ? `有效期至：${formatDateTime(r.expires_at)}` : '',
+        ].filter(Boolean).join('；') || '—',
+        canCancel: Boolean(r.can_cancel),
       }));
       this.setData({
         loading: false,
@@ -223,7 +233,7 @@ Page({
 
   openRefund() {
     this.setData({
-      refundOpen: true, refundReason: '', refundAmountYuan: '',
+      refundOpen: true, refundReason: '',
       refundError: '', refundTip: '',
     });
   },
@@ -238,8 +248,29 @@ Page({
     this.setData({ refundReason: event.detail.value || '' });
   },
 
-  onRefundAmountInput(event: WechatMiniprogram.Input) {
-    this.setData({ refundAmountYuan: event.detail.value || '' });
+  handleCancelRefund(event: WechatMiniprogram.TouchEvent) {
+    const refundId = String(event.currentTarget.dataset.id || '');
+    if (!refundId) return;
+    wx.showModal({
+      title: '取消退款申请',
+      content: '仅支付渠道尚未受理前允许取消；取消后解除该套餐剩余基础积分冻结并关闭申请。',
+      confirmText: '确认取消',
+      success: (res) => {
+        if (res.confirm) {
+          void this.cancelRefund(refundId);
+        }
+      },
+    });
+  },
+
+  async cancelRefund(refundId: string) {
+    try {
+      await cancelBillingRefund(refundId, '用户取消退款申请');
+      wx.showToast({ title: '退款申请已取消', icon: 'none' });
+      await this.load();
+    } catch (error) {
+      wx.showToast({ title: getErrorMessage(error, '取消退款申请失败'), icon: 'none' });
+    }
   },
 
   async submitRefund() {
@@ -249,15 +280,13 @@ Page({
       this.setData({ refundError: '请填写退款原因' });
       return;
     }
-    const amountYuan = Number(this.data.refundAmountYuan || 0);
-    const amountCents = amountYuan > 0 ? Math.round(amountYuan * 100) : undefined;
     this.setData({ refundSubmitting: true, refundError: '', refundTip: '' });
     try {
-      const res = await createBillingRefund(this.data.orderId, reason, amountCents);
+      const res = await createBillingRefund(this.data.orderId, reason);
       if (res.status === 'created') {
         this.setData({
           refundSubmitting: false,
-          refundTip: `退款申请已提交；预估可退 ¥${(((res.max_refundable_cents || this.data.order.amount_cents || 0) / 100)).toFixed(2)}。${res.estimate_note || '计费可能延迟，实际以到账金额为准；通过后一般 5 个工作日内原路退回'}`,
+          refundTip: `退款申请已提交；后端按未消费基础积分计算可退 ¥${(((res.max_refundable_cents || this.data.order.amount_cents || 0) / 100)).toFixed(2)}，套餐剩余基础积分已冻结，待运营审核；${res.estimate_note || '通过后一般 5 个工作日内原路退回'}`,
         });
         await this.load();
       } else if (res.status === 'duplicate') {
@@ -270,7 +299,7 @@ Page({
       if (error instanceof ApiError) {
         const payload = error.payload as { max_refundable_cents?: number } | undefined;
         if (payload && payload.max_refundable_cents !== undefined) {
-          message += `（预估可退 ¥${(Number(payload.max_refundable_cents) / 100).toFixed(2)}）`;
+          message += `（可退金额 ¥${(Number(payload.max_refundable_cents) / 100).toFixed(2)}）`;
         }
       }
       this.setData({ refundSubmitting: false, refundError: message });

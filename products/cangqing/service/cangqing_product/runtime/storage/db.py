@@ -49,7 +49,7 @@ def _record_db_duration(duration_ms: float) -> None:
     _metrics_module().record_db_duration(duration_ms)
 
 #: 迁移版本（与 deploy/migrations 文件名前缀对应）
-CURRENT_VERSION = "082"
+CURRENT_VERSION = "091"
 
 _DEFAULT_DATA_DIR = Path(os.environ.get("CQ_DATA_DIR", "data"))
 
@@ -81,6 +81,23 @@ TABLES = [
     "knowledge_ingest_run",
     "knowledge_index_outbox",
     "knowledge_config_version",
+    "knowledge_asset",
+    "knowledge_asset_relation",
+    "knowledge_asset_review",
+    "knowledge_asset_source",
+    "knowledge_directory",
+    "knowledge_directory_asset",
+    "knowledge_standard",
+    "knowledge_document_chapter",
+    "knowledge_quality_run",
+    "knowledge_quality_issue",
+    "knowledge_image_asset",
+    "knowledge_exam_paper",
+    "knowledge_exam_question",
+    "kg_entity",
+    "kg_relation",
+    "kg_evidence",
+    "knowledge_asset_call_log",
     "mcp_connector",
     "project",
     "project_file",
@@ -206,6 +223,10 @@ TABLES = [
     "payment_transaction",
     "payment_callback_log",
     "refund_order",
+    "refund_credit_freeze",
+    "refund_event",
+    "credit_consumption_allocation",
+    "billing_dead_letter_ack",
     "payment_reconciliation",
     "payment_reconciliation_diff",
     "billing_payment_channel",
@@ -218,6 +239,20 @@ TABLES = [
     "ops_feedback",
     "minor_mode_policy",
     "minor_mode_policy_version",
+    "agent_route_policy",
+    "agent_route_policy_revision",
+    "agent_route_decision",
+    "ops_mcp_profile",
+    "ops_mcp_profile_revision",
+    "user_mcp_grant",
+    "mcp_invocation_log",
+    "wechat_channel_config",
+    "wechat_channel_binding",
+    "wechat_channel_inbound",
+    "ops_file_watermark_policy",
+    "ops_file_watermark_version",
+    "ops_file_watermark_apply_log",
+    "ops_file_policy",
 ]
 
 

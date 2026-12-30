@@ -46,8 +46,10 @@ description: 把初中物理组稿 JSON 生成标准 Word 试题文档，公式�
 - `number`：题号
 - `difficulty`：0.1—0.9
 - `stem`：题干，可含 `$...$` 公式
-- `figure`：可选，配图路径，通常为 `.jpg`；图片放在题干下方、选项上方，居中
-- `figureWidth`：可选，图片宽度（cm），默认 13，范围 5—15
+- `figure`：可选，单张配图路径（`.jpg/.jpeg/.png`）；图片放在题干下方、选项上方，居中
+- `figures`：可选，多张配图路径数组（如 `[课本插图, 电路简笔图]`），按顺序放在题干下方；`figure` 也可直接传数组
+- `figureWidth`：可选，图片宽度（cm），默认 13，范围 5—15；`figures` 元素可用 `{"path": "...", "width": 12}` 单独指定宽度
+- 同一道题可同时配课本插图和电路图（最多 6 张），无需拆题或试探脚本能力
 - 选择题必须有 4 个选项
 - `answer`：答案
 - `solution`：解析
@@ -55,12 +57,15 @@ description: 把初中物理组稿 JSON 生成标准 Word 试题文档，公式�
 
 ## 配图
 
-需要配图时，先使用 `make-textbook-figure` 生成黑白教材图并转成 JPG，再在题目 JSON 中写：
+按题意选择图片来源：
+
+1. **真实教材插图/课本图**：用 `asset.search`（kind=`image`）按题目主题关键词检索已发布教材图片，选中后用检索结果顶层的 `id` 作为 `image_id` 调用 `asset.materialize`；把返回的 `path`（项目相对路径，如 `教材图片/xxx.png`）写入题目 JSON 的 `figure`，不要写 `/work/...`。
+2. **电路简笔图**：用 `rlc-circuit-drawing-generator` 生成黑白教材风格电路图并转成 1600px 宽 JPG，再把相对路径写入 `figure`。
 
 ```json
 {
   "type": "comprehensive",
-  "figure": "output/声学综合题图.jpg",
+  "figures": ["教材图片/xxx.png", "交付/circuit.jpg"],
   "figureWidth": 12
 }
 ```

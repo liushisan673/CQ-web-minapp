@@ -1,0 +1,440 @@
+{
+  "env": {
+    "captured_at": "2026-12-30 11:57:48",
+    "os": "Windows-11-10.0.26300-SP0",
+    "python": "3.14.6",
+    "cpu_note": "Intel(R) Core(TM) Ultra 5 225 / 10 cores / 10 logical processors (Win32_Processor)",
+    "packages": {
+      "onnxruntime": "1.32.0",
+      "rapidocr-onnxruntime": "1.2.3",
+      "chromadb": "1.5.9",
+      "pypdf": "7.4.2",
+      "pypdfium2": "5.16.1",
+      "python-docx": "1.2.0",
+      "openpyxl": "3.1.5",
+      "numpy": "2.5.5",
+      "tokenizers": "0.23.3",
+      "psycopg": "3.3.10"
+    },
+    "models": {
+      "all-MiniLM-L6-v2": "D:\\project\\cangqing-platform\\products\\cangqing\\deploy\\models\\all-MiniLM-L6-v2\\onnx",
+      "BAAI/bge-small-zh-v1.5": "D:\\project\\cangqing-platform\\.runtime\\models\\bge-small-zh-v1.5\\onnx"
+    },
+    "params": {
+      "CQ_KB_ONNX_THREADS": "(unset/auto)",
+      "CQ_KB_OCR_CONCURRENCY": "(default=1)",
+      "CQ_KB_EMBED_BATCH_SIZE": "(default=32)",
+      "CQ_BACKGROUND_JOB_CONCURRENCY": "2",
+      "CQ_KB_OCR_DPI": "(default=160)",
+      "CQ_KB_CHUNK_TARGET_CHARS": "260",
+      "CQ_KB_CHUNK_MAX_CHARS": "330",
+      "CQ_O5_KNOWLEDGE_MAX_PDF_PAGES": "600",
+      "CQ_KB_PDF_ENGINE": "auto",
+      "MinerU": "not deployed / not configured"
+    }
+  },
+  "params": {
+    "CQ_BACKGROUND_JOB_CONCURRENCY": "2",
+    "embedding": "BAAI/bge-small-zh-v1.5",
+    "chunk_target_chars": "260",
+    "chunk_max_chars": "330",
+    "CQ_KB_OCR_IMAGES": "0 (DOCX not in this batch)"
+  },
+  "documents": [
+    {
+      "file_name": "pdf_native_p20_29.pdf",
+      "file_size": 1894990,
+      "ingest_run_id": "9bfe336ab08348949df95d53a790a783",
+      "document_id": "0837e12fc4884e2e9c8b008472ae60f8",
+      "version_id": "fbeb5fe5eda943b891434d96affa2915",
+      "status": "succeeded",
+      "stage": "completed",
+      "error_code": null,
+      "error_message": null,
+      "chunk_count": 26,
+      "embedding_count": 26,
+      "vector_indexed_count": 26,
+      "fts_indexed_count": 26,
+      "retrieval_health": "healthy",
+      "total_pages": 10,
+      "processed_pages": 10,
+      "doc_status": "ready",
+      "processing_seconds": 4.04,
+      "queue_wait_seconds": 0.969,
+      "embedding_profile": "local_onnx:BAAI/bge-small-zh-v1.5:512:bge-small-zh-v1.5"
+    },
+    {
+      "file_name": "pdf_scan_p20_27.pdf",
+      "file_size": 1225841,
+      "ingest_run_id": "76a265d96dff4ebcb78975399f5fc142",
+      "document_id": "35b7a32dd8dd4b52937d791221d605a5",
+      "version_id": "4dee6fa7ee5b47c4be41d4522139e5bc",
+      "status": "succeeded",
+      "stage": "completed",
+      "error_code": null,
+      "error_message": null,
+      "chunk_count": 24,
+      "embedding_count": 24,
+      "vector_indexed_count": 24,
+      "fts_indexed_count": 24,
+      "retrieval_health": "healthy",
+      "total_pages": 8,
+      "processed_pages": 8,
+      "doc_status": "ready",
+      "processing_seconds": 99.607,
+      "queue_wait_seconds": 1.304,
+      "embedding_profile": "local_onnx:BAAI/bge-small-zh-v1.5:512:bge-small-zh-v1.5"
+    },
+    {
+      "file_name": "pdf_native_p70_79.pdf",
+      "file_size": 1931608,
+      "ingest_run_id": "145b95b2cff64125a3f901d7375a2af8",
+      "document_id": "fcc9df8e6ab14ae9aaa581de91ae56ba",
+      "version_id": "116a470587194c36ad2fd1c2cab0bb20",
+      "status": "succeeded",
+      "stage": "completed",
+      "error_code": null,
+      "error_message": null,
+      "chunk_count": 26,
+      "embedding_count": 26,
+      "vector_indexed_count": 26,
+      "fts_indexed_count": 26,
+      "retrieval_health": "healthy",
+      "total_pages": 10,
+      "processed_pages": 10,
+      "doc_status": "ready",
+      "processing_seconds": 2.695,
+      "queue_wait_seconds": 4.929,
+      "embedding_profile": "local_onnx:BAAI/bge-small-zh-v1.5:512:bge-small-zh-v1.5"
+    },
+    {
+      "file_name": "pdf_mixed_p20_29.pdf",
+      "file_size": 2487381,
+      "ingest_run_id": "98562238b30148e0b381cb700701d7fd",
+      "document_id": "d7aa3f2e91314689b62c8b5bb2a363e7",
+      "version_id": "2396b3b48a8c460698c547bbcee930d6",
+      "status": "succeeded",
+      "stage": "completed",
+      "error_code": null,
+      "error_message": null,
+      "chunk_count": 28,
+      "embedding_count": 28,
+      "vector_indexed_count": 28,
+      "fts_indexed_count": 28,
+      "retrieval_health": "healthy",
+      "total_pages": 10,
+      "processed_pages": 10,
+      "doc_status": "ready",
+      "processing_seconds": 69.644,
+      "queue_wait_seconds": 7.654,
+      "embedding_profile": "local_onnx:BAAI/bge-small-zh-v1.5:512:bge-small-zh-v1.5"
+    },
+    {
+      "file_name": "real_docx_tables_derived.xlsx",
+      "file_size": 5918,
+      "ingest_run_id": "0a7096b55cdc4255bcb0c413e5ec052f",
+      "document_id": "046016996d0646ea85bf75e41162f747",
+      "version_id": "50b96879aa504a66b94e08e399c15855",
+      "status": "succeeded",
+      "stage": "completed",
+      "error_code": null,
+      "error_message": null,
+      "chunk_count": 4,
+      "embedding_count": 4,
+      "vector_indexed_count": 4,
+      "fts_indexed_count": 4,
+      "retrieval_health": "healthy",
+      "total_pages": 1,
+      "processed_pages": 1,
+      "doc_status": "ready",
+      "processing_seconds": 6.498,
+      "queue_wait_seconds": 77.32,
+      "embedding_profile": "local_onnx:BAAI/bge-small-zh-v1.5:512:bge-small-zh-v1.5"
+    },
+    {
+      "file_name": "pdf_native_p118_127.pdf",
+      "file_size": 1899689,
+      "ingest_run_id": "0ec5b590aa4d4a19bb41bc385ce37772",
+      "document_id": "1b83494f86a94c4c9f40653292bf3e0a",
+      "version_id": "c4f47ea12d604e31987d7b075ea31bbd",
+      "status": "succeeded",
+      "stage": "completed",
+      "error_code": null,
+      "error_message": null,
+      "chunk_count": 33,
+      "embedding_count": 33,
+      "vector_indexed_count": 33,
+      "fts_indexed_count": 33,
+      "retrieval_health": "healthy",
+      "total_pages": 10,
+      "processed_pages": 10,
+      "doc_status": "ready",
+      "processing_seconds": 5.762,
+      "queue_wait_seconds": 84.109,
+      "embedding_profile": "local_onnx:BAAI/bge-small-zh-v1.5:512:bge-small-zh-v1.5"
+    },
+    {
+      "file_name": "pdf_native_p190_199.pdf",
+      "file_size": 1923596,
+      "ingest_run_id": "e7582902849d4c549947bf1dec59ec66",
+      "document_id": "870bc09869344698979b38d3b7af7b22",
+      "version_id": "a75196591a994d3fb2d4dd14fa6142f2",
+      "status": "succeeded",
+      "stage": "completed",
+      "error_code": null,
+      "error_message": null,
+      "chunk_count": 28,
+      "embedding_count": 28,
+      "vector_indexed_count": 28,
+      "fts_indexed_count": 28,
+      "retrieval_health": "healthy",
+      "total_pages": 10,
+      "processed_pages": 10,
+      "doc_status": "ready",
+      "processing_seconds": 6.761,
+      "queue_wait_seconds": 89.645,
+      "embedding_profile": "local_onnx:BAAI/bge-small-zh-v1.5:512:bge-small-zh-v1.5"
+    },
+    {
+      "file_name": "pdf_native_p220_229.pdf",
+      "file_size": 1990985,
+      "ingest_run_id": "5d3483f159cb497ea73adf16131166a1",
+      "document_id": "8f43ecc25ee841ad900bb07d0b0f722e",
+      "version_id": "5275a98aca8e41e59b9380e14fb422af",
+      "status": "succeeded",
+      "stage": "completed",
+      "error_code": null,
+      "error_message": null,
+      "chunk_count": 26,
+      "embedding_count": 26,
+      "vector_indexed_count": 26,
+      "fts_indexed_count": 26,
+      "retrieval_health": "healthy",
+      "total_pages": 10,
+      "processed_pages": 10,
+      "doc_status": "ready",
+      "processing_seconds": 3.913,
+      "queue_wait_seconds": 96.475,
+      "embedding_profile": "local_onnx:BAAI/bge-small-zh-v1.5:512:bge-small-zh-v1.5"
+    }
+  ],
+  "summary": {
+    "total_tasks": 8,
+    "succeeded": 8,
+    "failed": 0,
+    "skipped": 0,
+    "total_wall_seconds": 100.4,
+    "processing_seconds_avg": 24.87,
+    "processing_seconds_p95": 69.64,
+    "processing_seconds_sum": 198.92,
+    "parallel_speedup_vs_serial": 1.98,
+    "scheduler_rounds": 310,
+    "resources": {
+      "wall_s": 100.409,
+      "cpu_s": 751.281,
+      "cpu_percent_avg": 748.2,
+      "peak_rss_mb": 1956.39,
+      "avg_rss_mb": 690.81,
+      "samples": 435
+    },
+    "storage_files": 16,
+    "storage_bytes": 13572493,
+    "retrieval_health": {
+      "knowledge_base_id": "ba7de1df8da847bdae7c7ab784c4e0d6",
+      "status": "active",
+      "documents_ready": 8,
+      "vector_available": true,
+      "fts_available": true,
+      "last_success_at": "2026-12-30T03:59:47.633243+00:00",
+      "last_checked_at": "2026-12-30T03:59:48.411775+00:00",
+      "retrieval_health": "healthy",
+      "retrieval_mode": "hybrid",
+      "reason": ""
+    }
+  },
+  "data_counts": {
+    "run_sum": {
+      "chunks": 195,
+      "embeddings": 195,
+      "vectors": 195,
+      "fts": 195
+    },
+    "actual": {
+      "db_chunks": 195,
+      "chroma_vectors": 195,
+      "fts_rows": 195,
+      "index_collection": "ba7de1df8da847bdae7c7ab784c4e0d6",
+      "index_embedding_profile": "local_onnx:BAAI/bge-small-zh-v1.5:512:bge-small-zh-v1.5"
+    },
+    "outbox": {
+      "succeeded": 8
+    }
+  },
+  "consistency_checks": {
+    "all_runs_succeeded": true,
+    "all_docs_ready": true,
+    "chunk_rows_equal_run_sum": true,
+    "chroma_equal_run_sum": true,
+    "fts_equal_run_sum": true,
+    "embedding_equal_chunks": true,
+    "vector_indexed_equal_chunks": true,
+    "fts_indexed_equal_chunks": true,
+    "outbox_all_succeeded": true,
+    "pdf_pages_processed": true,
+    "empty_chunk_docs": []
+  },
+  "search_probes": [
+    {
+      "query": "什么是参照物",
+      "health": "healthy",
+      "mode": "hybrid",
+      "results": 5,
+      "top_page": 2,
+      "top_chapter": "第一节　动与静 11",
+      "top_role": "content",
+      "top_preview": "参照物与物体运动在机械运动中，一个物体相对于另一个物体的位置发生改变。这里的“另一个物体”，即被选作参照标准的物体，叫做参照物（reference object"
+    },
+    {
+      "query": "声音是由什么产生的",
+      "health": "healthy",
+      "mode": "hybrid",
+      "results": 5,
+      "top_page": 2,
+      "top_chapter": "第一节动与静",
+      "top_role": "content",
+      "top_preview": "我们描述物体“运动”或“静止”时，都要特别说明是以什么\n为参照物。在日常生活中，若没有特别说明，一般默认选择地球（面）为参\n照物。\n在生产生活中，人们常常巧妙地"
+    },
+    {
+      "query": "密度计算公式",
+      "health": "healthy",
+      "mode": "hybrid",
+      "results": 5,
+      "top_page": 6,
+      "top_chapter": "2. 2022 年 11 月 30 日，神舟十五号载人飞 > 第二节",
+      "top_role": "content",
+      "top_preview": "第一章运动的世界\n16\n\n这便是速度的计算公式。\n该公式还可变形为\n\n=110=S"
+    },
+    {
+      "query": "什么是机械效率",
+      "health": "healthy",
+      "mode": "hybrid",
+      "results": 5,
+      "top_page": 1,
+      "top_chapter": "第一节动与静",
+      "top_role": "content",
+      "top_preview": "那么，科学家又是怎样描述和研究运动的\n素养提升\n能感受人们对\n呢？科学家通常使用特定的概念、数学工具及\n运动世界的描述是\n实验方法来描述和研究运动。\n多元的，知"
+    }
+  ],
+  "idempotency_and_versioning": {
+    "same_idempotency_key_replayed": true,
+    "same_ids": true,
+    "first_process": {
+      "status": "succeeded",
+      "retrieval_health": "healthy",
+      "chunk_count": 26,
+      "embedding_count": 26,
+      "vector_indexed_count": 26,
+      "fts_indexed_count": 26
+    },
+    "reprocess_completed_run": {
+      "status": "succeeded",
+      "skipped": true
+    },
+    "reprocess_completed_run_second": {
+      "status": "succeeded",
+      "skipped": true
+    },
+    "counts_unchanged_after_reprocess": true,
+    "new_version_upload": {
+      "same_document": true,
+      "new_version_id": true,
+      "process_outcome": {
+        "status": "succeeded",
+        "retrieval_health": "healthy",
+        "chunk_count": 26,
+        "embedding_count": 26,
+        "vector_indexed_count": 26,
+        "fts_indexed_count": 26
+      },
+      "versions": [
+        {
+          "version_no": 2,
+          "status": "ready"
+        },
+        {
+          "version_no": 1,
+          "status": "superseded"
+        }
+      ],
+      "counts_before_v2": {
+        "db_chunks": 221,
+        "chroma_vectors": 221,
+        "fts_rows": 221,
+        "index_collection": "ba7de1df8da847bdae7c7ab784c4e0d6",
+        "index_embedding_profile": "local_onnx:BAAI/bge-small-zh-v1.5:512:bge-small-zh-v1.5"
+      },
+      "counts_after_v2": {
+        "db_chunks": 247,
+        "chroma_vectors": 247,
+        "fts_rows": 247,
+        "index_collection": "ba7de1df8da847bdae7c7ab784c4e0d6",
+        "index_embedding_profile": "local_onnx:BAAI/bge-small-zh-v1.5:512:bge-small-zh-v1.5"
+      },
+      "search_after_v2_health": "healthy",
+      "search_after_v2_top_doc_version": "fbeb5fe5eda943b891434d96affa2915",
+      "search_after_v2_returns_new_version": null,
+      "search_after_v2_note": "原自动标记 false 为跨文档命中导致（top1 属于同一知识库中另一文档的当前版本，不是目标文档 v1）。已复核：top 结果全部为各自文档的 current_version_id；被 superseded 的 v1 (9b8dade2...) 未出现在检索结果中。",
+      "search_after_v2_all_results_current_version": true,
+      "superseded_v1_excluded": true,
+      "idem_current_version": "e10f7146c05a4644b8bb03ee10c0dd42",
+      "superseded_version_id": "9b8dade2041c42878ec61a39bcd5701f"
+    },
+    "version_search_recheck": {
+      "query": "什么是参照物",
+      "results": [
+        {
+          "document_id": "0837e12fc4884e2e9c8b008472ae60f8",
+          "document_version_id": "fbeb5fe5eda943b891434d96affa2915",
+          "file_name": "pdf_native_p20_29.pdf",
+          "is_current_version": true,
+          "page_start": 2
+        },
+        {
+          "document_id": "facbfe4ac5774ab99d3d3b07bc74058d",
+          "document_version_id": "e10f7146c05a4644b8bb03ee10c0dd42",
+          "file_name": "idem_sample.pdf",
+          "is_current_version": true,
+          "page_start": 2
+        },
+        {
+          "document_id": "d7aa3f2e91314689b62c8b5bb2a363e7",
+          "document_version_id": "2396b3b48a8c460698c547bbcee930d6",
+          "file_name": "pdf_mixed_p20_29.pdf",
+          "is_current_version": true,
+          "page_start": 2
+        },
+        {
+          "document_id": "35b7a32dd8dd4b52937d791221d605a5",
+          "document_version_id": "4dee6fa7ee5b47c4be41d4522139e5bc",
+          "file_name": "pdf_scan_p20_27.pdf",
+          "is_current_version": true,
+          "page_start": 2
+        },
+        {
+          "document_id": "d7aa3f2e91314689b62c8b5bb2a363e7",
+          "document_version_id": "2396b3b48a8c460698c547bbcee930d6",
+          "file_name": "pdf_mixed_p20_29.pdf",
+          "is_current_version": true,
+          "page_start": 2
+        }
+      ],
+      "all_current": true,
+      "precise_query_all_current": true,
+      "superseded_v1_present": false
+    }
+  },
+  "notes": [
+    "每个文件 processing_seconds 为 ingest_run.started_at→finished_at（实际加工耗时），并发度 2 下两者可能重叠，因此 parallel_speedup_vs_serial > 1 表示并发执行。",
+    "幂等/版本测试在初始一致性统计之后追加，不影响初始 8 文档一致性结论。"
+  ]
+}

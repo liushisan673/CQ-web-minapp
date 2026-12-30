@@ -47,10 +47,24 @@ export function setReauthHandler(handler: ReauthHandler | null): void {
   reauthHandler = handler
 }
 
+function errorObjectFromPayload(payload: unknown): Record<string, unknown> | null {
+  if (!payload || typeof payload !== 'object') return null
+  const record = payload as Record<string, unknown>
+  if (record.error && typeof record.error === 'object' && !Array.isArray(record.error)) {
+    return record.error as Record<string, unknown>
+  }
+  return null
+}
+
 function messageFromPayload(payload: unknown, fallback: string): string {
   if (typeof payload === 'string' && payload.trim()) return payload
   if (payload && typeof payload === 'object') {
     const record = payload as Record<string, unknown>
+    const nested = errorObjectFromPayload(payload)
+    if (nested) {
+      if (typeof nested.message === 'string' && nested.message) return nested.message
+      if (typeof nested.code === 'string' && nested.code) return nested.code
+    }
     const detail = record.detail
     if (typeof detail === 'string' && detail) return detail
     if (Array.isArray(detail) && detail.length > 0) {
@@ -64,6 +78,8 @@ function messageFromPayload(payload: unknown, fallback: string): string {
 }
 
 function codeFromPayload(payload: unknown): string | undefined {
+  const nested = errorObjectFromPayload(payload)
+  if (nested && typeof nested.code === 'string' && nested.code) return nested.code
   if (payload && typeof payload === 'object') {
     const code = (payload as Record<string, unknown>).code
     if (typeof code === 'string' && code) return code
@@ -148,7 +164,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
       }
     }
 
-    if (code === 'ops_reauth_required' && !skipReauth && reauthHandler) {
+    if ((code === 'ops_reauth_required' || code === 'KNOWLEDGE_REAUTH_REQUIRED') && !skipReauth && reauthHandler) {
       const reauthToken = await reauthHandler()
       if (reauthToken) {
         headers.set('X-Ops-Reauth', reauthToken)

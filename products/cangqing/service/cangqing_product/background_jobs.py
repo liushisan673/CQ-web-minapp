@@ -29,6 +29,13 @@ JOB_TYPES = (
     "knowledge_index_cleanup",
     "knowledge_index_repair",
     "knowledge_index_rebuild",
+    "knowledge_quality_check",
+    "knowledge_image_extract",
+    "knowledge_image_process",
+    "knowledge_graph_extract",
+    "billing_refund_recovery",
+    "billing_refund_expire",
+    "billing_outbox_relay",
 )
 
 _JOB_COLUMNS = (
@@ -350,7 +357,12 @@ def finish_job(
     attempts = int(job["attempts"] or 0)
     max_attempts = int(job["max_attempts"] or max_attempts_default())
     if attempts < max_attempts:
-        backoff = timedelta(minutes=2 * attempts)
+        interval = 0
+        try:
+            interval = int((job.get("payload") or {}).get("retry_interval_seconds") or 0)
+        except (TypeError, ValueError):
+            interval = 0
+        backoff = timedelta(seconds=interval) if interval > 0 else timedelta(minutes=2 * attempts)
         _finish_job(
             db, job, status="pending", worker=worker, error=error,
             detail="retry_scheduled", run_at=_now() + backoff,
@@ -446,6 +458,47 @@ def default_handlers(tenant: str, *, db: Any = None) -> dict[str, Callable[[dict
         handlers.update(knowledge_handlers)
     except Exception:  # noqa: BLE001
         logger.warning("加载知识加工后台任务 handler 失败", exc_info=True)
+    try:
+        from cangqing_product.knowledge_quality import HANDLERS as quality_handlers
+
+        handlers.update(quality_handlers)
+    except Exception:  # noqa: BLE001
+        logger.warning("加载知识质量后台任务 handler 失败", exc_info=True)
+    try:
+        from cangqing_product.knowledge_images import HANDLERS as image_handlers
+
+        handlers.update(image_handlers)
+    except Exception:  # noqa: BLE001
+        logger.warning("加载图片素材后台任务 handler 失败", exc_info=True)
+    try:
+        from cangqing_product.knowledge_graph import HANDLERS as graph_handlers
+
+        handlers.update(graph_handlers)
+    except Exception:  # noqa: BLE001
+        logger.warning("加载知识图谱后台任务 handler 失败", exc_info=True)
+    try:
+        from cangqing_product import billing_refund
+
+        def _refund_recovery(payload: dict[str, Any], _tenant: str = tenant, _db: Any = db) -> None:
+            billing_refund.run_recovery_job(_tenant, payload, db=_db)
+
+        def _refund_expire(payload: dict[str, Any], _tenant: str = tenant, _db: Any = db) -> None:
+            billing_refund.run_expiry_job(_tenant, payload, db=_db)
+
+        def _billing_outbox_relay(payload: dict[str, Any], _tenant: str = tenant, _conn: Any = db) -> None:
+            if _conn is not None:
+                target = _conn
+            else:
+                from cangqing_product.runtime.storage.db import Database
+
+                target = Database(tenant_id=_tenant)
+            billing_refund.run_outbox_relay(target, tenant_id=_tenant)
+
+        handlers[billing_refund.JOB_TYPE_RECOVERY] = _refund_recovery
+        handlers[billing_refund.JOB_TYPE_EXPIRE] = _refund_expire
+        handlers[billing_refund.JOB_TYPE_OUTBOX_RELAY] = _billing_outbox_relay
+    except Exception:  # noqa: BLE001
+        logger.warning("加载退款/计费异常恢复后台任务 handler 失败", exc_info=True)
     try:
         from cangqing_product.user_analytics import aggregate_daily
 

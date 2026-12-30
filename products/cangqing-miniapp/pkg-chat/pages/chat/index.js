@@ -275,14 +275,23 @@ function restoreMessages(items, events) {
     });
 }
 function mapMessages(items, events = []) {
-    return restoreMessages(items || [], events).map(({ item, process, attachments }, index) => ({
-        id: item.id || `history-${index}-${Date.now()}`,
-        role: item.role === 'assistant' ? 'assistant' : item.role === 'user' ? 'user' : 'system',
-        content: item.content || '',
-        process,
-        artifacts: [],
-        attachments,
-    }));
+    return restoreMessages(items || [], events).map(({ item, process, attachments }, index) => {
+        const meta = (item.meta || {});
+        const rawArtifacts = Array.isArray(meta.artifacts)
+            ? meta.artifacts
+            : [];
+        const artifacts = rawArtifacts
+            .map((entry) => toArtifact(entry))
+            .filter((entry) => Boolean(entry));
+        return {
+            id: item.id || `history-${index}-${Date.now()}`,
+            role: item.role === 'assistant' ? 'assistant' : item.role === 'user' ? 'user' : 'system',
+            content: item.content || '',
+            process,
+            artifacts,
+            attachments,
+        };
+    });
 }
 function interruptText(interrupt) {
     if (!interrupt) {
@@ -700,6 +709,14 @@ Page({
                 reasoning_effort: level,
                 attachments: attachments.map((item) => item.path),
             });
+            if (run.status === 'clarify' || run.status === 'no_match') {
+                if (fromComposer) {
+                    this.setData({ attachments: [] });
+                }
+                this.setSendingState(false);
+                this.appendSystemMessage(String(run.reply || '请补充说明你的需求后重试。'));
+                return;
+            }
             runId = String(run.run_id || run.id || '');
             if (!runId) {
                 throw new Error('后端未返回运行标识');

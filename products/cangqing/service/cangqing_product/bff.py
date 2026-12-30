@@ -32,8 +32,19 @@ from cangqing_product.knowledge_scenes import O5Error
 from cangqing_product.ops import create_ops_router
 from cangqing_product.ops_agents import create_ops_agents_router
 from cangqing_product.ops_center import create_ops_center_router
+from cangqing_product.ops_assets import create_ops_assets_router
+from cangqing_product.ops_images import create_ops_images_router
+from cangqing_product.ops_exams import create_ops_exams_router
+from cangqing_product.ops_graph import create_ops_graph_router
+from cangqing_product.ops_hub import create_ops_hub_router
+from cangqing_product.ops_quality import create_ops_quality_router
+from cangqing_product.ops_standards import create_ops_standards_router
 from cangqing_product.ops_knowledge import create_ops_knowledge_router
 from cangqing_product.ops_models import create_ops_models_router
+from cangqing_product.auto_routing import create_auto_routing_router
+from cangqing_product.ops_mcp import create_mcp_consumer_router, create_ops_mcp_router
+from cangqing_product.ops_files import create_ops_files_router
+from cangqing_product.wechat_channel import create_wechat_channel_router
 from cangqing_product.packs import create_packs_router
 from cangqing_product.projects import create_projects_router
 from cangqing_product.runs import ChatRunRequest, core_event_to_web
@@ -459,6 +470,95 @@ def create_app(
     )
     # 运营端 O5 知识场景平台（独立领域表 + KnowledgeStorage + RBAC 五权限）
     app.include_router(create_ops_knowledge_router())
+    app.include_router(create_ops_assets_router())
+    app.include_router(create_ops_images_router())
+    app.include_router(create_ops_exams_router())
+    app.include_router(create_ops_graph_router())
+    app.include_router(create_ops_hub_router())
+    app.include_router(create_ops_standards_router())
+    app.include_router(create_ops_quality_router())
+    # W6/B8-1 自动路由策略运营接口（复用既有智能体/版本表，不向消费端暴露内部细节）
+    app.include_router(create_auto_routing_router())
+    # W6/B8-2 平台 MCP（运营配置；消费端不展示配置，仅最小授权接口）
+    app.include_router(create_ops_mcp_router())
+    app.include_router(create_mcp_consumer_router())
+    # W6/O8 文件管理（水印策略版本化/文件策略/导出任务/存储概览）
+    app.include_router(create_ops_files_router())
+
+    async def _dispatch_wechat_run(
+        tenant: str, *, user_id: str, username: str, session_id: str,
+        employee_id: str, agent_version_id: str = "", route_decision_id: str = "",
+        route_mode: str = "single_agent", message: str = "",
+        channel_type: str = "wechat_official_account",
+    ) -> dict[str, Any]:
+        """微信渠道入站：以绑定用户身份经自动路由创建 Core Run（计费归该用户）。"""
+        from cangqing_product import billing_metering as metering
+        from cangqing_product.auto_routing import attach_decision_run
+        from cangqing_product.consumer_workspace import record_run_binding
+        from cangqing_product.runs import ChatRunRequest
+        from cangqing_product.runtime.storage.db import Database
+
+        actor = username or user_id
+        role = "member"
+        db = Database(tenant_id=tenant)
+        logical = f"wechat:{session_id}:{uuid.uuid4().hex}"
+        core_request = ChatRunRequest(
+            employee_id=employee_id,
+            message=message,
+            actor_id=actor,
+            project_id="",
+            session_id=session_id,
+            tenant_key=tenant,
+            roles=(role,),
+            client_type="wechat_channel",
+        ).to_core()
+        billing = metering.open_run_billing(
+            db, user_id=user_id, client_type="wechat_channel",
+            idempotency_key=logical, input_text=message, session_id=session_id,
+        )
+        if billing.get("status") == "quota_exhausted":
+            raise RuntimeError("quota_exhausted")
+        if billing.get("context_id"):
+            core_request.setdefault("metadata", {})["billing_context_id"] = billing["context_id"]
+        async with core_for(actor, role, tenant) as core:
+            try:
+                result = await core.create_run(core_request, idempotency_key=logical)
+            except CoreAPIError as exc:
+                try:
+                    metering.on_core_create_failed(
+                        db, str(billing.get("context_id") or ""), exc.message,
+                    )
+                except Exception:  # noqa: BLE001
+                    pass
+                raise
+        run_id = str(result.get("run_id") or result.get("id") or "") if isinstance(result, dict) else ""
+        if run_id:
+            try:
+                metering.bind_run_id(db, str(billing.get("context_id") or ""), run_id)
+            except Exception:  # noqa: BLE001
+                pass
+            if route_decision_id:
+                try:
+                    attach_decision_run(
+                        db, route_decision_id, run_id=run_id,
+                        root_billing_context_id=str(billing.get("context_id") or ""),
+                    )
+                except Exception:  # noqa: BLE001
+                    pass
+            try:
+                record_run_binding(
+                    tenant, run_id=run_id, user_id=user_id, session_id=session_id,
+                    project_id="", employee_id=employee_id, client_type="wechat_channel",
+                    agent_version_id=agent_version_id, route_decision_id=route_decision_id,
+                    route_mode=route_mode, logical_request_id=logical,
+                    root_billing_context_id=str(billing.get("context_id") or ""),
+                )
+            except Exception:  # noqa: BLE001
+                pass
+        return {"run_id": run_id, "billing_context_id": str(billing.get("context_id") or "")}
+
+    # W6/B8-3 微信 AI 渠道（配置/绑定/回调验签/入站幂等/出站 outbox；与登录/支付分离）
+    app.include_router(create_wechat_channel_router(run_dispatcher=_dispatch_wechat_run))
     app.include_router(
         create_admin_router(
             kernel_base_url=kernel_url,
@@ -502,13 +602,78 @@ def create_app(
         perf["auth_duration_ms"] = (time.perf_counter() - auth_started) * 1000.0
         mentions = [m for m in dict.fromkeys(body.mentions) if m]
         target_project = body.project_id or allowed_project
-        resolved_employee = (
-            mentions[0] if len(mentions) == 1 else body.employee_id
-        )
-        if not str(resolved_employee or "").strip():
-            resolved_employee = await resolve_run_employee(
-                "", target_project, actor=actor, role=role, tenant=tenant,
+        client_type = str(request.headers.get("x-cq-client", "web") or "web").strip().lower() or "web"
+        tenant_name = tenant or default_tenant
+        logical_request_id = str(request.headers.get("Idempotency-Key") or f"run:{uuid.uuid4().hex}")
+        from cangqing_product.consumer import profile_user_id
+        from cangqing_product.runtime.storage.db import Database
+        from cangqing_product.security_baseline import detect_prompt_injection, redact_error_message
+
+        billing_db = Database(tenant_id=tenant_name)
+        actor_user_id = profile_user_id(tenant_name, actor)
+        risk = detect_prompt_injection(body.message)
+        route_result: dict[str, Any] | None = None
+        route_ready = False
+        try:
+            if "083" in {str(v) for v in billing_db.applied_versions()}:
+                employee_count = billing_db.query(
+                    "SELECT COUNT(*) FROM employee WHERE tenant_id = ?", (tenant_name,)
+                )[0][0]
+                policy_count = billing_db.query(
+                    "SELECT COUNT(*) FROM agent_route_policy WHERE tenant_id = ?", (tenant_name,)
+                )[0][0]
+                route_ready = bool(int(employee_count or 0) or int(policy_count or 0))
+        except Exception:  # noqa: BLE001 - 未迁移/无库时回退既有解析
+            route_ready = False
+        if route_ready:
+            try:
+                from cangqing_product.auto_routing import decide_route
+
+                route_result = decide_route(
+                    billing_db, tenant_name,
+                    message=body.message,
+                    session_id=body.session_id,
+                    client_type=client_type,
+                    user_id=actor_user_id,
+                    explicit_employee_id=(mentions[0] if len(mentions) == 1 else body.employee_id),
+                    attachments=body.attachments,
+                    logical_request_id=logical_request_id,
+                    risk=risk,
+                )
+            except Exception:  # noqa: BLE001 - 路由记录/查询异常时回退既有解析，不阻断对话
+                logger.exception("auto routing failed; fallback to legacy employee resolution")
+                route_result = None
+        if route_result is not None and route_result.get("status") in ("clarify", "no_match"):
+            return JSONResponse(
+                {
+                    "run_id": "",
+                    "status": route_result.get("status"),
+                    "code": route_result.get("code") or ("route_clarify" if route_result.get("status") == "clarify" else "route_no_match"),
+                    "reply": route_result.get("reply") or "",
+                    "session_id": body.session_id,
+                    "idempotency_key": logical_request_id,
+                },
+                status_code=200,
             )
+        if route_result is not None and route_result.get("employee_id"):
+            resolved_employee = str(route_result["employee_id"])
+            selected_version_id = str(route_result.get("agent_version_id") or "")
+            route_decision_id = str(route_result.get("decision_id") or "")
+            route_mode = str(route_result.get("route_mode") or "single_agent")
+        else:
+            selected_version_id = ""
+            route_decision_id = ""
+            route_mode = ""
+            resolved_employee = (
+                mentions[0] if len(mentions) == 1 else body.employee_id
+            )
+            if not str(resolved_employee or "").strip():
+                resolved_employee = await resolve_run_employee(
+                    "", target_project, actor=actor, role=role, tenant=tenant,
+                )
+        effective_team = body.team
+        if effective_team is None and route_result is not None and isinstance(route_result.get("team"), dict):
+            effective_team = route_result.get("team")
         core_request = ChatRunRequest(
             employee_id=resolved_employee,
             message=body.message,
@@ -516,10 +681,11 @@ def create_app(
             display_name=body.display_name,
             project_id=target_project,
             session_id=body.session_id,
-            tenant_key=tenant or default_tenant,
+            tenant_key=tenant_name,
             roles=(role,),
+            client_type=client_type or "web",
             reasoning_effort=body.reasoning_effort,
-            team=body.team,
+            team=effective_team,
             mentions=mentions,
             attachments=[item for item in body.attachments if item],
         ).to_core()
@@ -530,15 +696,12 @@ def create_app(
         # W4/B5-2：幂等检查 → Run 准入（authorize_session）→ Session 租约 → 计费预检/预扣 → Core 创建。
         # off 不写计费表；shadow 只建上下文；enforce 才真实冻结，额度不足不创建 Core Run。
         from cangqing_product import billing_metering as metering
-        from cangqing_product.consumer import profile_user_id
-        from cangqing_product.runtime.storage.db import Database
 
-        billing_db = Database(tenant_id=tenant or default_tenant)
         billing_state = metering.open_run_billing(
             billing_db,
-            user_id=profile_user_id(tenant or default_tenant, actor),
-            client_type=str(request.headers.get("x-cq-client", "web") or "web").strip().lower() or "web",
-            idempotency_key=str(idempotency_key or f"run:{uuid.uuid4().hex}"),
+            user_id=actor_user_id,
+            client_type=client_type,
+            idempotency_key=str(idempotency_key or logical_request_id),
             input_text=body.message,
             session_id=body.session_id or "",
         )
@@ -563,36 +726,49 @@ def create_app(
                 except Exception:  # noqa: BLE001 - 账务补偿失败由 outbox 恢复
                     logger.exception("billing release after core failure failed")
                 raise HTTPException(
-                    status_code=exc.status_code, detail=exc.message
+                    status_code=exc.status_code, detail=redact_error_message(exc.message)
                 ) from exc
         if isinstance(result, dict):
+            run_id = str(result.get("run_id") or result.get("id") or "")
             _remember_run_session(
-                str(result.get("run_id") or result.get("id") or ""),
+                run_id,
                 str(core_request.get("conversation_id") or body.session_id),
             )
             # 拿到 run_id 后幂等绑定 Root Context（同一请求重放不重复预扣）
             try:
                 metering.bind_run_id(
-                    billing_db, str(billing_state.get("context_id") or ""),
-                    str(result.get("run_id") or result.get("id") or ""),
+                    billing_db, str(billing_state.get("context_id") or ""), run_id,
                 )
             except Exception:  # noqa: BLE001
                 logger.exception("bind_run_id failed")
+            # 路由决策记录补充 run_id / 根计费上下文（不含消息正文）
+            if route_decision_id:
+                try:
+                    from cangqing_product.auto_routing import attach_decision_run
+
+                    attach_decision_run(
+                        billing_db, route_decision_id, run_id=run_id,
+                        root_billing_context_id=str(billing_state.get("context_id") or ""),
+                    )
+                except Exception:  # noqa: BLE001
+                    logger.exception("attach_decision_run failed")
             # B2/T-09：Run 版本绑定与执行快照（幂等；失败不阻断主链路）
             try:
-                from cangqing_product.consumer import profile_user_id
                 from cangqing_product.consumer_workspace import record_run_binding
 
                 record_run_binding(
-                    tenant or default_tenant,
-                    run_id=str(result.get("run_id") or result.get("id") or ""),
-                    user_id=profile_user_id(tenant or default_tenant, actor),
+                    tenant_name,
+                    run_id=run_id,
+                    user_id=actor_user_id,
                     session_id=body.session_id,
                     project_id=target_project,
                     employee_id=resolved_employee,
-                    client_type=str(
-                        request.headers.get("x-cq-client", "web") or "web"
-                    ).strip().lower() or "web",
+                    client_type=client_type,
+                    agent_version_id=selected_version_id,
+                    route_decision_id=route_decision_id,
+                    route_mode=route_mode,
+                    logical_request_id=logical_request_id,
+                    root_billing_context_id=str(billing_state.get("context_id") or ""),
                 )
             except Exception:  # noqa: BLE001
                 logger.exception("record_run_binding failed")
@@ -694,6 +870,9 @@ def create_app(
                         run_id, last_event_id=last_event_id
                     ):
                         mapped = core_event_to_web(event)
+                        from cangqing_product.security_baseline import filter_sse_event_data
+
+                        mapped = filter_sse_event_data(mapped)
                         event_type = str(event.get("type") or "")
                         data = event.get("data") if isinstance(event.get("data"), dict) else {}
                         if (

@@ -1,0 +1,173 @@
+# O5 WP07–WP10 真实运行终端输出汇编（2026-12-30，本文件由本次实际执行终端输出转存）
+# 工作目录：d:\project\cangqing-platform\products\cangqing\service
+# Python：d:\project\cangqing-platform\.venv\Scripts\python.exe（-u，PYTHONWARNINGS=ignore）
+
+================================================================
+[WP07] python -u benchmarks\o5_perf\wp07_dataset.py
+================================================================
+== WP07 环境信息 ==
+== 真实样本清点 ==
+real pdf: 548 pages 274892 chars
+real docx: 6079 paras 81 tables 945 images
+== 生成派生样本（均来自真实教材页面/表格，不改写内容） ==
+built pdf_native_p20_29.pdf 10 pages 10 text pages
+built pdf_native_p70_79.pdf 10 pages 10 text pages
+built pdf_native_p118_127.pdf 10 pages 10 text pages
+built pdf_native_p190_199.pdf 10 pages 10 text pages
+built pdf_native_p220_229.pdf 10 pages 10 text pages
+built scan pdf: {'pages': 8, 'pages_with_text': 0, 'sparse_or_empty_pages': [1, 2, 3, 4, 5, 6, 7, 8], 'extracted_chars': 0}
+built mixed pdf: {'pages': 10, 'pages_with_text': 5, 'sparse_or_empty_pages': [2, 4, 6, 8, 10], 'extracted_chars': 2533}
+built xlsx: {'熔点表': [5, 8], '停车距离表': [5, 5]}
+WROTE D:\project\cangqing-platform\docs\O5\performance\data\wp07_benchmark_dataset.json
+
+================================================================
+[WP08-MiniLM] python -u benchmarks\o5_perf\wp08_retrieval_eval.py minilm
+================================================================
+[minilm] workdir=D:\project\cangqing-platform\.runtime\o5_perf\runs\wp08_minilm
+[minilm] ingesting pdf ...
+[minilm] pdf -> status=succeeded chunks=1569 process_s=88.456 err=None
+[minilm] ingesting docx ...
+[minilm] docx -> status=succeeded chunks=4787 process_s=179.488 err=None
+[minilm] chunks=6356 chroma=6356 fts=6356
+[minilm] model bench: 39.41 chunks/s, dim=384
+[minilm] annotated matched=51/51 unmatched=[]
+[minilm] evaluating mode=vector ...
+[minilm] evaluating mode=hybrid ...
+WROTE D:\project\cangqing-platform\docs\O5\performance\data\wp08_minilm.json
+
+================================================================
+[WP08-BGE] python -u benchmarks\o5_perf\wp08_retrieval_eval.py bge
+================================================================
+[bge] workdir=D:\project\cangqing-platform\.runtime\o5_perf\runs\wp08_bge
+[bge] ingesting pdf ...
+[bge] pdf -> status=succeeded chunks=1569 process_s=104.91 err=None
+[bge] ingesting docx ...
+[bge] docx -> status=succeeded chunks=4787 process_s=286.66 err=None
+[bge] chunks=6356 chroma=6356 fts=6356
+[bge] model bench: 22.71 chunks/s, dim=512
+[bge] annotated matched=51/51 unmatched=[]
+[bge] evaluating mode=vector ...
+[bge] evaluating mode=hybrid ...
+WROTE D:\project\cangqing-platform\docs\O5\performance\data\wp08_bge.json
+
+================================================================
+[WP08-Summary] python benchmarks\o5_perf\wp08_retrieval_eval.py summarize
+================================================================
+WROTE D:\project\cangqing-platform\docs\O5\performance\data\wp08_summary.json
+== vector ==
+  minilm: R@1=0.0 R@5=0.0196 R@10=0.0392 MRR=0.0074 chapter@5=0.1176 page@5=0.0392 role@5=0.8235 mean_ms=44.7 p95=59.806
+  bge: R@1=0.2941 R@5=0.5686 R@10=0.6863 MRR=0.4093 chapter@5=0.6667 page@5=0.4314 role@5=0.9216 mean_ms=73.0 p95=92.142
+== hybrid ==
+  minilm: R@1=0.0196 R@5=0.3725 R@10=0.5882 MRR=0.1955 chapter@5=0.6275 page@5=0.2941 role@5=0.8627 mean_ms=99.65 p95=123.028
+  bge: R@1=0.3725 R@5=0.6471 R@10=0.8824 MRR=0.496 chapter@5=0.7255 page@5=0.4706 role@5=0.902 mean_ms=145.98 p95=224.955
+
+================================================================
+[WP09] python -u benchmarks\o5_perf\wp09_parse_eval.py
+================================================================
+== WP09-1 PDF 原生解析（548 页真实教材） ==
+  parser={'name': 'pypdf+rapidocr', 'version': '1'} blocks=2630 types={'paragraph': 1205, 'heading': 1425} parse_s=31.07
+== WP09-2 扫描 PDF（8 页真实教材渲染，RapidOCR） ==
+  parser=rapidocr seconds=55.22 avg_sim=0.7717 avg_cer=0.2283
+== WP09-3 混合 PDF（5 原生 + 5 OCR） ==
+  parser=pypdf+rapidocr seconds=20.95 pages_with_text=10/10
+== WP09-4 DOCX 真实教材（22.6MB, 945 图, 81 表） ==
+  blocks=8642 parse_s=62.16 chunks=4786 tables=81 figures=2482 captions=421
+  OCR sample: n=11 avg_s=0.84 est_full_s=793.8 non_empty=0.0
+  （注：上述 OCR sample 为首次抽样（按规则抽到装饰小图/无文本插图）；随后按 >=15KB 分层抽样 40 张补充实测并更新 JSON：
+     sampled=40 avg_s=1.14s median=1.10s max=2.38s min=0.24s non_empty=3/40=7.5%
+     估算 945 张≈1077.3s，2482 出现≈2829.5s）
+== WP09-5 XLSX（真实教材表格导出） ==
+  parser={'name': 'openpyxl', 'version': 'openpyxl'} checks=True chunks=4
+WROTE D:\project\cangqing-platform\docs\O5\performance\data\wp09_parse_quality.json
+
+================================================================
+[WP09-DOCX OCR 分层抽样补充] python -u .runtime\o5_perf\ocr_sample_supplement.py
+================================================================
+{
+  "available": true,
+  "sampled": 40,
+  "unique_media_total": 2433,
+  "candidate_images_ge_15kb": 134,
+  "avg_seconds_per_image": 1.14,
+  "median_seconds_per_image": 1.1,
+  "max_seconds_per_image": 2.38,
+  "min_seconds_per_image": 0.24,
+  "estimated_full_ocr_seconds_for_945_images": 1077.3,
+  "estimated_full_ocr_seconds_for_2482_occurrences": 2829.5,
+  "non_empty_images": 3,
+  "non_empty_rate": 0.075,
+  "note": "按大小从 >=15KB 的不同图片中均匀抽取 40 张（覆盖教材插图/照片/实验图/大幅整页图）；OCR 直接识别原始图片字节。多数插图内文字为 Word 文本框排版而非图片像素，图片本身 OCR 无文本；仅含直接绘制在图片像素内的标注/数字/刻度文字的图可识别。"
+}
+（有文字样本示例：image1952.jpeg 2.23s '0.69'；image963.jpeg 1.70s 'QQ'；image36.png 0.65s '师大版'）
+
+================================================================
+[WP10-A 连续入库稳定性] python -u benchmarks\o5_perf\wp10_stability.py
+================================================================
+== 上传 8 份真实派生样本（进入 background_job 队列） ==
+  uploaded pdf_native_p20_29.pdf size=1894990 in 1.58s
+  uploaded pdf_scan_p20_27.pdf size=1225841 in 0.04s
+  uploaded pdf_native_p70_79.pdf size=1931608 in 0.06s
+  uploaded pdf_mixed_p20_29.pdf size=2487381 in 0.04s
+  uploaded real_docx_tables_derived.xlsx size=5918 in 0.03s
+  uploaded pdf_native_p118_127.pdf size=1899689 in 0.04s
+  uploaded pdf_native_p190_199.pdf size=1923596 in 0.27s
+  uploaded pdf_native_p220_229.pdf size=1990985 in 0.04s
+== 连续入库结束 wall=100.4s rounds=310 inflight=0 ==
+  pdf_native_p20_29.pdf: status=succeeded chunks=26 proc=4.0s wait=1.0s pages=10/10
+  pdf_scan_p20_27.pdf: status=succeeded chunks=24 proc=99.6s wait=1.3s pages=8/8
+  pdf_native_p70_79.pdf: status=succeeded chunks=26 proc=2.7s wait=4.9s pages=10/10
+  pdf_mixed_p20_29.pdf: status=succeeded chunks=28 proc=69.6s wait=7.7s pages=10/10
+  real_docx_tables_derived.xlsx: status=succeeded chunks=4 proc=6.5s wait=77.3s pages=1/1
+  pdf_native_p118_127.pdf: status=succeeded chunks=33 proc=5.8s wait=84.1s pages=10/10
+  pdf_native_p190_199.pdf: status=succeeded chunks=28 proc=6.8s wait=89.6s pages=10/10
+  pdf_native_p220_229.pdf: status=succeeded chunks=26 proc=3.9s wait=96.5s pages=10/10
+WROTE D:\project\cangqing-platform\docs\O5\performance\data\wp10_stability.json
+checks: {"all_runs_succeeded": true, "all_docs_ready": true, "chunk_rows_equal_run_sum": true, "chroma_equal_run_sum": true, "fts_equal_run_sum": true, "embedding_equal_chunks": true, "vector_indexed_equal_chunks": true, "fts_indexed_equal_chunks": true, "outbox_all_succeeded": true, "pdf_pages_processed": true, "empty_chunk_docs": []}
+idem: {"same_idempotency_key_replayed": true, "same_ids": true, "first_process": {"status": "succeeded", "retrieval_health": "healthy", "chunk_count": 26, "embedding_count": 26, "vector_indexed_count": 26, "fts_indexed_count": 26}, "reprocess_completed_run": {"status": "succeeded", "skipped": true}, "reprocess_completed_run_second": {"status": "succeeded", "skipped": true}, "counts_unchanged_after_reprocess": true}
+（版本检索复核：search top5 全部 current_version；superseded v1 9b8dade2041c42878ec61a39bcd5701f 未出现在结果中，见 wp10_stability.json version_search_recheck）
+
+================================================================
+[WP10-B 断点恢复] python -u benchmarks\o5_perf\wp10_resume.py
+================================================================
+== 启动子进程加工 60 页真实教材子集 ==
+== 子进程已终止 == {"killed_at_seconds": 12.22, "status": "embedding", "stage": "embedding", "progress": 58, "structured_ref": "t/default/s/e3fc5e7fb10046a5abb2c96b61d0b0b6/kb/2b1e9eddfa97446d8346d231c8bc0faa/d/54ddcbea0c874d86a82dccdfe467f7b2/v/ee4265954fab4320beb4d392cfbd3262/artifacts/structured-v2.json", "chunk_count": 174, "embedding_count": 32, "vector_indexed_count": 32, "fts_indexed_count": 0, "attempt": 1, "parser_result_stages_done": ["structured", "chunked"]}
+== 恢复完成 9.8s; 基线完整加工 13.0s ==
+WROTE D:\project\cangqing-platform\docs\O5\performance\data\wp10_resume.json
+
+================================================================
+[WP10-C 降级/重试] python -u benchmarks\o5_perf\wp10_degrade.py
+================================================================
+== FTS 降级 == {"outcome": {"status": "succeeded", "retrieval_health": "degraded", "chunk_count": 26, "embedding_count": 26, "vector_indexed_count": 26, "fts_indexed_count": 0}, "run": {"status": "succeeded", "stage": "completed", "retrieval_health": "degraded", "chunk_count": 26, "embedding_count": 26, "vector_indexed_count": 26, "fts_indexed_count": 0, "error_code": null, "warnings": ["KNOWLEDGE_RETRIEVAL_DEGRADED"], "fts_error": "fts_index_write_failed"}, "search": {"retrieval_health": "degraded", "retrieval_mode": "vector_only", "results": 5, "warning": ["KNOWLEDGE_RETRIEVAL_DEGRADED"], "top_page": 2}, "health": "degraded"}
+== FTS 修复 == {"repair": {"error": "OperationalError: ambiguous column name: id", "outbox_status": "pending", "outbox_attempt": 1, "outbox_last_error": "ambiguous column name: id", "seconds": 0.0}, "rebuild": {"base_id": "992537939aba469485a5c2c3225f2bd3", "documents": 1, "chunk_count": 26, "collection": "992537939aba469485a5c2c3225f2bd3:r:f0389bde", "embedding_profile": "local_onnx:BAAI/bge-small-zh-v1.5:512:bge-small-zh-v1.5", "fts_ok": true, "retrieval_health": "healthy", "elapsed_ms": 1564}, "fts_rows": 26, "search": {"retrieval_health": "healthy", "retrieval_mode": "hybrid", "results": 5}}
+== 失败注入（OCR 关闭 + 扫描 PDF） == {"outcome": {"status": "failed", "raised": "RuntimeError: 知识解析失败: PDF 为扫描版/图片页，但 OCR 不可用（请安装 rapidocr-onnxruntime 或配置 OCR 服务）"}, "raised_error": "知识解析失败: PDF 为扫描版/图片页，但 OCR 不可用（请安装 rapidocr-onnxruntime 或配置 OCR 服务）", "seconds": 0.04, "run": {"status": "failed", "stage": "parsing", "error_code": "KNOWLEDGE_OCR_UNAVAILABLE", "error_message": "PDF 为扫描版/图片页，但 OCR 不可用（请安装 rapidocr-onnxruntime 或配置 OCR 服务）", "attempt": 1, "chunk_count": 0, "vector_indexed_count": 0, "fts_indexed_count": 0}, "version": {"status": "failed", "error_code": "KNOWLEDGE_OCR_UNAVAILABLE"}, "document_status": "failed", "db_chunks": 0, "chroma_vectors": 0, "fts_rows": 0}
+== 重试恢复 == {"retry1": {"status": "failed", "error_code": "KNOWLEDGE_OCR_UNAVAILABLE", "attempt": 3}, "retry2": {"status": "succeeded", "stage": "completed", "error_code": null, "attempt": 5, "chunk_count": 6, "embedding_count": 6, "vector_indexed_count": 6, "fts_indexed_count": 6, "retrieval_health": "healthy", "total_pages": 2, "processed_pages": 2}, "doc": {"status": "ready", "current_version_id": "f51bdc923e094db3a5eb30ef385f81b1", "ready_matches_version": true}, "counts": {"db_chunks": 6, "chroma_vectors": 6, "fts_rows": 6, "counts_consistent": true}}
+WROTE D:\project\cangqing-platform\docs\O5\performance\data\wp10_degrade.json
+
+================================================================
+[WP10-D PostgreSQL 全链路] python -u benchmarks\o5_perf\wp10_pg_fullchain.py
+================================================================
+== 启动独立嵌入式 PostgreSQL 测试实例 ==
+  admin postgresql://<netloc>/postgres db o5_wp10_b8d55a8e
+== PG 迁移 == {"current_version_code": "084", "schema_current": true, "applied_count": 84, "applied_tail": ["080", "081", "082", "083", "084"], "o5_tables_present": {"knowledge_scene": true, "knowledge_base": true, "knowledge_scene_document": true, "knowledge_document_version": true, "knowledge_scene_chunk": true, "knowledge_scene_agent_binding": true, "knowledge_ingest_run": true, "knowledge_index_outbox": true, "knowledge_config_version": true}, "table_count": 179}
+== PG 上传并加工 PDF 子集 ==
+  pdf: succeeded chunks 26 process_s 3.07
+  xlsx: succeeded chunks 4
+== PG 检索 == {"pdf": {"retrieval_health": "healthy", "retrieval_mode": "hybrid", "results": 5, "top_page_start": 2, "top_chapter_path": "第一节　动与静 11", "top_content_role": "content"}, "xlsx": {"retrieval_health": "healthy", "retrieval_mode": "hybrid", "results": 5, "top_page_start": null, "top_kind": "text"}}
+== PG 失败重试 == {"fail": {"raised": "知识解析失败: PDF 为扫描版/图片页，但 OCR 不可用（请安装 rapidocr-onnxruntime 或配置 OCR 服务）", "status": "failed", "error_code": "KNOWLEDGE_OCR_UNAVAILABLE"}, "retry": {"status": "succeeded", "chunks": 6, "seconds": 20.15}, "counts": {"db_chunks": 6, "chroma": 36, "fts": 36}}
+== PG 并发入库 == {"wall": 5.06, "results": [["pdf_native_p70_79.pdf", "succeeded", 26, 4.64], ["pdf_native_p190_199.pdf", "succeeded", 28, 5.03]], "totals": [90, 90, 90]}
+== PG 中断恢复 == {"killed": {"killed_at_seconds": 18.73, "status": "embedding", "stage": "embedding", "progress": 62, "structured_ref": "t/default/s/bc84ca195ad646e2a7bb2e1c167bf258/kb/62b560010adb4007bfa5f7a0d6225eff/d/6f0e9928fcb54e57a4a5a37451c7872a/v/e89fd28aaf90417a8d4033a3f8608f36/artifacts/structured-v2.json", "chunk_count": 90, "embedding_count": 32, "vector_indexed_count": 32, "fts_indexed_count": 0}, "resume_s": 5.64, "status": "succeeded", "chunks": 90, "stages": ["structured", "chunked", "embedded", "indexed"]}
+== PG 删除清理 == {"cleanup": {"status": "succeeded", "attempt": 1}, "doc_status": "deleted", "deleted_at": true, "chunks_before_after": [180, 176], "chroma": 176, "fts": 176}
+== SQLite parity 最小链路 ==
+WROTE D:\project\cangqing-platform\docs\O5\performance\data\wp10_pg_fullchain.json
+
+================================================================
+[前端类型核验] cd products\cangqing-ops; node_modules\.bin\tsc.cmd --noEmit
+================================================================
+TSC_EXIT=0
+
+================================================================
+[既有 O5 定向回归] python -m pytest tests/test_o5_knowledge.py tests/test_o5_upgrade.py -q
+================================================================
+...................                                                      [100%]
+19 passed in 30.78s
+（另存 logs/pytest_o5_targeted.log）

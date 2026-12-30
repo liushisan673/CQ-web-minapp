@@ -37,7 +37,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from cangqing_product import billing
+from cangqing_product import billing, billing_refund
 
 CHANNELS = ("wechat_web", "alipay_web", "wechat_miniapp", "mock")
 REAL_CHANNELS = frozenset({"wechat_web", "alipay_web", "wechat_miniapp"})
@@ -131,6 +131,22 @@ def _package_dict(row: Any) -> dict[str, Any]:
         "sort_order": int(row[15]), "status": str(row[16]), "created_by": str(row[17]),
         "created_at": str(row[18]), "updated_at": str(row[19]),
     }
+
+
+def _gift_credits_micro(package: dict[str, Any]) -> int:
+    """套餐赠送积分（micro）：由运营在 benefits.gift_credits_micro 配置，缺省 0；不超过总积分。"""
+    benefits = package.get("benefits")
+    if not isinstance(benefits, dict):
+        try:
+            benefits = _json(benefits, {})
+        except Exception:  # noqa: BLE001
+            benefits = {}
+    raw = benefits.get("gift_credits_micro", package.get("gift_credits_micro", 0)) if isinstance(benefits, dict) else 0
+    try:
+        gift = max(0, int(raw or 0))
+    except (TypeError, ValueError):
+        gift = 0
+    return min(gift, max(0, int(package.get("credits_micro") or 0)))
 
 
 def _parse_package_fields(payload: dict[str, Any]) -> dict[str, Any]:
@@ -270,6 +286,7 @@ def create_order(
         "package_id": package["package_id"], "code": package["code"], "version": package["version"],
         "name": package["name"], "type": package["type"], "price_cents": package["price_cents"],
         "currency": package["currency"], "credits_micro": package["credits_micro"],
+        "gift_credits_micro": _gift_credits_micro(package),
         "validity_days": package["validity_days"], "member_days": package["member_days"],
         "benefits": package["benefits"],
     }
@@ -492,6 +509,8 @@ def fulfill_order(db: Any, order_id: str, *, tenant_id: str = "default") -> dict
         return {"status": "order_not_paid"}
     snapshot = order["package_snapshot"]
     credits = int(snapshot.get("credits_micro") or 0)
+    gift_credits = min(int(snapshot.get("gift_credits_micro") or 0), credits)
+    base_credits = max(0, credits - gift_credits)
     validity_days = int(snapshot.get("validity_days") or 0)
     member_days = int(snapshot.get("member_days") or 0)
     now_dt = _now_dt()
@@ -499,12 +518,22 @@ def fulfill_order(db: Any, order_id: str, *, tenant_id: str = "default") -> dict
     credits_granted = 0
     if credits > 0 and billing.billing_mode() == "enforce":
         expires = _iso(validity_days * 86400) if validity_days > 0 else ""
-        granted = billing.grant_credits(
-            db, user_id=buyer, amount_micro=credits, source="PACKAGE", source_ref=order_id,
-            reason=f"购买套餐：{snapshot.get('name', '')}", actor="system:fulfillment",
+        # 基础积分与赠送积分分批次发放：套餐内赠送积分优先消费，赠送积分不产生退款金额
+        base_granted = billing.grant_credits(
+            db, user_id=buyer, amount_micro=base_credits, source="PACKAGE", source_ref=order_id,
+            reason=f"购买套餐（基础积分）：{snapshot.get('name', '')}", actor="system:fulfillment",
             expires_at=expires, idempotency_key=f"fulfill:{order_id}", tenant_id=tenant_id,
-        )
-        credits_granted = credits if granted.get("status") in ("created", "duplicate") else 0
+            credit_kind="base",
+        ) if base_credits > 0 else {"status": "created"}
+        gift_granted = billing.grant_credits(
+            db, user_id=buyer, amount_micro=gift_credits, source="PACKAGE_GIFT", source_ref=order_id,
+            reason=f"购买套餐（赠送积分）：{snapshot.get('name', '')}", actor="system:fulfillment",
+            expires_at=expires, idempotency_key=f"fulfill-gift:{order_id}", tenant_id=tenant_id,
+            credit_kind="gift",
+        ) if gift_credits > 0 else {"status": "created"}
+        base_ok = base_credits == 0 or base_granted.get("status") in ("created", "duplicate")
+        gift_ok = gift_credits == 0 or gift_granted.get("status") in ("created", "duplicate")
+        credits_granted = (base_credits + gift_credits) if (base_ok and gift_ok) else 0
     if member_days > 0:
         existing = db.query(
             "SELECT subscription_id FROM billing_subscription WHERE source_order_id = ?", (order_id,),
@@ -669,312 +698,45 @@ def apply_register_grant(db: Any, user_id: str, *, tenant_id: str = "default") -
 
 
 # ------------------------------------------------------------------ 退款
-_REFUND_COLUMNS = (
-    "refund_id, refund_no, out_refund_no, order_id, payment_transaction_id, user_id, amount_cents, "
-    "status, payment_refund_status, credit_reclaim_status, credit_reclaim_expected_micro, "
-    "credit_reclaim_actual_micro, credit_reclaim_skipped_micro, credit_reclaim_tx_id, "
-    "credit_reclaim_error, reason, reviewed_by, reviewed_at, created_at, updated_at, completed_at"
-)
+# 退款核心领域逻辑位于 ``billing_refund``（migration 091）：状态机、积分冻结、
+# 金额计算、支付渠道适配、自动恢复与死信管理。此处保留兼容入口。
+_REFUND_COLUMNS = billing_refund.REFUND_COLUMNS
 
 
 def _refund_dict(row: Any) -> dict[str, Any]:
-    return {
-        "refund_id": str(row[0]), "refund_no": str(row[1]), "out_refund_no": str(row[2]),
-        "order_id": str(row[3]), "payment_transaction_id": str(row[4]),
-        "amount_cents": int(row[6]), "status": str(row[7]),
-        "payment_refund_status": str(row[8]), "credit_reclaim_status": str(row[9]),
-        "credit_reclaim_expected_micro": int(row[10]),
-        "credit_reclaim_actual_micro": int(row[11]),
-        "credit_reclaim_skipped_micro": int(row[12]),
-        "reason": str(row[15]), "reviewed_by": str(row[16]),
-        "reviewed_at": str(row[17] or ""), "created_at": str(row[18]),
-        "updated_at": str(row[19]), "completed_at": str(row[20] or ""),
-    }
+    return billing_refund.refund_dict(row)
 
 
 def create_refund(
     db: Any, *, user_id: str, order_id: str, amount_cents: int | None, reason: str,
     idempotency_key: str = "",
 ) -> dict[str, Any]:
-    rows = db.query(
-        f"SELECT {_ORDER_COLUMNS} FROM commerce_order WHERE order_id = ?", (order_id,),
+    return billing_refund.create_refund(
+        db, user_id=user_id, order_id=order_id, amount_cents=amount_cents, reason=reason,
+        idempotency_key=idempotency_key,
     )
-    if not rows or str(rows[0][2]) != user_id:
-        return {"status": "not_found", "detail": "订单不存在"}
-    order = _order_dict(rows[0])
-    if order["status"] not in ("paid", "fulfilled", "partially_refunded"):
-        return {"status": "not_refundable", "detail": "当前订单状态不支持退款申请"}
-    if order["currency"] != "CNY":
-        return {"status": "not_refundable", "detail": "仅支持 CNY 订单退款"}
-    created = _parse_dt(order["created_at"])
-    if created is not None and (_now_dt() - created).days > REFUND_WINDOW_DAYS:
-        return {"status": "refund_window_expired", "detail": "订单超过 12 个月，不支持退款"}
-    idem = str(idempotency_key or "").strip()
-    if idem:
-        dup = db.query("SELECT refund_id FROM refund_order WHERE refund_no = ?", (idem,))
-        if dup:
-            row = db.query(f"SELECT {_REFUND_COLUMNS} FROM refund_order WHERE refund_id = ?",
-                           (str(dup[0][0]),))
-            return {"status": "duplicate", "refund": _refund_dict(row[0])}
-    in_progress = db.query(
-        "SELECT refund_id FROM refund_order WHERE user_id = ? AND status IN "
-        "('pending_review','approved','processing','failed') AND payment_refund_status IN ('pending','failed') "
-        "LIMIT 1",
-        (user_id,),
-    )
-    if in_progress:
-        return {"status": "refund_in_progress", "detail": "一个账号仅可存在一笔处理中退款申请"}
-    lot = db.query(
-        "SELECT granted_micro, remaining_micro FROM credit_lot WHERE user_id = ? AND source = 'PACKAGE' "
-        "AND source_ref = ?",
-        (user_id, order_id),
-    )
-    granted = int(lot[0][0]) if lot else 0
-    remaining = int(lot[0][1]) if lot else 0
-    refunded = db.query(
-        "SELECT COALESCE(SUM(amount_cents), 0) FROM refund_order WHERE order_id = ? "
-        "AND payment_refund_status = 'succeeded'",
-        (order_id,),
-    )
-    already_refunded = int(refunded[0][0]) if refunded else 0
-    paid_left = max(0, order["amount_cents"] - already_refunded)
-    if paid_left <= 0:
-        return {"status": "refund_not_refundable", "detail": "订单已全额退款"}
-    if order["status"] == "paid" or granted <= 0:
-        max_refundable = paid_left  # 尚未发放积分/未履约
-    else:
-        max_refundable = min(paid_left, math.floor(order["amount_cents"] * remaining / granted))
-    if max_refundable <= 0:
-        return {"status": "refund_not_refundable", "max_refundable_cents": 0,
-                "detail": "积分已消耗，不支持自动退款（补偿请走人工调整）"}
-    requested = int(amount_cents) if amount_cents is not None else paid_left
-    if requested <= 0 or requested > max_refundable:
-        return {"status": "refund_exceeds_refundable", "max_refundable_cents": max_refundable,
-                "detail": "申请金额超过预估可退金额（已消耗部分不支持退款）"}
-    expected = math.ceil(granted * requested / order["amount_cents"]) if granted > 0 and order["amount_cents"] > 0 else 0
-    expected = min(expected, granted)
-    now = _iso()
-    refund_id = f"ref-{_uid()}"
-    refund_no = f"RF{_now_dt().strftime('%Y%m%d%H%M%S')}{_uid()[:10].upper()}"
-    out_refund_no = f"OR{_uid()[:24].upper()}"
-    tx = db.query(
-        "SELECT transaction_id FROM payment_transaction WHERE order_id = ? AND status = 'success' "
-        "ORDER BY created_at DESC LIMIT 1",
-        (order_id,),
-    )
-    tx_id = str(tx[0][0]) if tx else ""
-    with db.transaction():
-        db.execute(
-            "INSERT INTO refund_order (refund_id, refund_no, out_refund_no, order_id, "
-            "payment_transaction_id, user_id, amount_cents, status, payment_refund_status, "
-            "credit_reclaim_status, credit_reclaim_expected_micro, reason, created_at, updated_at) "
-            "VALUES (?,?,?,?,?,?,?,'pending_review','pending','pending',?,?,?,?)",
-            (refund_id, idem or refund_no, out_refund_no, order_id, tx_id, user_id,
-             requested, expected, str(reason or "")[:500], now, now),
-        )
-    row = db.query(f"SELECT {_REFUND_COLUMNS} FROM refund_order WHERE refund_id = ?", (refund_id,))
-    return {"status": "created", "refund": _refund_dict(row[0]),
-            "max_refundable_cents": max_refundable,
-            "estimate_note": "计费可能延迟，可退款金额为预估，实际以到账金额为准；通过后一般 5 个工作日内原路退回"}
 
 
-def _reclaim_credits(db: Any, refund: dict[str, Any], order: dict[str, Any]) -> dict[str, Any]:
-    """积分回收轴：仅回收原发放批次未消耗剩余，不产生负余额、不改历史流水。"""
-    if refund["credit_reclaim_status"] in ("succeeded", "skipped"):
-        return {"status": refund["credit_reclaim_status"], "actual_micro": refund["credit_reclaim_actual_micro"]}
-    expected = int(refund["credit_reclaim_expected_micro"])
-    if expected <= 0:
-        db.execute(
-            "UPDATE refund_order SET credit_reclaim_status = 'succeeded', "
-            "credit_reclaim_actual_micro = 0, credit_reclaim_skipped_micro = 0, updated_at = ? "
-            "WHERE refund_id = ?",
-            (_iso(), refund["refund_id"]),
-        )
-        return {"status": "succeeded", "actual_micro": 0}
-    lot = db.query(
-        "SELECT lot_id, remaining_micro, wallet_id, account_id FROM credit_lot "
-        "WHERE user_id = ? AND source = 'PACKAGE' AND source_ref = ?",
-        (str(refund.get("user_id") or order.get("buyer_user_id") or ""), str(order["order_id"])),
-    )
-    if not lot:
-        actual = 0
-    else:
-        actual = min(expected, int(lot[0][1]))
-    if actual > 0:
-        now = _iso()
-        wallet_id = str(lot[0][2])
-        account_id = str(lot[0][3])
-        lot_id = str(lot[0][0])
-        idem = f"reclaim:{refund['refund_id']}"
-        with db.transaction():
-            cur = db.execute(
-                "UPDATE credit_wallet SET available_micro = available_micro - ?, "
-                "lifetime_refund_micro = lifetime_refund_micro + ?, updated_at = ? "
-                "WHERE wallet_id = ? AND available_micro >= ?",
-                (actual, actual, now, wallet_id, actual),
-            )
-            if getattr(cur, "rowcount", 1) == 0:
-                raise RuntimeError("可用余额不足，拒绝回收")
-            left = int(lot[0][1]) - actual
-            db.execute(
-                "UPDATE credit_lot SET remaining_micro = ?, "
-                "status = CASE WHEN ? = 0 THEN 'depleted' ELSE status END WHERE lot_id = ?",
-                (left, left, lot_id),
-            )
-            available, frozen, _status = billing._wallet(db, wallet_id)
-            tx_id = f"tx-{_uid()}"
-            db.execute(
-                "INSERT INTO credit_transaction (tx_id, wallet_id, account_id, user_id, lot_id, "
-                "reservation_id, type, amount_micro, available_delta_micro, frozen_delta_micro, "
-                "balance_after_micro, frozen_after_micro, ref_type, ref_id, reversal_of_tx_id, "
-                "idempotency_key, actor, reason, created_at) "
-                "VALUES (?,?,?,?,?,'','REFUND_RECLAIM',?,?,0,?,?,'refund_order',?,'',?,?,?,?)",
-                (tx_id, wallet_id, account_id, refund["user_id"], lot_id, -actual, -actual,
-                 available, frozen, refund["refund_id"], idem, "system:refund", "退款积分回收", now),
-            )
-        skipped = expected - actual
-        status = "succeeded" if skipped == 0 else "skipped"
-    else:
-        skipped = expected
-        status = "skipped"
-        tx_id = ""
-    db.execute(
-        "UPDATE refund_order SET credit_reclaim_status = ?, credit_reclaim_actual_micro = ?, "
-        "credit_reclaim_skipped_micro = ?, credit_reclaim_tx_id = ?, credit_reclaim_error = '', "
-        "updated_at = ? WHERE refund_id = ?",
-        (status, actual, skipped, tx_id, _iso(), refund["refund_id"]),
-    )
-    return {"status": status, "actual_micro": actual, "skipped_micro": skipped}
-
-
-def _execute_refund(db: Any, refund_id: str, *, actor: str = "", tenant_id: str = "default") -> dict[str, Any]:
-    """退款双轴执行：支付退款成功后才触发积分回收；两轴独立状态与重试。"""
-    rows = db.query(f"SELECT {_REFUND_COLUMNS} FROM refund_order WHERE refund_id = ?", (refund_id,))
-    if not rows:
-        return {"status": "not_found"}
-    refund = _refund_dict(rows[0])
-    order_rows = db.query(
-        "SELECT order_id, out_trade_no, buyer_user_id, amount_cents, status, channel "
-        "FROM commerce_order WHERE order_id = ?",
-        (refund["order_id"],),
-    )
-    if not order_rows:
-        return {"status": "order_not_found"}
-    order = {
-        "order_id": str(order_rows[0][0]), "out_trade_no": str(order_rows[0][1]),
-        "buyer_user_id": str(order_rows[0][2]), "amount_cents": int(order_rows[0][3]),
-        "status": str(order_rows[0][4]), "channel": str(order_rows[0][5]),
-    }
-    refund["user_id"] = refund.get("user_id") or order["buyer_user_id"]
-    now = _iso()
-    channel = str(refund.get("payment_channel") or order["channel"] or "mock")
-    if refund["payment_refund_status"] != "succeeded":
-        if channel == "mock" and channel_available(db, "mock"):
-            db.execute(
-                "UPDATE refund_order SET payment_refund_status = 'succeeded', updated_at = ? "
-                "WHERE refund_id = ?",
-                (now, refund_id),
-            )
-            refund["payment_refund_status"] = "succeeded"
-        else:
-            db.execute(
-                "UPDATE refund_order SET payment_refund_status = 'failed', "
-                "credit_reclaim_error = ?, updated_at = ? WHERE refund_id = ?",
-                ("渠道未开通资质或退款失败，待人工重试", now, refund_id),
-            )
-            db.execute(
-                "UPDATE refund_order SET status = 'failed', updated_at = ? WHERE refund_id = ?",
-                (now, refund_id),
-            )
-            _emit_billing_notification(
-                db, tenant_id, order["buyer_user_id"], type_="refund_failed",
-                title="退款处理失败", body=f"退款单 {refund['refund_no']} 人民币退款失败，待人工重试；积分尚未回收",
-                link="/billing", related_ref=refund_id, dedupe_key=f"refund_failed:{refund_id}:payment_refund",
-            )
-            return {"status": "failed", "axis": "payment_refund", "refund_id": refund_id}
-    if refund["credit_reclaim_status"] in ("pending", "failed"):
-        try:
-            _reclaim_credits(db, refund, order)
-        except Exception as exc:  # noqa: BLE001 - 回收失败独立标记，不影响已成功的支付退款轴
-            db.execute(
-                "UPDATE refund_order SET credit_reclaim_status = 'failed', credit_reclaim_error = ?, "
-                "updated_at = ? WHERE refund_id = ?",
-                (type(exc).__name__[:120], now, refund_id),
-            )
-            db.execute(
-                "UPDATE refund_order SET status = 'failed', updated_at = ? WHERE refund_id = ?",
-                (now, refund_id),
-            )
-            _emit_billing_notification(
-                db, tenant_id, order["buyer_user_id"], type_="refund_failed",
-                title="退款积分回收失败", body=f"退款单 {refund['refund_no']} 人民币退款已完成，但积分回收失败，待人工重试",
-                link="/billing", related_ref=refund_id, dedupe_key=f"refund_failed:{refund_id}:credit_reclaim",
-            )
-            return {"status": "failed", "axis": "credit_reclaim", "refund_id": refund_id}
-    rows = db.query(f"SELECT {_REFUND_COLUMNS} FROM refund_order WHERE refund_id = ?", (refund_id,))
-    refund = _refund_dict(rows[0])
-    if refund["payment_refund_status"] == "succeeded" and refund["credit_reclaim_status"] in ("succeeded", "skipped"):
-        db.execute(
-            "UPDATE refund_order SET status = 'completed', completed_at = ?, updated_at = ? "
-            "WHERE refund_id = ?",
-            (now, now, refund_id),
-        )
-        succeeded = db.query(
-            "SELECT COALESCE(SUM(amount_cents), 0) FROM refund_order WHERE order_id = ? "
-            "AND payment_refund_status = 'succeeded'",
-            (order["order_id"],),
-        )
-        total_refunded = int(succeeded[0][0]) if succeeded else refund["amount_cents"]
-        new_order_status = "refunded" if total_refunded >= order["amount_cents"] else "partially_refunded"
-        db.execute(
-            "UPDATE commerce_order SET status = ?, updated_at = ? WHERE order_id = ?",
-            (new_order_status, now, order["order_id"]),
-        )
-        _emit_billing_notification(
-            db, tenant_id, order["buyer_user_id"], type_="refund_completed",
-            title="退款已完成", body=f"退款单 {refund['refund_no']} 已完成人民币退款与积分回收",
-            link="/billing", related_ref=refund_id, dedupe_key=f"refund:{refund_id}",
-        )
-        return {"status": "completed", "refund_id": refund_id,
-                "payment_refund_status": refund["payment_refund_status"],
-                "credit_reclaim_status": refund["credit_reclaim_status"]}
-    db.execute(
-        "UPDATE refund_order SET status = 'processing', updated_at = ? WHERE refund_id = ?",
-        (now, refund_id),
-    )
-    return {"status": "processing", "refund_id": refund_id}
-
-
-def review_refund(db: Any, refund_id: str, *, action: str, actor: str = "", reason: str = "",
-                  order_channel: str = "", tenant_id: str = "default") -> dict[str, Any]:
-    rows = db.query(f"SELECT {_REFUND_COLUMNS} FROM refund_order WHERE refund_id = ?", (refund_id,))
-    if not rows:
-        return {"status": "not_found"}
-    refund = _refund_dict(rows[0])
-    if action == "reject":
-        if refund["status"] != "pending_review":
-            return {"status": "not_pending", "detail": "仅待审核退款可驳回"}
-        now = _iso()
-        db.execute(
-            "UPDATE refund_order SET status = 'rejected', reviewed_by = ?, reviewed_at = ?, "
-            "updated_at = ? WHERE refund_id = ?",
-            (actor[:64], now, now, refund_id),
-        )
-        return {"status": "rejected", "refund_id": refund_id}
+def review_refund(
+    db: Any, refund_id: str, *, action: str, actor: str = "", reason: str = "",
+    order_channel: str = "", tenant_id: str = "default",
+) -> dict[str, Any]:
     if action == "approve":
-        if refund["status"] != "pending_review":
-            return {"status": "not_pending", "detail": "仅待审核退款可通过"}
-        now = _iso()
-        db.execute(
-            "UPDATE refund_order SET status = 'approved', reviewed_by = ?, reviewed_at = ?, "
-            "updated_at = ? WHERE refund_id = ?",
-            (actor[:64], now, now, refund_id),
+        return billing_refund.approve_refund(
+            db, refund_id, actor=actor, reason=reason, tenant_id=tenant_id,
         )
-        return _execute_refund(db, refund_id, actor=actor, tenant_id=tenant_id)
+    if action == "reject":
+        return billing_refund.reject_refund(
+            db, refund_id, actor=actor, reason=reason, tenant_id=tenant_id,
+        )
     if action == "retry":
-        if refund["status"] not in ("failed", "processing"):
-            return {"status": "not_retryable", "detail": "仅失败/处理中退款可重试"}
-        return _execute_refund(db, refund_id, actor=actor, tenant_id=tenant_id)
+        return billing_refund.retry_refund(
+            db, refund_id, actor=actor, reason=reason, tenant_id=tenant_id,
+        )
+    if action == "execute":
+        return billing_refund.execute_refund(
+            db, refund_id, actor=actor, reason=reason, tenant_id=tenant_id,
+        )
     return {"status": "invalid", "detail": "未知操作"}
 
 
@@ -1550,6 +1312,26 @@ class RefundIn(BaseModel):
     reason: str = Field(min_length=1, max_length=500)
 
 
+class DirectRefundIn(BaseModel):
+    """运营直接发起退款：必须带原因 + 预览摘要（二次确认，防止预览与执行数据不一致）。"""
+
+    order_id: str
+    reason: str = Field(min_length=1, max_length=500)
+    preview_digest: str = Field(min_length=1, max_length=64)
+
+
+class ExecuteRefundIn(BaseModel):
+    preview_digest: str = ""  # 预览数据变化后需用最新 digest 二次确认
+
+
+class DeadLetterAckIn(BaseModel):
+    reason: str = Field(min_length=1, max_length=500)
+
+
+class RefundCancelIn(BaseModel):
+    reason: str = Field(default="", max_length=500)
+
+
 class ReconcileIn(BaseModel):
     batch_no: str = ""
 
@@ -1582,6 +1364,61 @@ def _ops_audit(db: Any, request: Request, session: dict[str, Any], *, action: st
         actor_account_id=session["account"]["account_id"],
         actor_name=session["account"]["username"], reason=reason, before=before, after=after,
     )
+
+
+REFUND_ACTION_APPROVE = "billing.refund.review"
+REFUND_ACTION_EXECUTE = "billing.refund.execute"
+REFUND_ACTION_DEADLETTER = "billing.refund.deadletter"
+REFUND_ACTION_LEGACY = "billing.refund.manage"
+
+
+def _refund_guard(
+    db: Any, request: Request, permission: str,
+) -> tuple[dict[str, Any] | None, JSONResponse | None]:
+    """退款细粒度权限校验：独立权限或综合退款管理权限（billing.refund.manage）均可。"""
+    from cangqing_product.ops import (
+        _current_session, _password_change_required, _role_permissions,
+    )
+
+    session, error = _current_session(db, request)
+    if error is not None:
+        return None, error
+    assert session is not None
+    if session["account"]["must_change_password"]:
+        return None, _password_change_required()
+    _role_name, permissions = _role_permissions(db, session["account"]["role_id"])
+    if permission in permissions or REFUND_ACTION_LEGACY in permissions:
+        return session, None
+    return None, JSONResponse({"detail": f"缺少权限码：{permission}（或 {REFUND_ACTION_LEGACY}）"}, status_code=403)
+
+
+def _refund_write_guard(
+    db: Any, request: Request, permission: str,
+) -> tuple[dict[str, Any] | None, str, str, JSONResponse | None]:
+    """退款写操作：权限 + 原因 + 一次性 reauth + 幂等键。"""
+    session, error = _refund_guard(db, request, permission)
+    if error is not None:
+        return None, "", "", error
+    assert session is not None
+    reason = unquote(str(request.headers.get("x-ops-reason", "") or "")).strip()[:500]
+    if not reason:
+        return None, "", "", JSONResponse({"detail": "写操作需提供 X-Ops-Reason 原因"}, status_code=400)
+    idem = str(request.headers.get("idempotency-key", "") or "").strip()[:128]
+    if not idem:
+        return None, "", "", JSONResponse({"detail": "写操作需提供 Idempotency-Key"}, status_code=400)
+    from cangqing_product.ops_center import _consume_reauth, _reauth_required
+
+    if not _consume_reauth(db, request, session["account"]["account_id"]):
+        return None, "", "", _reauth_required()
+    return session, reason, idem, None
+
+
+def _refund_client_payload(refund: dict[str, Any], *, ops: bool = False) -> dict[str, Any]:
+    data = dict(refund)
+    if ops:
+        data["masked_user_id"] = billing._mask(str(refund.get("user_id") or ""))
+        data.pop("user_id", None)
+    return data
 
 
 def create_billing_commerce_router() -> APIRouter:
@@ -1795,29 +1632,34 @@ def create_billing_commerce_router() -> APIRouter:
     @router.post("/api/billing/refunds")
     async def create_refund_endpoint(body: RefundIn, request: Request) -> JSONResponse:
         try:
-            db, _tenant, user_id = billing._authed(request)
+            db, tenant, user_id = billing._authed(request)
         except Exception:  # noqa: BLE001
             return JSONResponse({"detail": "缺少登录身份"}, status_code=401)
         if billing.billing_mode() == "off":
             return JSONResponse({"detail": "暂未开通", "code": "billing_off"}, status_code=409)
-        result = create_refund(
+        result = billing_refund.create_refund(
             db, user_id=user_id, order_id=body.order_id, amount_cents=body.amount_cents,
-            reason=body.reason,
+            reason=body.reason, tenant_id=tenant,
             idempotency_key=str(request.headers.get("idempotency-key", "") or ""),
         )
-        if result["status"] == "not_found":
+        status = result["status"]
+        if status == "not_found":
             return JSONResponse({"detail": result.get("detail", "订单不存在")}, status_code=404)
-        if result["status"] in ("not_refundable", "refund_window_expired", "refund_not_refundable",
-                                "refund_exceeds_refundable", "refund_in_progress"):
-            return JSONResponse({"detail": result.get("detail", "不可退款"),
-                                 "code": result["status"],
-                                 **({"max_refundable_cents": result["max_refundable_cents"]}
-                                    if "max_refundable_cents" in result else {})},
-                                status_code=409)
-        return JSONResponse(result, status_code=201 if result["status"] == "created" else 200)
+        if status == "duplicate":
+            return JSONResponse({"status": "duplicate", "refund": result["refund"]},
+                                status_code=200)
+        if status == "created":
+            return JSONResponse(result, status_code=201)
+        payload: dict[str, Any] = {"detail": result.get("detail", "不可退款"), "code": status}
+        if "max_refundable_cents" in result:
+            payload["max_refundable_cents"] = result["max_refundable_cents"]
+        if "preview" in result:
+            payload["preview"] = result["preview"]
+        return JSONResponse(payload, status_code=409)
 
     @router.get("/api/billing/refunds")
-    async def list_refunds(request: Request, page: int = 1, page_size: int = 20) -> JSONResponse:
+    async def list_refunds(request: Request, status: str = "", page: int = 1,
+                           page_size: int = 20) -> JSONResponse:
         try:
             db, _tenant, user_id = billing._authed(request)
         except Exception:  # noqa: BLE001
@@ -1826,12 +1668,17 @@ def create_billing_commerce_router() -> APIRouter:
             return JSONResponse({"enabled": False, "items": [], "total": 0})
         pg, size = _page((page, page_size))
         try:
+            where = "user_id = ?"
+            params: list[Any] = [user_id]
+            if status:
+                where += " AND status = ?"
+                params.append(status)
             rows = db.query(
-                f"SELECT {_REFUND_COLUMNS} FROM refund_order WHERE user_id = ? "
+                f"SELECT {_REFUND_COLUMNS} FROM refund_order WHERE {where} "
                 f"ORDER BY created_at DESC, refund_id DESC LIMIT ? OFFSET ?",
-                (user_id, size, (pg - 1) * size),
+                (*params, size, (pg - 1) * size),
             )
-            total = db.query("SELECT COUNT(*) FROM refund_order WHERE user_id = ?", (user_id,))
+            total = db.query(f"SELECT COUNT(*) FROM refund_order WHERE {where}", tuple(params))
             return JSONResponse({
                 "enabled": True, "items": [_refund_dict(r) for r in rows],
                 "total": int(total[0][0]) if total else 0, "page": pg, "page_size": size,
@@ -1854,9 +1701,35 @@ def create_billing_commerce_router() -> APIRouter:
             )
             if not rows:
                 return JSONResponse({"detail": "退款单不存在"}, status_code=404)
-            return JSONResponse({"refund": _refund_dict(rows[0])})
+            refund = _refund_dict(rows[0])
+            return JSONResponse({
+                "refund": refund,
+                "events": billing_refund.refund_events(db, refund_id),
+                "can_cancel": refund["status"] in ("pending_review", "approved", "failed")
+                and not billing_refund._is_channel_accepted(refund),
+            })
         except Exception:  # noqa: BLE001
             return _storage_unavailable()
+
+    @router.post("/api/billing/refunds/{refund_id}/cancel")
+    async def cancel_refund_endpoint(refund_id: str, request: Request,
+                                     body: RefundCancelIn | None = None) -> JSONResponse:
+        try:
+            db, tenant, user_id = billing._authed(request)
+        except Exception:  # noqa: BLE001
+            return JSONResponse({"detail": "缺少登录身份"}, status_code=401)
+        if billing.billing_mode() == "off":
+            return JSONResponse({"detail": "暂未开通", "code": "billing_off"}, status_code=409)
+        result = billing_refund.cancel_refund(
+            db, refund_id, actor=f"consumer:{user_id}", user_id=user_id,
+            reason=(body.reason if body else "") or "用户取消退款申请", tenant_id=tenant,
+        )
+        if result["status"] == "not_found":
+            return JSONResponse({"detail": "退款单不存在"}, status_code=404)
+        if result["status"] in ("not_cancellable", "refund_already_accepted", "conflict"):
+            return JSONResponse({"detail": result.get("detail", "不可取消"), "code": result["status"]},
+                                status_code=409)
+        return JSONResponse(result)
 
     # ============================================== 消费端：会员/签到
     @router.get("/api/billing/member")
@@ -2487,25 +2360,28 @@ def create_billing_commerce_router() -> APIRouter:
 
     # ============================================== 运营端：退款
     @router.get("/api/billing/ops/refunds")
-    async def ops_refunds(request: Request, status: str = "", user_id: str = "",
-                          order_id: str = "", page: int = 1, page_size: int = 20) -> JSONResponse:
+    async def ops_refunds(request: Request, status: str = "", review_status: str = "",
+                          payment_refund_status: str = "", credit_reclaim_status: str = "",
+                          origin: str = "", user_id: str = "", order_id: str = "",
+                          page: int = 1, page_size: int = 20) -> JSONResponse:
         db = billing._db()
         _session, error = billing._ops_guard(db, request, "billing.read")
         if error is not None:
             return error
         pg, size = _page((page, page_size))
         try:
+            billing_refund.expire_refund_applications(db, tenant_id=db.tenant_id, limit=50)
             where = ["1=1"]
             params: list[Any] = []
-            if status:
-                where.append("status = ?")
-                params.append(status)
-            if user_id:
-                where.append("user_id = ?")
-                params.append(user_id)
-            if order_id:
-                where.append("order_id = ?")
-                params.append(order_id)
+            for column, value in (
+                ("status", status), ("review_status", review_status),
+                ("payment_refund_status", payment_refund_status),
+                ("credit_reclaim_status", credit_reclaim_status),
+                ("origin", origin), ("user_id", user_id), ("order_id", order_id),
+            ):
+                if value:
+                    where.append(f"{column} = ?")
+                    params.append(value)
             clause = " AND ".join(where)
             rows = db.query(
                 f"SELECT {_REFUND_COLUMNS} FROM refund_order WHERE {clause} "
@@ -2514,9 +2390,75 @@ def create_billing_commerce_router() -> APIRouter:
             )
             total = db.query(f"SELECT COUNT(*) FROM refund_order WHERE {clause}", tuple(params))
             return JSONResponse({
-                "items": [{**_refund_dict(r), "masked_user_id": billing._mask(str(r[5]))} for r in rows],
+                "items": [_refund_client_payload(_refund_dict(r), ops=True) for r in rows],
                 "total": int(total[0][0]) if total else 0, "page": pg, "page_size": size,
             })
+        except Exception:  # noqa: BLE001
+            return _storage_unavailable()
+
+    @router.get("/api/billing/ops/refunds/preview")
+    async def ops_refund_preview(request: Request, order_id: str = "") -> JSONResponse:
+        db = billing._db()
+        _session, error = _refund_guard(db, request, REFUND_ACTION_EXECUTE)
+        if error is not None:
+            return error
+        if not order_id.strip():
+            return JSONResponse({"detail": "需提供 order_id"}, status_code=400)
+        try:
+            result = billing_refund.refund_preview(db, order_id.strip())
+            if result["status"] == "not_found":
+                return JSONResponse({"detail": "订单不存在"}, status_code=404)
+            if result.get("order"):
+                result["order"]["user_id"] = billing._mask(str(result["order"].get("user_id") or ""))
+            return JSONResponse(result)
+        except Exception:  # noqa: BLE001
+            return _storage_unavailable()
+
+    @router.post("/api/billing/ops/refunds")
+    async def ops_refund_initiate(body: DirectRefundIn, request: Request) -> JSONResponse:
+        """运营直接发起退款（执行权限；原因 + 二次确认摘要；创建冻结与执行共用核心逻辑）。"""
+        db = billing._db()
+        session, reason, idem, error = _refund_write_guard(db, request, REFUND_ACTION_EXECUTE)
+        if error is not None:
+            return error
+        assert session is not None
+        try:
+            preview = billing_refund.refund_preview(db, body.order_id)
+            if preview["status"] == "not_found":
+                return JSONResponse({"detail": "订单不存在"}, status_code=404)
+            if preview["digest"] != body.preview_digest:
+                return JSONResponse({
+                    "detail": "预览数据与当前最新数据不一致，请重新核对后二次确认",
+                    "code": "preview_changed", "preview": preview,
+                }, status_code=409)
+            created = billing_refund.create_refund(
+                db, user_id="", order_id=body.order_id, amount_cents=None, reason=body.reason,
+                idempotency_key=idem, tenant_id=db.tenant_id, origin="ops",
+                actor=session["account"]["username"], account_id=session["account"]["account_id"],
+                expected_digest=body.preview_digest,
+            )
+            if created["status"] == "duplicate":
+                return JSONResponse({"status": "duplicate", "refund": created["refund"]}, status_code=200)
+            if created["status"] != "created":
+                return JSONResponse({"detail": created.get("detail", "发起退款失败"),
+                                     "code": created["status"],
+                                     **({"preview": created["preview"]} if "preview" in created else {}),
+                                     **({"max_refundable_cents": created["max_refundable_cents"]}
+                                        if "max_refundable_cents" in created else {})},
+                                    status_code=409)
+            refund = created["refund"]
+            result = billing_refund.run_refund_cycle(
+                db, refund["refund_id"], actor=session["account"]["username"],
+                account_id=session["account"]["account_id"], reason=reason,
+                tenant_id=db.tenant_id, trigger="execute",
+            )
+            _ops_audit(db, request, session, action="billing.refund.initiate",
+                       target_type="refund_order", target_id=refund["refund_id"], reason=reason,
+                       before={"preview": preview},
+                       after={"status": result.get("status"),
+                              "payment_refund_status": result.get("payment_refund_status"),
+                              "credit_reclaim_status": result.get("credit_reclaim_status")})
+            return JSONResponse(result, status_code=201)
         except Exception:  # noqa: BLE001
             return _storage_unavailable()
 
@@ -2527,57 +2469,216 @@ def create_billing_commerce_router() -> APIRouter:
         if error is not None:
             return error
         try:
-            rows = db.query(f"SELECT {_REFUND_COLUMNS} FROM refund_order WHERE refund_id = ?",
-                            (refund_id,))
-            if not rows:
+            refund = billing_refund._load_refund(db, refund_id)
+            if refund is None:
                 return JSONResponse({"detail": "退款单不存在"}, status_code=404)
-            return JSONResponse({"refund": {**_refund_dict(rows[0]),
-                                            "masked_user_id": billing._mask(str(rows[0][5]))}})
+            tracking = billing_refund.refund_tracking(db, refund)
+            return JSONResponse({
+                "refund": _refund_client_payload(refund, ops=True),
+                "tracking": tracking,
+                "expires_at": refund["expires_at"],
+                "application_ttl_days": billing_refund.REFUND_APPLICATION_TTL_DAYS,
+            })
         except Exception:  # noqa: BLE001
             return _storage_unavailable()
 
-    async def _refund_ops_action(refund_id: str, request: Request, action: str) -> JSONResponse:
+    @router.get("/api/billing/ops/refunds/{refund_id}/events")
+    async def ops_refund_events(refund_id: str, request: Request) -> JSONResponse:
         db = billing._db()
-        session, reason, _idem, error = billing._ops_write_guard(db, request, "billing.refund.manage")
+        _session, error = billing._ops_guard(db, request, "billing.read")
+        if error is not None:
+            return error
+        try:
+            refund = billing_refund._load_refund(db, refund_id)
+            if refund is None:
+                return JSONResponse({"detail": "退款单不存在"}, status_code=404)
+            return JSONResponse({"refund_id": refund_id,
+                                 "events": billing_refund.refund_events(db, refund_id)})
+        except Exception:  # noqa: BLE001
+            return _storage_unavailable()
+
+    async def _refund_review_action(refund_id: str, request: Request, action: str) -> JSONResponse:
+        db = billing._db()
+        permission = (REFUND_ACTION_APPROVE if action in ("approve", "reject")
+                      else REFUND_ACTION_EXECUTE if action in ("execute", "retry")
+                      else REFUND_ACTION_APPROVE)
+        session, reason, _idem, error = _refund_write_guard(db, request, permission)
         if error is not None:
             return error
         assert session is not None
         try:
-            rows = db.query(f"SELECT {_REFUND_COLUMNS} FROM refund_order WHERE refund_id = ?",
-                            (refund_id,))
-            if not rows:
+            before = billing_refund._load_refund(db, refund_id)
+            if before is None:
                 return JSONResponse({"detail": "退款单不存在"}, status_code=404)
-            before = _refund_dict(rows[0])
-            result = review_refund(
-                db, refund_id, action=action, actor=session["account"]["username"],
-                reason=reason, tenant_id=db.tenant_id,
-            )
-            if result["status"] == "not_found":
+            if action == "approve":
+                result = billing_refund.approve_refund(
+                    db, refund_id, actor=session["account"]["username"],
+                    account_id=session["account"]["account_id"], reason=reason,
+                    tenant_id=db.tenant_id,
+                )
+            elif action == "reject":
+                result = billing_refund.reject_refund(
+                    db, refund_id, actor=session["account"]["username"],
+                    account_id=session["account"]["account_id"], reason=reason,
+                    tenant_id=db.tenant_id,
+                )
+            elif action == "execute":
+                body = ExecuteRefundIn()
+                try:
+                    raw = await request.json()
+                    if isinstance(raw, dict):
+                        body = ExecuteRefundIn(**raw)
+                except Exception:  # noqa: BLE001 - 无 body 时按默认空确认摘要执行
+                    body = ExecuteRefundIn()
+                result = billing_refund.execute_refund(
+                    db, refund_id, actor=session["account"]["username"],
+                    account_id=session["account"]["account_id"], reason=reason,
+                    tenant_id=db.tenant_id, confirmed_digest=body.preview_digest,
+                )
+            elif action == "retry":
+                result = billing_refund.retry_refund(
+                    db, refund_id, actor=session["account"]["username"],
+                    account_id=session["account"]["account_id"], reason=reason,
+                    tenant_id=db.tenant_id,
+                )
+            elif action == "cancel":
+                result = billing_refund.cancel_refund(
+                    db, refund_id, actor=session["account"]["username"], reason=reason,
+                    tenant_id=db.tenant_id,
+                )
+            else:
+                return JSONResponse({"detail": "未知操作"}, status_code=400)
+            status = result.get("status", "")
+            if status == "not_found":
                 return JSONResponse({"detail": "退款单不存在"}, status_code=404)
-            if result["status"] in ("not_pending", "not_retryable"):
-                return JSONResponse({"detail": result.get("detail", "状态不允许"), "code": result["status"]},
-                                    status_code=409)
+            if status == "reason_required":
+                return JSONResponse({"detail": result.get("detail", "必须填写原因"),
+                                     "code": status}, status_code=400)
+            error_codes = {
+                "not_pending", "not_executable", "not_retryable", "conflict",
+                "preview_changed", "refund_changed", "refund_expired",
+                "not_cancellable", "refund_already_accepted",
+            }
+            if status in error_codes:
+                payload = {"detail": result.get("detail", "状态不允许"), "code": status}
+                if "preview" in result:
+                    payload["preview"] = result["preview"]
+                return JSONResponse(payload, status_code=409)
             _ops_audit(db, request, session, action=f"billing.refund.{action}",
                        target_type="refund_order", target_id=refund_id, reason=reason,
                        before={"status": before["status"],
+                               "review_status": before["review_status"],
                                "payment_refund_status": before["payment_refund_status"],
                                "credit_reclaim_status": before["credit_reclaim_status"]},
-                       after=result)
+                       after={k: result.get(k) for k in (
+                           "status", "payment_refund_status", "credit_reclaim_status",
+                           "review_status", "axis", "detail")})
             return JSONResponse(result)
         except Exception:  # noqa: BLE001
             return _storage_unavailable()
 
     @router.post("/api/billing/ops/refunds/{refund_id}/approve")
     async def ops_refund_approve(refund_id: str, request: Request) -> JSONResponse:
-        return await _refund_ops_action(refund_id, request, "approve")
+        return await _refund_review_action(refund_id, request, "approve")
 
     @router.post("/api/billing/ops/refunds/{refund_id}/reject")
     async def ops_refund_reject(refund_id: str, request: Request) -> JSONResponse:
-        return await _refund_ops_action(refund_id, request, "reject")
+        return await _refund_review_action(refund_id, request, "reject")
+
+    @router.post("/api/billing/ops/refunds/{refund_id}/execute")
+    async def ops_refund_execute(refund_id: str, request: Request) -> JSONResponse:
+        return await _refund_review_action(refund_id, request, "execute")
 
     @router.post("/api/billing/ops/refunds/{refund_id}/retry")
     async def ops_refund_retry(refund_id: str, request: Request) -> JSONResponse:
-        return await _refund_ops_action(refund_id, request, "retry")
+        return await _refund_review_action(refund_id, request, "retry")
+
+    @router.post("/api/billing/ops/refunds/{refund_id}/cancel")
+    async def ops_refund_cancel(refund_id: str, request: Request) -> JSONResponse:
+        return await _refund_review_action(refund_id, request, "cancel")
+
+    # ============================================== 运营端：死信任务
+    @router.get("/api/billing/ops/dead-letters")
+    async def ops_dead_letters(request: Request, source_type: str = "",
+                               status: str = "dead_letter", page: int = 1,
+                               page_size: int = 20) -> JSONResponse:
+        db = billing._db()
+        _session, error = billing._ops_guard(db, request, "billing.read")
+        if error is not None:
+            return error
+        try:
+            return JSONResponse(billing_refund.list_dead_letters(
+                db, source_type=source_type, status=status, page=page, page_size=page_size,
+            ))
+        except Exception:  # noqa: BLE001
+            return _storage_unavailable()
+
+    @router.get("/api/billing/ops/dead-letters/{source_type}/{source_id}")
+    async def ops_dead_letter_detail(source_type: str, source_id: str,
+                                     request: Request) -> JSONResponse:
+        db = billing._db()
+        _session, error = billing._ops_guard(db, request, "billing.read")
+        if error is not None:
+            return error
+        try:
+            detail = billing_refund.dead_letter_detail(db, source_type, source_id)
+            if detail is None:
+                return JSONResponse({"detail": "任务不存在"}, status_code=404)
+            if isinstance(detail.get("refund"), dict):
+                detail["refund"] = _refund_client_payload(detail["refund"], ops=True)
+            return JSONResponse({"task": detail})
+        except Exception:  # noqa: BLE001
+            return _storage_unavailable()
+
+    @router.post("/api/billing/ops/dead-letters/{source_type}/{source_id}/retry")
+    async def ops_dead_letter_retry(source_type: str, source_id: str,
+                                    request: Request) -> JSONResponse:
+        db = billing._db()
+        session, reason, _idem, error = _refund_write_guard(db, request, REFUND_ACTION_DEADLETTER)
+        if error is not None:
+            return error
+        assert session is not None
+        try:
+            result = billing_refund.retry_dead_letter(
+                db, source_type, source_id, actor=session["account"]["username"], reason=reason,
+            )
+            if result["status"] == "not_found":
+                return JSONResponse({"detail": "任务不存在"}, status_code=404)
+            if result["status"] in ("not_dead_letter", "invalid_source_type"):
+                return JSONResponse({"detail": result.get("detail", "状态不允许"),
+                                     "code": result["status"]}, status_code=409)
+            _ops_audit(db, request, session, action="billing.refund.dead_letter.retry",
+                       target_type="billing_dead_letter", target_id=f"{source_type}:{source_id}",
+                       reason=reason, before={"source_type": source_type},
+                       after={"status": result.get("status")})
+            return JSONResponse(result)
+        except Exception:  # noqa: BLE001
+            return _storage_unavailable()
+
+    @router.post("/api/billing/ops/dead-letters/{source_type}/{source_id}/ack")
+    async def ops_dead_letter_ack(source_type: str, source_id: str, body: DeadLetterAckIn,
+                                  request: Request) -> JSONResponse:
+        db = billing._db()
+        session, reason, _idem, error = _refund_write_guard(db, request, REFUND_ACTION_DEADLETTER)
+        if error is not None:
+            return error
+        assert session is not None
+        try:
+            result = billing_refund.ack_dead_letter(
+                db, source_type, source_id, actor=session["account"]["username"],
+                reason=body.reason,
+            )
+            if result["status"] == "not_found":
+                return JSONResponse({"detail": "任务不存在"}, status_code=404)
+            if result["status"] in ("reason_required", "invalid_source_type"):
+                return JSONResponse({"detail": result.get("detail", "参数无效"),
+                                     "code": result["status"]}, status_code=400)
+            _ops_audit(db, request, session, action="billing.refund.dead_letter.ack",
+                       target_type="billing_dead_letter", target_id=f"{source_type}:{source_id}",
+                       reason=reason, after={"status": result.get("status")})
+            return JSONResponse(result)
+        except Exception:  # noqa: BLE001
+            return _storage_unavailable()
 
     # ============================================== 运营端：对账
     @router.get("/api/billing/ops/reconciliation")

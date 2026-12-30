@@ -57,6 +57,8 @@ from cangqing_product.runtime.services.auth import (
 _PROXY_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
 #: 渠道回调匿名放行路径：``/api/channels/<channel>/callback``（docs/85 §17）
 _CALLBACK_PATH_RE = re.compile(r"^channels/[a-z0-9_-]+/callback$")
+#: 微信 AI 渠道回调（B8-3；匿名，由产品服务验签/幂等/限流兜底）
+_WECHAT_CHANNEL_CALLBACK_RE = re.compile(r"^channels/wechat/[a-z0-9_-]+/callback$")
 #: 消费端匿名放行路径：登录/注册页在未登录时就要调用（验证码/限流保护在端点内）
 _CONSUMER_PUBLIC_PATH_RE = re.compile(
     r"^(?:consumer/grade-options"
@@ -850,7 +852,7 @@ def build_console_gateway(app: FastAPI) -> None:
         """
         # 企微/飞书等平台回调没有控制台会话，必须允许匿名进入；
         # 安全由渠道自身的签名校验（验签 + 加解密）兜底。
-        if _CALLBACK_PATH_RE.match(path):
+        if _CALLBACK_PATH_RE.match(path) or _WECHAT_CHANNEL_CALLBACK_RE.match(path):
             return await _proxy(request, "product", f"api/{path}")
         # 消费端登录/注册页在未登录时调用的公开端点（年级选项、手机验证码
         # 注册/登录、微信扫码 OAuth）：匿名转发，安全由端点内限流/验证码/state

@@ -35,6 +35,9 @@ dependencies = [
     "onnxruntime>=1.17",
     "tokenizers>=0.20,<1.0",
     "numpy>=1.26",
+    # O5 默认 OCR（RapidOCR ONNXRuntime CPU，Apache-2.0）+ PDF 页面渲染（BSD/Apache）
+    "rapidocr-onnxruntime>=1.2.3",
+    "pypdfium2>=4",
 ]
 
 [project.scripts]
@@ -45,6 +48,11 @@ test = [
     "pytest>=8",
     "pytest-asyncio>=0.24",
     "numpy>=1.26",
+]
+# O5 扫描 PDF/Word 图片 OCR（CPU 本地，Apache-2.0/BSD-3）；不安装时原生 PDF/Word 文本仍可用
+knowledge-ocr = [
+    "rapidocr-onnxruntime>=1.2.3",
+    "pypdfium2>=4",
 ]
 
 [tool.setuptools.packages.find]

@@ -101,7 +101,10 @@ PERMISSION_GROUPS: tuple[dict[str, Any], ...] = (
             {"code": "billing.product.manage", "name": "会员套餐与积分规则管理", "description": "会员套餐/积分规则版本与上下架", "dangerous": True},
             {"code": "billing.payment.manage", "name": "支付渠道与订单处置", "description": "支付渠道配置、查单/重放履约/关单", "dangerous": True},
             {"code": "billing.account.adjust", "name": "账户调整", "description": "后台发放/扣除/补偿（只生成批次与流水）", "dangerous": True},
-            {"code": "billing.refund.manage", "name": "退款管理", "description": "退款审核/发起/重试（人民币退款与积分回收双轴）", "dangerous": True},
+            {"code": "billing.refund.review", "name": "退款申请审核", "description": "审核用户退款申请：通过或拒绝（拒绝须填写原因）；不含支付退款执行", "dangerous": True},
+            {"code": "billing.refund.execute", "name": "退款执行", "description": "直接发起退款、执行支付渠道退款、重试与查看执行结果；不含审核用户申请", "dangerous": True},
+            {"code": "billing.refund.deadletter", "name": "退款异常处理", "description": "查询退款/计费死信任务、人工重试与标记已处理（不直接修改账务结果）", "dangerous": True},
+            {"code": "billing.refund.manage", "name": "退款综合管理", "description": "综合管理退款审核/发起/执行/异常处理（包含上述细粒度权限）", "dangerous": True},
             {"code": "billing.reconciliation.manage", "name": "对账管理", "description": "对账导入/差异处置/关闭批次", "dangerous": True},
             {"code": "billing.report.read", "name": "查看计费报表", "description": "查看计费报表与成本毛利", "dangerous": False},
             {"code": "billing.audit.read", "name": "查看计费审计", "description": "查看计费审计记录", "dangerous": False},
@@ -616,6 +619,10 @@ def _system_status() -> dict[str, Any]:
     modules["users"] = True
     modules["feedback"] = True
     modules["knowledge"] = True
+    modules["routing"] = True
+    modules["mcp"] = True
+    modules["channel"] = True
+    modules["files"] = True
     return {
         "billing_mode": billing_mode,
         "modules": modules,

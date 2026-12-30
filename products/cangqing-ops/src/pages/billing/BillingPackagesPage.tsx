@@ -1,218 +1,246 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  Alert, App, Button, Checkbox, Form, Input, InputNumber, Modal, Select, Space, Table, Tag,
+  Alert, Button, Input, Select, Space, Table, Tag, Tooltip,
 } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
-import { ReloadOutlined } from '@ant-design/icons'
-import {
-  billingOpsApi,
-  type BillingPackage,
-  type ClientType,
-  type PackageInput,
-  type PackagePatch,
-} from '../../api/billingOps'
+import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
+import { billingOpsApi, type BillingPackage } from '../../api/billingOps'
 import { errorMessage } from '../../api/client'
-import SensitiveAction from '../../components/sensitive/SensitiveAction'
 import { useAuth } from '../../auth/AuthContext'
-import { formatCentsToYuan, formatCredits, formatDateTime } from '../../utils/format'
-import { BILLING_PACKAGE_STATUS_MAP, statusLabel } from '../../utils/statusMaps'
+import FilterBar, { FilterField } from '../../components/common/FilterBar'
+import PageHeader from '../../components/common/PageHeader'
+import SummaryStrip from '../../components/common/SummaryStrip'
+import { useUrlQuery } from '../../hooks/useUrlQuery'
+import { navigate } from '../../router/hash'
+import { formatCentsToYuan, formatCreditsUnit, formatDateTime } from '../../utils/format'
+import BillingPackageEditorModal from './BillingPackageEditorModal'
 
 const TYPE_LABEL: Record<string, string> = { member: '会员套餐', credits: '积分套餐' }
 
 const STATUS_COLOR: Record<string, string> = {
   draft: 'default',
-  on_sale: 'success',
-  off_sale: 'default',
+  on_sale: 'green',
+  off_sale: 'orange',
 }
 
-type EditorState = { mode: 'create' | 'edit'; record?: BillingPackage }
+const STATUS_LABEL: Record<string, string> = {
+  draft: '草稿',
+  on_sale: '在售',
+  off_sale: '已下架',
+}
 
-type PackageFormValues = {
+type GroupStatus = 'on_sale' | 'draft' | 'off_sale'
+
+type PackageGroup = {
   code: string
   name: string
-  type: 'member' | 'credits'
-  description?: string
-  price_yuan: number
-  credits: number
-  validity_days: number
-  member_days: number
-  purchase_limit: number
-  purchase_limit_window_days: number
-  sort_order: number
-  applicable_clients: ClientType[]
-  benefits_json?: string
-  reason: string
+  type: BillingPackage['type']
+  description: string
+  /** 当前在售版本（真实 status='on_sale'） */
+  onSale: BillingPackage | null
+  /** 最新草稿版本（按版本号最高） */
+  draft: BillingPackage | null
+  draftCount: number
+  /** 历史版本：已下架等非在售、非草稿版本 */
+  history: BillingPackage[]
+  versions: BillingPackage[]
+  /** 列表主展示版本：在售优先，其次草稿，最后最新版本 */
+  primary: BillingPackage
+  status: GroupStatus
+  updatedAt: string
+  sortOrder: number
 }
 
-function toFormValues(record?: BillingPackage): Partial<PackageFormValues> {
-  if (!record) {
-    return {
-      code: '', name: '', type: 'member', description: '',
-      price_yuan: 0, credits: 0, validity_days: 0, member_days: 0,
-      purchase_limit: 0, purchase_limit_window_days: 0, sort_order: 0,
-      applicable_clients: ['web', 'miniapp'], benefits_json: '{}', reason: '',
-    }
+function clientsLabel(clients?: string[]): string {
+  const list = clients ?? []
+  return list.map((item) => (item === 'web' ? 'Web' : item === 'miniapp' ? '小程序' : item)).join(' / ') || '—'
+}
+
+function limitLabel(item: BillingPackage): string {
+  if (item.purchase_limit <= 0) return '不限购'
+  return `${item.purchase_limit_window_days} 天内限 ${item.purchase_limit} 次`
+}
+
+function aggregatePackages(items: BillingPackage[]): PackageGroup[] {
+  const byCode = new Map<string, BillingPackage[]>()
+  for (const item of items) {
+    const list = byCode.get(item.code)
+    if (list) list.push(item)
+    else byCode.set(item.code, [item])
   }
-  return {
-    name: record.name, type: record.type, description: record.description,
-    price_yuan: record.price_cents / 100, credits: record.credits_micro / 1_000_000,
-    validity_days: record.validity_days, member_days: record.member_days,
-    purchase_limit: record.purchase_limit,
-    purchase_limit_window_days: record.purchase_limit_window_days,
-    sort_order: record.sort_order,
-    applicable_clients: record.applicable_clients,
-    benefits_json: JSON.stringify(record.benefits ?? {}, null, 2),
-    reason: '',
+  const groups: PackageGroup[] = []
+  for (const [code, versions] of byCode.entries()) {
+    const sorted = [...versions].sort((a, b) => b.version - a.version)
+    const onSale = sorted.find((item) => item.status === 'on_sale') ?? null
+    const drafts = sorted.filter((item) => item.status === 'draft')
+    const draft = drafts[0] ?? null
+    const history = sorted.filter((item) => item.status !== 'on_sale' && item.status !== 'draft')
+    const primary = onSale ?? draft ?? sorted[0]
+    const status: GroupStatus = onSale ? 'on_sale' : draft ? 'draft' : 'off_sale'
+    const updatedAt = sorted.reduce(
+      (latest, item) => (String(item.updated_at || '') > latest ? String(item.updated_at || '') : latest),
+      '',
+    )
+    groups.push({
+      code,
+      name: primary.name,
+      type: primary.type,
+      description: primary.description,
+      onSale,
+      draft,
+      draftCount: drafts.length,
+      history,
+      versions: sorted,
+      primary,
+      status,
+      updatedAt,
+      sortOrder: primary.sort_order ?? 0,
+    })
   }
+  return groups.sort((a, b) => (
+    a.sortOrder - b.sortOrder
+    || a.code.localeCompare(b.code)
+  ))
 }
 
 export default function BillingPackagesPage() {
-  const { message } = App.useApp()
   const { hasPerm } = useAuth()
   const canManage = hasPerm('billing.product.manage')
+  const url = useUrlQuery()
 
-  const [items, setItems] = useState<BillingPackage[]>([])
-  const [total, setTotal] = useState(0)
-  const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(20)
-  const [statusFilter, setStatusFilter] = useState<string | undefined>()
-  const [codeFilter, setCodeFilter] = useState('')
+  const statusFilter = url.get('status', 'all') as 'all' | GroupStatus
+  const typeFilter = url.get('type', 'all')
+  const keyword = url.get('q', '')
+  const page = Math.max(1, url.getNumber('page', 1))
+
+  const [allItems, setAllItems] = useState<BillingPackage[]>([])
+  const [loaded, setLoaded] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-
-  const [editor, setEditor] = useState<EditorState | null>(null)
-  const [editorError, setEditorError] = useState<string | null>(null)
-  const [saving, setSaving] = useState(false)
-  const [form] = Form.useForm<PackageFormValues>()
+  const [editor, setEditor] = useState<{ mode: 'create'; record?: BillingPackage | null } | null>(null)
+  const pageSize = 20
 
   const load = useCallback(async () => {
     setLoading(true)
     setError(null)
     try {
-      const res = await billingOpsApi.listPackages({
-        status: statusFilter, code: codeFilter.trim() || undefined, page, page_size: pageSize,
-      })
-      setItems(res.items ?? [])
-      setTotal(res.total ?? 0)
+      // 聚合需要同一编码的全部版本，按分页拉全（100/页，防止分页截断版本）。
+      const collected: BillingPackage[] = []
+      const size = 100
+      for (let nextPage = 1; nextPage <= 50; nextPage += 1) {
+        const res = await billingOpsApi.listPackages({ page: nextPage, page_size: size })
+        collected.push(...res.items)
+        if (res.items.length < size || collected.length >= res.total) break
+      }
+      setAllItems(collected)
+      setLoaded(true)
     } catch (err) {
+      setAllItems([])
+      setLoaded(false)
       setError(errorMessage(err, '套餐列表加载失败'))
-      setItems([])
-      setTotal(0)
     } finally {
       setLoading(false)
     }
-  }, [statusFilter, codeFilter, page, pageSize])
+  }, [])
 
   useEffect(() => { void load() }, [load])
 
-  function openEditor(mode: EditorState['mode'], record?: BillingPackage) {
-    setEditor({ mode, record })
-    setEditorError(null)
-    form.resetFields()
-    form.setFieldsValue(toFormValues(record))
+  const groups = useMemo(() => aggregatePackages(allItems), [allItems])
+
+  const filteredGroups = useMemo(() => {
+    const q = keyword.trim().toLowerCase()
+    return groups.filter((group) => {
+      if (statusFilter !== 'all' && group.status !== statusFilter) return false
+      if (typeFilter !== 'all' && group.type !== typeFilter) return false
+      if (q && !group.code.toLowerCase().includes(q) && !group.name.toLowerCase().includes(q)) return false
+      return true
+    })
+  }, [groups, statusFilter, typeFilter, keyword])
+
+  const totalPages = Math.max(1, Math.ceil(filteredGroups.length / pageSize))
+  useEffect(() => {
+    if (page > totalPages) {
+      url.setParams({ page: totalPages > 1 ? totalPages : undefined })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, totalPages])
+
+  const pagedGroups = useMemo(() => {
+    const start = (page - 1) * pageSize
+    return filteredGroups.slice(start, start + pageSize)
+  }, [filteredGroups, page, pageSize])
+
+  const summary = useMemo(() => {
+    return {
+      loaded,
+      totalGroups: groups.length,
+      onSale: groups.filter((item) => item.status === 'on_sale').length,
+      draftVersions: groups.reduce((sum, item) => sum + item.draftCount, 0),
+      historyVersions: groups.reduce((sum, item) => sum + item.history.length, 0),
+      totalVersions: allItems.length,
+    }
+  }, [loaded, allItems.length, groups])
+
+  function resetFilters() {
+    url.setParams({ status: undefined, type: undefined, q: undefined, page: undefined })
   }
 
-  async function submitEditor() {
-    if (!editor) return
-    let values: PackageFormValues
-    try {
-      values = await form.validateFields()
-    } catch {
-      return
-    }
-    const reason = String(values.reason ?? '').trim()
-    if (!reason) {
-      setEditorError('请填写操作原因（将记入计费审计）')
-      return
-    }
-    let benefits: Record<string, unknown> = {}
-    if (values.benefits_json && values.benefits_json.trim()) {
-      try {
-        const parsed = JSON.parse(values.benefits_json)
-        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-          setEditorError('权益参数需为 JSON 对象')
-          return
-        }
-        benefits = parsed as Record<string, unknown>
-      } catch {
-        setEditorError('权益参数不是合法 JSON')
-        return
-      }
-    }
-    const common = {
-      name: String(values.name ?? '').trim(),
-      type: values.type,
-      description: String(values.description ?? ''),
-      price_cents: Math.round(Number(values.price_yuan ?? 0) * 100),
-      credits_micro: Math.round(Number(values.credits ?? 0) * 1_000_000),
-      validity_days: Math.round(Number(values.validity_days ?? 0)),
-      member_days: Math.round(Number(values.member_days ?? 0)),
-      purchase_limit: Math.round(Number(values.purchase_limit ?? 0)),
-      purchase_limit_window_days: Math.round(Number(values.purchase_limit_window_days ?? 0)),
-      sort_order: Math.round(Number(values.sort_order ?? 0)),
-      applicable_clients: values.applicable_clients ?? [],
-      benefits,
-    }
-    setSaving(true)
-    setEditorError(null)
-    try {
-      if (editor.mode === 'create') {
-        const payload: PackageInput = { code: String(values.code ?? '').trim().toLowerCase(), ...common }
-        await billingOpsApi.createPackage(payload, reason)
-        message.success('套餐草稿已创建')
-      } else if (editor.record) {
-        const payload: PackagePatch = common
-        await billingOpsApi.updatePackage(editor.record.package_id, payload, reason)
-        message.success('套餐草稿已保存')
-      }
-      setEditor(null)
-      await load()
-    } catch (err) {
-      setEditorError(errorMessage(err, '保存失败'))
-    } finally {
-      setSaving(false)
-    }
+  function toggleStatusFilter(next: 'on_sale' | 'draft' | 'off_sale') {
+    url.setParams({
+      status: statusFilter === next ? undefined : next,
+      page: undefined,
+    })
   }
 
-  async function runAction(action: () => Promise<unknown>, okText: string) {
-    try {
-      await action()
-      message.success(okText)
-      await load()
-    } catch (err) {
-      message.error(errorMessage(err, '操作失败'))
-    }
-  }
-
-  const columns: ColumnsType<BillingPackage> = [
+  const columns: ColumnsType<PackageGroup> = [
     {
       title: '套餐',
       key: 'package',
-      width: 280,
-      render: (_, record) => (
+      width: 300,
+      render: (_, group) => (
         <div className="cq-ops-stack-tight">
           <Space size={6} wrap>
-            <strong>{record.name}</strong>
-            <Tag>{TYPE_LABEL[record.type] ?? record.type}</Tag>
-            <Tag>v{record.version}</Tag>
+            <strong>{group.name}</strong>
+            <Tag>{TYPE_LABEL[group.type] ?? group.type}</Tag>
           </Space>
           <div className="cq-ops-inline-muted">
-            <span className="cq-ops-code">{record.code}</span>
-            {record.description ? ` · ${record.description.slice(0, 70)}` : ''}
+            <span className="cq-ops-code">{group.code}</span>
+            {group.description ? ` · ${group.description.slice(0, 60)}` : ''}
           </div>
         </div>
       ),
     },
     {
-      title: '价格 / 积分',
-      key: 'price',
-      width: 180,
-      render: (_, record) => (
+      title: '状态 / 版本',
+      key: 'status',
+      width: 230,
+      render: (_, group) => (
         <div className="cq-ops-stack-tight">
-          <span>{formatCentsToYuan(record.price_cents)}</span>
+          <Space size={6} wrap>
+            <Tag color={STATUS_COLOR[group.status]}>{STATUS_LABEL[group.status]}</Tag>
+            {group.onSale ? (
+              <span className="cq-ops-inline-muted">在售 v{group.onSale.version}</span>
+            ) : (
+              <span className="cq-ops-inline-muted">当前无在售版本</span>
+            )}
+          </Space>
+          <div className="cq-ops-inline-muted">
+            {group.draft ? `草稿 v${group.draft.version}${group.draftCount > 1 ? ` 等 ${group.draftCount} 个` : ''} · ` : ''}
+            历史 {group.history.length} 个版本 · 共 {group.versions.length} 版
+          </div>
+        </div>
+      ),
+    },
+    {
+      title: '售价 / 积分',
+      key: 'price',
+      width: 200,
+      render: (_, group) => (
+        <div className="cq-ops-stack-tight">
+          <span className="cq-ops-num">{formatCentsToYuan(group.primary.price_cents)}</span>
           <span className="cq-ops-inline-muted">
-            {record.credits_micro > 0 ? `${formatCredits(record.credits_micro)} 积分` : '不含积分'}
-            {record.validity_days > 0 ? ` · 有效 ${record.validity_days} 天` : ' · 长期有效'}
+            {group.primary.credits_micro > 0 ? formatCreditsUnit(group.primary.credits_micro) : '不含积分'}
+            {group.primary.validity_days > 0 ? ` · 有效 ${group.primary.validity_days} 天` : ' · 长期有效'}
           </span>
         </div>
       ),
@@ -220,259 +248,202 @@ export default function BillingPackagesPage() {
     {
       title: '会员周期',
       key: 'member',
-      width: 130,
-      render: (_, record) => (record.member_days > 0 ? `${record.member_days} 天` : '—'),
+      width: 110,
+      render: (_, group) => (group.primary.member_days > 0 ? `${group.primary.member_days} 天` : '—'),
     },
     {
       title: '限购 / 适用端',
       key: 'limit',
-      width: 190,
-      render: (_, record) => (
+      width: 180,
+      render: (_, group) => (
         <div className="cq-ops-stack-tight">
-          <span>
-            {record.purchase_limit > 0
-              ? `${record.purchase_limit_window_days} 天内限 ${record.purchase_limit} 次`
-              : '不限购'}
-          </span>
-          <span className="cq-ops-inline-muted">
-            {(record.applicable_clients ?? []).map((c) => (c === 'web' ? 'Web' : '小程序')).join(' / ') || '—'}
-          </span>
+          <span>{limitLabel(group.primary)}</span>
+          <span className="cq-ops-inline-muted">{clientsLabel(group.primary.applicable_clients)}</span>
         </div>
       ),
     },
     {
-      title: '状态',
-      key: 'status',
-      width: 90,
-      render: (_, record) => (
-        <Tag color={STATUS_COLOR[record.status] ?? 'default'}>
-          {statusLabel(BILLING_PACKAGE_STATUS_MAP, record.status)}
-        </Tag>
-      ),
-    },
-    {
       title: '更新时间',
-      dataIndex: 'updated_at',
       key: 'updated_at',
       width: 170,
-      render: (value: string) => formatDateTime(value),
+      render: (_, group) => formatDateTime(group.updatedAt),
     },
     {
       title: '操作',
       key: 'actions',
-      width: 260,
+      width: 190,
       fixed: 'right',
-      render: (_, record) => {
-        if (!canManage) return <span className="cq-ops-inline-muted">只读（缺少 billing.product.manage）</span>
-        return (
-          <Space size={6} wrap className="cq-ops-table-actions">
-            {record.status === 'draft' && (
-              <Button size="small" onClick={() => openEditor('edit', record)}>编辑草稿</Button>
-            )}
-            {record.status !== 'on_sale' && (
-              <SensitiveAction
-                buttonText="发布上架"
+      render: (_, group) => (
+        <Space size={6} wrap>
+          <Button
+            size="small"
+            onClick={() => navigate(`/billing/packages/${encodeURIComponent(group.primary.package_id)}`)}
+          >
+            查看详情
+          </Button>
+          {canManage && group.draft && group.onSale && (
+            <Tooltip title="查看待发布草稿版本">
+              <Button
                 size="small"
-                type="primary"
-                title={`发布套餐：${record.name}（${record.code} v${record.version}）`}
-                description="发布后用户可购买该版本；同编码其他在售版本会自动下架。已发布版本不可修改价格。"
-                impact={(
-                  <Alert
-                    type="info"
-                    showIcon
-                    title="订单会保存下单时的套餐快照；后续改价请复制新版本，不影响已支付订单。"
-                  />
-                )}
-                confirmText="确认发布"
-                onConfirm={async (reason) => {
-                  await runAction(() => billingOpsApi.publishPackage(record.package_id, reason), '套餐已上架')
-                }}
-              />
-            )}
-            {record.status === 'on_sale' && (
-              <SensitiveAction
-                buttonText="下架"
-                size="small"
-                danger
-                title={`下架套餐：${record.name}（${record.code} v${record.version}）`}
-                description="下架后新用户不可再购买；已有订单与快照不受影响。"
-                confirmText="确认下架"
-                onConfirm={async (reason) => {
-                  await runAction(() => billingOpsApi.unpublishPackage(record.package_id, reason), '套餐已下架')
-                }}
-              />
-            )}
-            <SensitiveAction
-              buttonText="复制新版本"
-              size="small"
-              title={`复制新版本：${record.name}（${record.code}）`}
-              description="基于当前版本复制一个草稿新版本，原版本保持不变；改价后对新订单生效。"
-              confirmText="创建新版本"
-              onConfirm={async (reason) => {
-                await runAction(() => billingOpsApi.newPackageVersion(record.package_id, reason), '已创建草稿新版本')
-              }}
-            />
-          </Space>
-        )
-      },
+                onClick={() => navigate(`/billing/packages/${encodeURIComponent(group.draft!.package_id)}`)}
+              >
+                草稿
+              </Button>
+            </Tooltip>
+          )}
+        </Space>
+      ),
     },
   ]
 
   return (
     <div className="cq-ops-page">
-      <div className="cq-ops-page-header">
-        <div className="cq-ops-page-header-left">
-          <h2>会员套餐与积分规则</h2>
-          <p className="cq-ops-page-desc">
-            套餐版本化运营：草稿、发布上架、下架与复制新版本；订单保存下单时套餐快照，改价不影响已支付订单。
-            注册赠送与每日签到等数值在「计费规则」页面配置（不写死）。会员套餐手动续费、不自动续费。
-          </p>
-        </div>
-        <div className="cq-ops-page-actions">
-          <Button icon={<ReloadOutlined />} onClick={() => void load()}>刷新</Button>
-          {canManage && (
-            <Button type="primary" onClick={() => openEditor('create')}>新建套餐</Button>
-          )}
-        </div>
-      </div>
+      <PageHeader
+        title="会员套餐"
+        description="管理用户可购买的会员与积分商品：同一套餐编码聚合展示在售/草稿/历史版本；已发布版本不可改价，改价请复制新版本。注册赠送与每日签到数值在「计费规则」配置。"
+        actions={(
+          <>
+            <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void load()}>刷新</Button>
+            {canManage && (
+              <Button
+                type="primary"
+                icon={<PlusOutlined />}
+                onClick={() => setEditor({ mode: 'create' })}
+              >
+                新建套餐
+              </Button>
+            )}
+          </>
+        )}
+      />
 
-      <div className="cq-ops-filter-bar">
-        <div className="cq-ops-filter-item">
+      <SummaryStrip
+        loading={loading && allItems.length === 0}
+        items={[
+          {
+            key: 'all',
+            label: '套餐数量',
+            value: summary.loaded ? summary.totalGroups : undefined,
+            hint: summary.loaded ? `共 ${summary.totalVersions} 个版本` : '加载中',
+            tone: 'primary',
+            active: statusFilter === 'all',
+            definition: '按套餐编码聚合后的套餐数量，统计基于当前全部套餐版本',
+            onClick: () => url.setParams({ status: undefined, page: undefined }),
+          },
+          {
+            key: 'on_sale',
+            label: '在售套餐',
+            value: summary.loaded ? summary.onSale : undefined,
+            hint: '当前有在售版本的编码',
+            tone: 'success',
+            active: statusFilter === 'on_sale',
+            definition: '存在 status=on_sale 版本的套餐编码数量',
+            onClick: () => toggleStatusFilter('on_sale'),
+          },
+          {
+            key: 'draft',
+            label: '待发布草稿',
+            value: summary.loaded ? summary.draftVersions : undefined,
+            hint: '草稿版本数量',
+            tone: 'warning',
+            active: statusFilter === 'draft',
+            definition: 'status=draft 的套餐版本数量（按编码聚合后仍以版本计数）',
+            onClick: () => toggleStatusFilter('draft'),
+          },
+          {
+            key: 'history',
+            label: '历史版本',
+            value: summary.loaded ? summary.historyVersions : undefined,
+            hint: '已下架等非在售版本',
+            active: statusFilter === 'off_sale',
+            definition: 'status 非 on_sale 且非 draft 的套餐版本数量',
+            onClick: () => toggleStatusFilter('off_sale'),
+          },
+        ]}
+      />
+
+      <FilterBar actions={<Button onClick={resetFilters}>重置筛选</Button>}>
+        <FilterField label="套餐状态">
           <Select
             allowClear
-            placeholder="状态"
-            value={statusFilter}
-            style={{ width: 140 }}
+            style={{ width: 150 }}
+            placeholder="全部状态"
+            value={statusFilter === 'all' ? undefined : statusFilter}
             options={[
-              { value: 'draft', label: '草稿' },
               { value: 'on_sale', label: '在售' },
+              { value: 'draft', label: '草稿' },
               { value: 'off_sale', label: '已下架' },
             ]}
-            onChange={(value) => { setStatusFilter(value); setPage(1) }}
+            onChange={(value) => url.setParams({ status: value, page: undefined })}
           />
-        </div>
-        <div className="cq-ops-filter-item cq-ops-filter-item-grow">
+        </FilterField>
+        <FilterField label="套餐类型">
+          <Select
+            allowClear
+            style={{ width: 150 }}
+            placeholder="全部类型"
+            value={typeFilter === 'all' ? undefined : typeFilter}
+            options={[
+              { value: 'member', label: '会员套餐' },
+              { value: 'credits', label: '积分套餐' },
+            ]}
+            onChange={(value) => url.setParams({ type: value, page: undefined })}
+          />
+        </FilterField>
+        <FilterField label="搜索" grow>
           <Input
             allowClear
-            placeholder="按套餐编码筛选"
-            value={codeFilter}
-            onChange={(event) => { setCodeFilter(event.target.value); setPage(1) }}
+            placeholder="按套餐名称或编码搜索"
+            value={keyword}
+            onChange={(event) => url.setParams({ q: event.target.value || undefined, page: undefined })}
           />
-        </div>
-      </div>
+        </FilterField>
+      </FilterBar>
 
       {error && <Alert type="error" showIcon title={error} />}
 
-      <Table<BillingPackage>
-        rowKey="package_id"
+      <Table<PackageGroup>
+        rowKey="code"
         loading={loading}
         columns={columns}
-        dataSource={items}
-        scroll={{ x: 1240 }}
+        dataSource={pagedGroups}
+        scroll={{ x: 1340 }}
+        locale={{
+          emptyText: (
+            <div className="cq-ops-state-block">
+              <strong>{groups.length === 0 ? '尚未配置套餐' : '没有符合筛选条件的套餐'}</strong>
+              <span>
+                {groups.length === 0
+                  ? '点击右上角「新建套餐」创建草稿，发布上架后用户端可购买。'
+                  : '调整筛选条件或重置筛选后重试。'}
+              </span>
+            </div>
+          ),
+        }}
         pagination={{
-          current: page,
+          current: Math.min(page, totalPages),
           pageSize,
-          total,
-          showSizeChanger: true,
-          showTotal: (count) => `共 ${count} 个套餐版本`,
-          onChange: (nextPage, nextSize) => {
-            setPage(nextPage)
-            if (nextSize !== pageSize) {
-              setPageSize(nextSize)
-              setPage(1)
-            }
-          },
+          total: filteredGroups.length,
+          showSizeChanger: false,
+          showTotal: (count) => `共 ${count} 个套餐（按编码聚合）`,
+          onChange: (next) => url.setParams({ page: next > 1 ? next : undefined }),
         }}
       />
 
-      <Modal
-        open={Boolean(editor)}
-        title={editor?.mode === 'create' ? '新建套餐草稿' : `编辑套餐草稿：${editor?.record?.name ?? ''}`}
-        okText="保存草稿"
-        cancelText="取消"
-        width={680}
-        confirmLoading={saving}
-        onCancel={() => { if (!saving) setEditor(null) }}
-        onOk={() => void submitEditor()}
-        destroyOnHidden
-      >
-        <div className="cq-ops-stack">
-          {editorError && <Alert type="error" showIcon title={editorError} />}
-          <Form form={form} layout="vertical">
-            {editor?.mode === 'create' && (
-              <Form.Item
-                label="套餐编码（唯一，小写字母/数字/_-）"
-                name="code"
-                rules={[{ required: true, message: '请输入套餐编码' }]}
-              >
-                <Input placeholder="如 credits_1000 / vip_30d" maxLength={64} />
-              </Form.Item>
-            )}
-            <Form.Item label="套餐名称" name="name" rules={[{ required: true, message: '请输入套餐名称' }]}>
-              <Input maxLength={120} />
-            </Form.Item>
-            <div className="cq-ops-form-grid">
-              <Form.Item label="套餐类型" name="type" rules={[{ required: true }]}>
-                <Select
-                  options={[
-                    { value: 'member', label: '会员套餐' },
-                    { value: 'credits', label: '积分套餐' },
-                  ]}
-                />
-              </Form.Item>
-              <Form.Item label="售价（元）" name="price_yuan" rules={[{ required: true, message: '请输入售价' }]}>
-                <InputNumber min={0} step={1} precision={2} style={{ width: '100%' }} />
-              </Form.Item>
-              <Form.Item label="包含积分（1 积分起，可小数）" name="credits">
-                <InputNumber min={0} step={10} style={{ width: '100%' }} />
-              </Form.Item>
-              <Form.Item label="积分有效期（天，0 = 长期有效）" name="validity_days">
-                <InputNumber min={0} precision={0} style={{ width: '100%' }} />
-              </Form.Item>
-              <Form.Item label="会员周期（天，0 = 不含会员）" name="member_days">
-                <InputNumber min={0} precision={0} style={{ width: '100%' }} />
-              </Form.Item>
-              <Form.Item label="限购次数（0 = 不限购）" name="purchase_limit">
-                <InputNumber min={0} precision={0} style={{ width: '100%' }} />
-              </Form.Item>
-              <Form.Item label="限购窗口（天，限购 > 0 时生效）" name="purchase_limit_window_days">
-                <InputNumber min={0} precision={0} style={{ width: '100%' }} />
-              </Form.Item>
-              <Form.Item label="排序（小在前）" name="sort_order">
-                <InputNumber precision={0} style={{ width: '100%' }} />
-              </Form.Item>
-            </div>
-            <Form.Item
-              label="适用客户端"
-              name="applicable_clients"
-              rules={[{ required: true, message: '至少选择一个适用端' }]}
-            >
-              <Checkbox.Group
-                options={[
-                  { value: 'web', label: 'Web 网页端' },
-                  { value: 'miniapp', label: '微信小程序' },
-                ]}
-              />
-            </Form.Item>
-            <Form.Item label="套餐说明" name="description">
-              <Input.TextArea rows={2} maxLength={2000} />
-            </Form.Item>
-            <Form.Item
-              label="权益/附加参数（JSON 对象，可留空，由运营按需配置）"
-              name="benefits_json"
-            >
-              <Input.TextArea rows={3} placeholder='如 {"badge": "会员"}' />
-            </Form.Item>
-            <Form.Item
-              label="操作原因（必填，将记入计费审计）"
-              name="reason"
-              rules={[{ required: true, message: '请填写操作原因' }]}
-            >
-              <Input.TextArea rows={2} maxLength={500} placeholder="例如：首次配置积分套餐" />
-            </Form.Item>
-          </Form>
-        </div>
-      </Modal>
+      {editor && (
+        <BillingPackageEditorModal
+          open
+          mode={editor.mode}
+          record={editor.record}
+          onClose={() => setEditor(null)}
+          onSaved={(record) => {
+            void load()
+            if (record) {
+              navigate(`/billing/packages/${encodeURIComponent(record.package_id)}`)
+            }
+          }}
+        />
+      )}
     </div>
   )
 }

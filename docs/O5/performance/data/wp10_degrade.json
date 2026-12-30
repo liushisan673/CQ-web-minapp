@@ -1,0 +1,242 @@
+{
+  "env": {
+    "captured_at": "2026-12-30 12:02:54",
+    "os": "Windows-11-10.0.26300-SP0",
+    "python": "3.14.6",
+    "cpu_note": "Intel(R) Core(TM) Ultra 5 225 / 10 cores / 10 logical processors (Win32_Processor)",
+    "packages": {
+      "onnxruntime": "1.32.0",
+      "rapidocr-onnxruntime": "1.2.3",
+      "chromadb": "1.5.9",
+      "pypdf": "7.4.2",
+      "pypdfium2": "5.16.1",
+      "python-docx": "1.2.0",
+      "openpyxl": "3.1.5",
+      "numpy": "2.5.5",
+      "tokenizers": "0.23.3",
+      "psycopg": "3.3.10"
+    },
+    "models": {
+      "all-MiniLM-L6-v2": "D:\\project\\cangqing-platform\\products\\cangqing\\deploy\\models\\all-MiniLM-L6-v2\\onnx",
+      "BAAI/bge-small-zh-v1.5": "D:\\project\\cangqing-platform\\.runtime\\models\\bge-small-zh-v1.5\\onnx"
+    },
+    "params": {
+      "CQ_KB_ONNX_THREADS": "(unset/auto)",
+      "CQ_KB_OCR_CONCURRENCY": "(default=1)",
+      "CQ_KB_EMBED_BATCH_SIZE": "(default=32)",
+      "CQ_BACKGROUND_JOB_CONCURRENCY": "(default=2)",
+      "CQ_KB_OCR_DPI": "(default=160)",
+      "CQ_KB_CHUNK_TARGET_CHARS": "260",
+      "CQ_KB_CHUNK_MAX_CHARS": "330",
+      "CQ_O5_KNOWLEDGE_MAX_PDF_PAGES": "600",
+      "CQ_KB_PDF_ENGINE": "auto",
+      "MinerU": "not deployed / not configured"
+    }
+  },
+  "fts_degradation_and_repair": {
+    "degrade": {
+      "outcome": {
+        "status": "succeeded",
+        "retrieval_health": "degraded",
+        "chunk_count": 26,
+        "embedding_count": 26,
+        "vector_indexed_count": 26,
+        "fts_indexed_count": 0
+      },
+      "process_seconds": 2.66,
+      "run": {
+        "status": "succeeded",
+        "stage": "completed",
+        "retrieval_health": "degraded",
+        "chunk_count": 26,
+        "embedding_count": 26,
+        "vector_indexed_count": 26,
+        "fts_indexed_count": 0,
+        "error_code": null,
+        "warnings": [
+          "KNOWLEDGE_RETRIEVAL_DEGRADED"
+        ],
+        "fts_error": "fts_index_write_failed"
+      },
+      "outbox": [
+        {
+          "id": "94bd10a90ba64772acfe5665f2548f99",
+          "status": "pending",
+          "payload": {
+            "document_id": "8b08dbbcaf8044db9d92c66c659fd8eb",
+            "document_version_id": "ac19558e543648f6b051d621b5bfdb4e",
+            "chunk_count": 26,
+            "fts_ok": false,
+            "pipeline_version": "v2",
+            "target": "fts"
+          },
+          "last_error": "fts_index_write_failed"
+        }
+      ],
+      "fts_rows_during_degrade": 0,
+      "db_chunks": 26,
+      "search_during_degrade": {
+        "retrieval_health": "degraded",
+        "retrieval_mode": "vector_only",
+        "results": 5,
+        "warning": [
+          "KNOWLEDGE_RETRIEVAL_DEGRADED"
+        ],
+        "top_page": 2
+      },
+      "base_health_during_degrade": {
+        "knowledge_base_id": "992537939aba469485a5c2c3225f2bd3",
+        "status": "active",
+        "documents_ready": 1,
+        "vector_available": true,
+        "fts_available": false,
+        "last_success_at": "2026-12-30T04:03:05.626891+00:00",
+        "last_checked_at": "2026-12-30T04:03:05.709928+00:00",
+        "retrieval_health": "degraded",
+        "retrieval_mode": "vector_only",
+        "reason": "fts_unavailable",
+        "warning_code": "KNOWLEDGE_RETRIEVAL_DEGRADED"
+      }
+    },
+    "repair": {
+      "outbox_repair_result": {
+        "error": "OperationalError: ambiguous column name: id",
+        "outbox_status": "pending",
+        "outbox_attempt": 1,
+        "outbox_last_error": "ambiguous column name: id",
+        "seconds": 0.0
+      },
+      "outbox_repair_error": "OperationalError: ambiguous column name: id",
+      "rebuild_index_result": {
+        "base_id": "992537939aba469485a5c2c3225f2bd3",
+        "documents": 1,
+        "chunk_count": 26,
+        "collection": "992537939aba469485a5c2c3225f2bd3:r:f0389bde",
+        "embedding_profile": "local_onnx:BAAI/bge-small-zh-v1.5:512:bge-small-zh-v1.5",
+        "fts_ok": true,
+        "retrieval_health": "healthy",
+        "elapsed_ms": 1564
+      },
+      "fts_rows_after_repair": 26,
+      "db_chunks": 26,
+      "run_retrieval_health": "degraded",
+      "run_fts_indexed_count": 0,
+      "search_after_repair": {
+        "retrieval_health": "healthy",
+        "retrieval_mode": "hybrid",
+        "results": 5
+      },
+      "base_health_after_repair": {
+        "knowledge_base_id": "992537939aba469485a5c2c3225f2bd3",
+        "status": "active",
+        "documents_ready": 1,
+        "vector_available": true,
+        "fts_available": true,
+        "last_success_at": "2026-12-30T04:03:05.626891+00:00",
+        "last_checked_at": "2026-12-30T04:03:07.433342+00:00",
+        "retrieval_health": "healthy",
+        "retrieval_mode": "hybrid",
+        "reason": ""
+      }
+    }
+  },
+  "failure_and_retry": {
+    "failure": {
+      "outcome": {
+        "status": "failed",
+        "raised": "RuntimeError: 知识解析失败: PDF 为扫描版/图片页，但 OCR 不可用（请安装 rapidocr-onnxruntime 或配置 OCR 服务）"
+      },
+      "raised_error": "知识解析失败: PDF 为扫描版/图片页，但 OCR 不可用（请安装 rapidocr-onnxruntime 或配置 OCR 服务）",
+      "seconds": 0.04,
+      "run": {
+        "status": "failed",
+        "stage": "parsing",
+        "error_code": "KNOWLEDGE_OCR_UNAVAILABLE",
+        "error_message": "PDF 为扫描版/图片页，但 OCR 不可用（请安装 rapidocr-onnxruntime 或配置 OCR 服务）",
+        "attempt": 1,
+        "chunk_count": 0,
+        "vector_indexed_count": 0,
+        "fts_indexed_count": 0
+      },
+      "version": {
+        "status": "failed",
+        "error_code": "KNOWLEDGE_OCR_UNAVAILABLE"
+      },
+      "document_status": "failed",
+      "db_chunks": 0,
+      "chroma_vectors": 0,
+      "fts_rows": 0
+    },
+    "retry": {
+      "retry_while_ocr_disabled": {
+        "retry_upload": {
+          "document_id": "bd31aae3a2f141e782c9e712c8d0e254",
+          "version_id": "f51bdc923e094db3a5eb30ef385f81b1",
+          "ingest_run_id": "cef691a3f8a04bd79302d7802ee3c0d1",
+          "status": "queued"
+        },
+        "replay_same_key": {
+          "document_id": "bd31aae3a2f141e782c9e712c8d0e254",
+          "version_id": "f51bdc923e094db3a5eb30ef385f81b1",
+          "ingest_run_id": "cef691a3f8a04bd79302d7802ee3c0d1",
+          "status": "queued",
+          "replayed": true
+        },
+        "outcome": {
+          "status": "failed",
+          "raised": "RuntimeError: 知识解析失败: PDF 为扫描版/图片页，但 OCR 不可用（请安装 rapidocr-onnxruntime 或配置 OCR 服务）"
+        },
+        "run": {
+          "status": "failed",
+          "error_code": "KNOWLEDGE_OCR_UNAVAILABLE",
+          "attempt": 3
+        }
+      },
+      "retry_after_ocr_enabled": {
+        "retry_upload": {
+          "document_id": "bd31aae3a2f141e782c9e712c8d0e254",
+          "version_id": "f51bdc923e094db3a5eb30ef385f81b1",
+          "ingest_run_id": "695526a0b94a4ed2aaf684adb2785440",
+          "status": "queued"
+        },
+        "outcome": {
+          "status": "succeeded",
+          "retrieval_health": "healthy",
+          "chunk_count": 6,
+          "embedding_count": 6,
+          "vector_indexed_count": 6,
+          "fts_indexed_count": 6
+        },
+        "process_seconds": 19.08,
+        "run": {
+          "status": "succeeded",
+          "stage": "completed",
+          "error_code": null,
+          "attempt": 5,
+          "chunk_count": 6,
+          "embedding_count": 6,
+          "vector_indexed_count": 6,
+          "fts_indexed_count": 6,
+          "retrieval_health": "healthy",
+          "total_pages": 2,
+          "processed_pages": 2
+        },
+        "document": {
+          "status": "ready",
+          "current_version_id": "f51bdc923e094db3a5eb30ef385f81b1",
+          "ready_matches_version": true
+        },
+        "db_chunks": 6,
+        "chroma_vectors": 6,
+        "fts_rows": 6,
+        "counts_consistent": true,
+        "search": {
+          "retrieval_health": "healthy",
+          "retrieval_mode": "hybrid",
+          "results": 5,
+          "top_page": 2
+        }
+      }
+    }
+  }
+}

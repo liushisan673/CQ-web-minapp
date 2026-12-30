@@ -255,7 +255,15 @@ Page({
                 payAxisLabel: (0, billing_labels_1.mapLabel)(billing_labels_1.AXIS_STATUS_MAP, r.payment_refund_status, r.payment_refund_status),
                 creditAxisLabel: `${(0, billing_labels_1.mapLabel)(billing_labels_1.AXIS_STATUS_MAP, r.credit_reclaim_status, r.credit_reclaim_status)}（回收 ${(0, format_1.formatCredits)(r.credit_reclaim_actual_micro)} / 预期 ${(0, format_1.formatCredits)(r.credit_reclaim_expected_micro)}）`,
                 reason: r.reason || '—',
+                progress: [
+                    r.review_reason ? `审核原因：${r.review_reason}` : '',
+                    r.close_reason ? `关闭原因：${r.close_reason}` : '',
+                    r.channel_error_message && r.status !== 'completed' ? `支付退款：${r.channel_error_message}` : '',
+                    r.credit_reclaim_error && r.credit_reclaim_status !== 'succeeded' ? `积分回收：${r.credit_reclaim_error}` : '',
+                    r.expires_at && ['pending_review', 'approved'].indexOf(r.status) >= 0 ? `有效期至：${(0, format_1.formatDateTime)(r.expires_at)}` : '',
+                ].filter(Boolean).join('；') || '—',
                 timeLabel: (0, format_1.formatDateTime)(r.created_at),
+                canCancel: Boolean(r.can_cancel),
             }));
             this.setData({
                 refunds: reset ? items : this.data.refunds.concat(items),
@@ -273,6 +281,32 @@ Page({
     loadMoreTxs() { void this.loadTxs(false); },
     loadMoreOrders() { void this.loadOrders(false); },
     loadMoreRefunds() { void this.loadRefunds(false); },
+    handleCancelRefund(event) {
+        const refundId = String(event.currentTarget.dataset.id || '');
+        if (!refundId)
+            return;
+        wx.showModal({
+            title: '取消退款申请',
+            content: '仅支付渠道尚未受理前允许取消；取消后解除该套餐剩余基础积分冻结并关闭申请。',
+            confirmText: '确认取消',
+            success: (res) => {
+                if (res.confirm) {
+                    void this.cancelRefund(refundId);
+                }
+            },
+        });
+    },
+    async cancelRefund(refundId) {
+        try {
+            await (0, billing_1.cancelBillingRefund)(refundId, '用户取消退款申请');
+            wx.showToast({ title: '退款申请已取消', icon: 'none' });
+            await this.loadRefunds(true);
+            await this.loadOrders(true);
+        }
+        catch (error) {
+            wx.showToast({ title: (0, format_1.getErrorMessage)(error, '取消退款申请失败'), icon: 'none' });
+        }
+    },
     goRecharge() { wx.navigateTo({ url: constants_1.PAGES.CREDITS_RECHARGE }); },
     goMember() { wx.navigateTo({ url: constants_1.PAGES.CREDITS_MEMBER }); },
     goCheckin() { wx.navigateTo({ url: constants_1.PAGES.CREDITS_CHECKIN }); },

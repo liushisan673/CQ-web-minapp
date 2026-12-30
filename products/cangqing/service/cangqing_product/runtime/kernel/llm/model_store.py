@@ -191,6 +191,7 @@ class ModelProvider:
     updated_at: Any = None
 
     def public(self) -> dict[str, Any]:
+        disabled = self.extra.get("disabled_models") if isinstance(self.extra, dict) else None
         return {
             "id": self.id,
             "name": self.name,
@@ -199,6 +200,7 @@ class ModelProvider:
             "base_url": self.base_url,
             "api_key_set": bool(self.api_key),
             "models": self.models,
+            "disabled_models": [str(x) for x in disabled] if isinstance(disabled, list) else [],
             "default_model": self.default_model,
             "enabled": self.enabled,
             "is_default": self.is_default,
@@ -445,6 +447,41 @@ class ModelConfigStore:
             if rows:
                 self.set_default(str(rows[0][0]))
         self._invalidate_model_cache()
+
+    def disabled_models(self, provider_id: str) -> list[str]:
+        provider = self.get(provider_id)
+        if provider is None:
+            return []
+        extra = provider.extra if isinstance(provider.extra, dict) else {}
+        raw = extra.get("disabled_models")
+        return [str(x) for x in raw] if isinstance(raw, list) else []
+
+    def set_model_enabled(self, provider_id: str, model: str, enabled: bool) -> ModelProvider:
+        """模型启停（复用 llm_provider.extra_json.disabled_models，不新建模型表）。"""
+        current = self.get(provider_id)
+        if current is None:
+            raise ModelProviderError("模型供应商不存在")
+        name = str(model or "").strip()
+        if not name or name not in current.models:
+            raise ModelProviderError("模型不在该供应商列表中")
+        disabled = self.disabled_models(provider_id)
+        if not enabled and name == (current.default_model or ""):
+            raise ModelProviderError("当前默认模型不可停用，请先切换默认模型")
+        if enabled:
+            disabled = [item for item in disabled if item != name]
+        elif name not in disabled:
+            disabled.append(name)
+        extra = dict(current.extra) if isinstance(current.extra, dict) else {}
+        extra["disabled_models"] = disabled
+        self.db.execute(
+            "UPDATE llm_provider SET extra_json = ?, updated_at = ? "
+            "WHERE id = ? AND tenant_id = ?",
+            (json.dumps(extra, ensure_ascii=False), _now(), provider_id, self.tenant_id),
+        )
+        result = self.get(provider_id)
+        assert result is not None
+        self._invalidate_model_cache()
+        return result
 
     def set_default(self, provider_id: str, model: str | None = None) -> ModelProvider:
         current = self.get(provider_id)

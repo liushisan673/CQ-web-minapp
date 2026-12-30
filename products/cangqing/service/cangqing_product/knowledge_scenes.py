@@ -601,20 +601,21 @@ def _insert_config_version(
 
 # ---------------------------------------------------------------- 行映射
 _SCENE_COLUMNS = (
-    "id, tenant_id, scene_key, name, description, icon, status, metadata_schema, "
+    "id, tenant_id, scene_key, name, description, icon, scene_type, status, metadata_schema, "
     "metadata_schema_version, retrieval_config, retrieval_config_version, "
     "created_by, updated_by, created_at, updated_at, archived_at"
 )
 _BASE_COLUMNS = (
     "id, tenant_id, scene_id, base_key, name, description, base_type, status, "
     "retrieval_config, retrieval_config_version, metadata, index_collection, "
+    "index_embedding_profile, previous_index_collection, previous_embedding_profile, "
     "created_by, updated_by, created_at, updated_at, archived_at"
 )
 
 
 def _scene_dict(row: tuple[Any, ...]) -> dict[str, Any]:
     (
-        sid, tenant_id, scene_key, name, description, icon, status,
+        sid, tenant_id, scene_key, name, description, icon, scene_type, status,
         metadata_schema, metadata_schema_version, retrieval_config,
         retrieval_config_version, created_by, updated_by,
         created_at, updated_at, archived_at,
@@ -626,6 +627,7 @@ def _scene_dict(row: tuple[Any, ...]) -> dict[str, Any]:
         "name": str(name),
         "description": str(description or ""),
         "icon": str(icon or ""),
+        "scene_type": str(scene_type or "education"),
         "status": str(status),
         "metadata_schema": loads(metadata_schema, {"fields": []}),
         "metadata_schema_version": int(metadata_schema_version or 1),
@@ -643,6 +645,7 @@ def _base_dict(row: tuple[Any, ...]) -> dict[str, Any]:
     (
         bid, tenant_id, scene_id, base_key, name, description, base_type, status,
         retrieval_config, retrieval_config_version, metadata, index_collection,
+        index_embedding_profile, previous_index_collection, previous_embedding_profile,
         created_by, updated_by, created_at, updated_at, archived_at,
     ) = row
     return {
@@ -658,6 +661,9 @@ def _base_dict(row: tuple[Any, ...]) -> dict[str, Any]:
         "retrieval_config_version": int(retrieval_config_version or 1),
         "metadata": loads(metadata, {}),
         "index_collection": str(index_collection or ""),
+        "index_embedding_profile": str(index_embedding_profile or ""),
+        "previous_index_collection": str(previous_index_collection or ""),
+        "previous_embedding_profile": str(previous_embedding_profile or ""),
         "created_by": str(created_by or ""),
         "updated_by": str(updated_by or ""),
         "created_at": iso_value(created_at),
@@ -675,7 +681,8 @@ def _scene_public(item: dict[str, Any]) -> dict[str, Any]:
 def _base_public(item: dict[str, Any]) -> dict[str, Any]:
     out = dict(item)
     out.pop("tenant_id", None)
-    out.pop("index_collection", None)
+    previous = out.pop("previous_index_collection", "")
+    out["has_previous_index"] = bool(previous)
     return out
 
 
@@ -758,6 +765,9 @@ def create_scene(db: Any, tenant_id: str, actor: str, body: dict[str, Any]) -> d
     name = validate_name(body.get("name", ""))
     description = validate_description(body.get("description"))
     icon = validate_icon(body.get("icon"))
+    scene_type = str(body.get("scene_type") or "education").strip().lower()
+    if scene_type not in ("education", "general"):
+        raise O5Error("KNOWLEDGE_INVALID_INPUT", "scene_type 仅支持 education/general", 422)
     schema = validate_metadata_schema(body.get("metadata_schema"))
     retrieval = validate_retrieval_overrides(body.get("retrieval_config"))
     _validate_effective_retrieval(deep_merge(PLATFORM_DEFAULT_RETRIEVAL_CONFIG, retrieval))
@@ -772,12 +782,12 @@ def create_scene(db: Any, tenant_id: str, actor: str, body: dict[str, Any]) -> d
     try:
         db.execute(
             "INSERT INTO knowledge_scene "
-            "(id, tenant_id, scene_key, name, description, icon, status, "
+            "(id, tenant_id, scene_key, name, description, icon, scene_type, status, "
             "metadata_schema, metadata_schema_version, retrieval_config, "
             "retrieval_config_version, created_by, updated_by, created_at, updated_at) "
-            "VALUES (?,?,?,?,?,?, 'draft', ?, 1, ?, 1, ?, ?, ?, ?)",
+            "VALUES (?,?,?,?,?,?,?, 'draft', ?, 1, ?, 1, ?, ?, ?, ?)",
             (
-                scene_id, tenant_id, scene_key, name, description, icon,
+                scene_id, tenant_id, scene_key, name, description, icon, scene_type,
                 dumps(schema), dumps(retrieval), actor[:128], actor[:128], now, now,
             ),
         )
@@ -796,6 +806,14 @@ def create_scene(db: Any, tenant_id: str, actor: str, body: dict[str, Any]) -> d
         config_type="retrieval_config", version_no=1, config=retrieval,
         schema_version=1, actor=actor, reason="initial",
     )
+    # WP12：教育场景自动初始化默认目录树（学段/年级），运营端可继续创建自定义目录
+    if scene_type == "education":
+        try:
+            from cangqing_product import knowledge_assets as asset_mod
+
+            asset_mod.ensure_default_directories(db, tenant_id, scene_id, scene_type)
+        except Exception:  # noqa: BLE001 - 目录初始化失败不阻断场景创建，可后续 ensure 端点补建
+            pass
     return _scene_public(require_scene(db, tenant_id, scene_id))
 
 

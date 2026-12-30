@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import ctypes
 import hashlib
+import json
 import mimetypes
 import os
 import shutil
@@ -10,11 +12,14 @@ import signal
 import stat
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Any
 
 from cangqing_product.runtime.kernel.projects import config
+from cangqing_product.runtime.kernel.skills import limits as skill_limits
+from ctypes import wintypes
 from cangqing_product.runtime.kernel.sandbox.runner import (
     SKILL_IMAGE,
     SandboxResult,
@@ -64,18 +69,33 @@ def bwrap_available() -> bool:
     return os.name == "posix" and bool(shutil.which("bwrap"))
 
 
+def _win_guard_bootstrap() -> Path:
+    return Path(__file__).with_name("sandbox_bootstrap.py")
+
+
+def win_guard_available() -> bool:
+    """Windows 审计钩子受限执行后端：仅在 Windows 且引导脚本存在时可用。"""
+    return os.name == "nt" and _win_guard_bootstrap().is_file()
+
+
 def select_backend() -> str:
     mode = config.skill_executor_mode()
     if mode in ("off", "none", "disabled"):
         return ""
     if mode == "docker":
         return "docker" if docker_available() else ""
+    if mode in ("winguard", "win-guard", "win_guard"):
+        return "winguard" if win_guard_available() else ""
     if mode == "local":
-        return "bwrap" if bwrap_available() else ""
+        if bwrap_available():
+            return "bwrap"
+        return "winguard" if win_guard_available() else ""
     if docker_available():
         return "docker"
     if bwrap_available():
         return "bwrap"
+    if win_guard_available():
+        return "winguard"
     return ""
 
 
@@ -366,6 +386,181 @@ def _run_bwrap(
                 pass
 
 
+def _map_win_guard_arg(value: str, skill_dir: Path, work_dir: Path) -> str:
+    if value == "/work":
+        return str(work_dir)
+    if value.startswith("/work/"):
+        return str(work_dir / value[len("/work/"):])
+    if value == "/skill":
+        return str(skill_dir)
+    if value.startswith("/skill/"):
+        return str(skill_dir / value[len("/skill/"):])
+    return value
+
+
+def _run_win_guard(
+    *, skill_dir: Path, entrypoint: str, args: list[str], work_dir: Path,
+    timeout_seconds: int, input_text: str, session_id: str,
+) -> SandboxResult:
+    """Windows 受限执行：审计钩子隔离读写/网络/子进程 + Job Object 资源限制。"""
+    from cangqing_product.runtime.kernel.skills.executor import (
+        _SAFE_ENV_KEYS,
+        _win_job_assign,
+        _win_job_close,
+        _win_job_create,
+        _win_job_terminate,
+        _limit_reason,
+        interpreter_for,
+    )
+
+    root = Path(skill_dir).resolve()
+    target = (root / str(entrypoint or "")).resolve()
+    if target != root and root not in target.parents:
+        return SandboxResult(ok=False, error=f"入口脚本越界: {entrypoint}", executor="winguard")
+    if not target.is_file():
+        return SandboxResult(ok=False, error=f"入口脚本不存在: {entrypoint}", executor="winguard")
+    project = Path(work_dir).resolve()
+    if not project.is_dir():
+        return SandboxResult(ok=False, error="项目工作区不存在", executor="winguard")
+    if timeout_seconds < 1 or timeout_seconds > 300:
+        return SandboxResult(ok=False, error="超时必须在 1~300 秒", executor="winguard")
+    arg_list = [str(item) for item in (args or [])]
+    if len(arg_list) > 50 or any(len(item) > 2000 for item in arg_list):
+        return SandboxResult(ok=False, error="参数过多或过长", executor="winguard")
+    if len(input_text) > 200_000:
+        return SandboxResult(ok=False, error="标准输入超过 200000 字符上限", executor="winguard")
+
+    limits = skill_limits.snapshot("local")
+    limits["network"] = "deny"
+    mapped_args = [_map_win_guard_arg(item, root, project) for item in arg_list]
+    started = time.monotonic()
+    job: int | None = None
+    proc: subprocess.Popen | None = None
+    with tempfile.TemporaryDirectory(prefix="cq-winguard-tmp-") as tmp:
+        env = {
+            key: value for key, value in os.environ.items()
+            if key.upper() in _SAFE_ENV_KEYS
+        }
+        env.update({
+            "PYTHONIOENCODING": "utf-8",
+            "PYTHONUTF8": "1",
+            "PYTHONDONTWRITEBYTECODE": "1",
+            "HOME": tmp,
+            "TEMP": tmp,
+            "TMP": tmp,
+            "CQ_SESSION_ID": str(session_id or ""),
+            "NANOBOT_SESSION_ID": str(session_id or ""),
+            "CQ_SKILL_DIR": str(root),
+            "CQ_WORK_DIR": str(project),
+        })
+        config = {
+            "target": str(target),
+            "args": mapped_args,
+            "work_dir": str(project),
+            "skill_dir": str(root),
+            "temp_dir": tmp,
+        }
+        command = [
+            interpreter_for(root), "-s", str(_win_guard_bootstrap()),
+            json.dumps(config, ensure_ascii=False),
+        ]
+        popen_kwargs: dict[str, Any] = {
+            "cwd": str(project), "env": env,
+            "stdin": subprocess.PIPE, "stdout": subprocess.PIPE,
+            "stderr": subprocess.PIPE, "text": True,
+            "encoding": "utf-8", "errors": "replace",
+        }
+        try:
+            parent_in_job = False
+            if os.name == "nt":
+                try:
+                    _k = ctypes.WinDLL("kernel32", use_last_error=True)
+                    _k.IsProcessInJob.argtypes = [
+                        ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(wintypes.BOOL),
+                    ]
+                    _k.GetCurrentProcess.restype = ctypes.c_void_p
+                    _flag = wintypes.BOOL()
+                    parent_in_job = bool(
+                        _k.IsProcessInJob(_k.GetCurrentProcess(), None, ctypes.byref(_flag))
+                        and _flag.value
+                    )
+                except Exception:  # noqa: BLE001
+                    pass
+                # 宿主已在 Job 中（如 IDE/沙箱运行环境）时不再创建嵌套 Job：
+                # 嵌套 Job 的 ACTIVE_PROCESS 与宿主进程数上限叠加会导致子进程被立即终止
+                # （exit_code=5、无输出）。核心文件系统/网络/子进程隔离由审计钩子保证，
+                # 超时则通过 taskkill /T /F 终止整棵进程树。
+                if not parent_in_job:
+                    job = _win_job_create(limits)
+            # 宿主运行环境（如 IDE 沙箱）可能以 Job ActiveProcessLimit 限制服务进程
+            # 再创建子进程（表现为 rc=5、无输出）。仅在已处于宿主 Job 时尝试
+            # CREATE_BREAKAWAY_FROM_JOB 跳出；审计钩子隔离不受影响。
+            if parent_in_job:
+                popen_kwargs["creationflags"] = getattr(
+                    subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0x00000100
+                )
+            try:
+                proc = subprocess.Popen(command, **popen_kwargs)
+            except OSError:
+                popen_kwargs.pop("creationflags", None)
+                proc = subprocess.Popen(command, **popen_kwargs)
+            if job is not None and not _win_job_assign(job, proc):
+                _win_job_close(job)
+                job = None
+            limits["enforced"] = True  # 审计钩子始终强制；资源 Job 仅在非嵌套环境附加
+            limits["resource_job"] = job is not None
+            try:
+                stdout, stderr = proc.communicate(input=input_text, timeout=timeout_seconds)
+            except subprocess.TimeoutExpired:
+                if job is not None:
+                    _win_job_terminate(job)
+                elif os.name == "nt":
+                    subprocess.run(
+                        ["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                        capture_output=True, timeout=10,
+                    )
+                try:
+                    proc.kill()
+                except OSError:
+                    pass
+                try:
+                    stdout, stderr = proc.communicate(timeout=5)
+                except subprocess.TimeoutExpired:
+                    stdout, stderr = "", ""
+                return SandboxResult(
+                    ok=False, stdout=(stdout or "")[-50000:],
+                    stderr=(stderr or "")[-50000:], exit_code=proc.returncode,
+                    error=f"执行超时（>{timeout_seconds}s）",
+                    duration_ms=int((time.monotonic() - started) * 1000),
+                    executor="winguard", limit_reason="timeout", limits=limits,
+                )
+            reason = (
+                _limit_reason(proc.returncode, job, limits, stderr or "")
+                if (os.name == "nt" and job is not None) else ""
+            )
+            return SandboxResult(
+                ok=proc.returncode == 0,
+                stdout=(stdout or "")[-50000:],
+                stderr=(stderr or "")[-50000:],
+                exit_code=proc.returncode,
+                duration_ms=int((time.monotonic() - started) * 1000),
+                executor="winguard", limit_reason=reason, limits=limits,
+            )
+        except Exception as exc:  # noqa: BLE001
+            return SandboxResult(
+                ok=False, error=f"Windows 受限沙箱执行失败: {exc}", executor="winguard",
+                duration_ms=int((time.monotonic() - started) * 1000), limits=limits,
+            )
+        finally:
+            if job is not None:
+                _win_job_close(job)
+            if proc is not None and proc.poll() is None:
+                try:
+                    proc.kill()
+                except OSError:
+                    pass
+
+
 def run_skill_isolated(
     *, skill_dir: Path, entrypoint: str, args: list[str], work_dir: Path,
     timeout_seconds: int, input_text: str, session_id: str,
@@ -381,6 +576,12 @@ def run_skill_isolated(
         return DockerSandbox(image=_docker_image()).run_skill(
             skill_dir=Path(skill_dir), entrypoint=entrypoint, args=args,
             project_dir=Path(work_dir), timeout_seconds=timeout_seconds,
+            input_text=input_text, session_id=session_id,
+        )
+    if backend == "winguard":
+        return _run_win_guard(
+            skill_dir=Path(skill_dir), entrypoint=entrypoint, args=args,
+            work_dir=Path(work_dir), timeout_seconds=timeout_seconds,
             input_text=input_text, session_id=session_id,
         )
     return _run_bwrap(

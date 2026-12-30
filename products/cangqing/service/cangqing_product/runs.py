@@ -35,6 +35,7 @@ class ChatRunRequest:
     display_name: str | None = None
     roles: tuple[str, ...] = ("member",)
     data_scope: dict[str, Any] = field(default_factory=dict)
+    client_type: str = "web"
     max_turns: int = field(default_factory=_default_chat_max_turns)
     reasoning_effort: str | None = None
     team: dict[str, Any] | None = None
@@ -85,6 +86,7 @@ class ChatRunRequest:
             "metadata": {
                 "product": "cangqing",
                 "source": "web.chat",
+                "client_type": self.client_type,
                 **({"project_id": self.project_id} if self.project_id else {}),
                 "employee_id": self.employee_id,
                 "session_id": self.session_id,

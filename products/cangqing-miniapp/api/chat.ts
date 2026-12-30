@@ -68,6 +68,9 @@ export async function listSessionAuditEvents(sessionId: string): Promise<AuditEv
 export interface ChatRunResponse {
   run_id?: string;
   id?: string;
+  status?: string;
+  code?: string;
+  reply?: string;
   [key: string]: unknown;
 }
 

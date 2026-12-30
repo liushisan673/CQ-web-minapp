@@ -66,6 +66,20 @@ def _base_ready_count(db: Any, tenant_id: str, scene_id: str, base_id: str) -> i
     return int(rows[0][0] or 0) if rows else 0
 
 
+def _embedding_mismatch(db: Any, base: dict[str, Any]) -> tuple[bool, str]:
+    """校验知识库当前索引 embedding profile 与当前配置是否一致。"""
+    kb_profile = str(base.get("index_embedding_profile") or "")
+    if not kb_profile:
+        return False, ""
+    try:
+        from cangqing_product.runtime.kernel.llm.embeddings import embedding_profile
+
+        current = str(embedding_profile(db).get("profile_id") or "")
+    except Exception:  # noqa: BLE001 - 配置不可读时不在健康检查中误报
+        return False, ""
+    return (bool(current) and kb_profile != current), kb_profile
+
+
 def _latest_success_at(db: Any, tenant_id: str, scene_id: str, base_id: str) -> str | None:
     rows = db.query(
         "SELECT MAX(finished_at) FROM knowledge_ingest_run "
@@ -125,6 +139,15 @@ def compute_base_health(
             retrieval_health="unavailable",
             retrieval_mode="unavailable",
             reason="no_ready_content",
+        )
+        return base_info
+    mismatch, kb_profile = _embedding_mismatch(db, base)
+    if mismatch:
+        base_info.update(
+            retrieval_health="unavailable",
+            retrieval_mode="unavailable",
+            reason="embedding_profile_mismatch",
+            indexed_embedding_profile=kb_profile,
         )
         return base_info
     if mode == "vector":
@@ -461,6 +484,10 @@ def _apply_citation(
     include_locator = bool(citation.get("include_locator", True))
     out: list[dict[str, Any]] = []
     for item in items:
+        meta = item.get("metadata") if isinstance(item.get("metadata"), dict) else {}
+        source_meta = meta.get("_source") if isinstance(meta.get("_source"), dict) else {}
+        page_start = source_meta.get("page_start")
+        page_end = source_meta.get("page_end")
         source = {
             "scene_id": scope.scene_id,
             "knowledge_base_id": scope.knowledge_base_id,
@@ -468,9 +495,13 @@ def _apply_citation(
             "document_version_id": item.get("document_version_id", ""),
             "file_name": item.get("file_name", ""),
             "heading_path": item.get("heading_path", "") if enabled else "",
+            "chapter_path": str(source_meta.get("chapter_path") or item.get("heading_path", "")),
             "locator": (item.get("locator", "") if include_locator and enabled else None),
             "kind": item.get("kind", "text"),
             "chunk_no": int(item.get("chunk_no") or 0),
+            "page_start": int(page_start) if page_start else None,
+            "page_end": int(page_end) if page_end else (int(page_start) if page_start else None),
+            "content_role": str(source_meta.get("content_role") or ""),
         }
         out.append({
             "chunk_id": item.get("chunk_id", ""),
@@ -561,6 +592,7 @@ def search_kb(
     top_k: int | None = None, filters: Any = None,
     agent_params: dict[str, Any] | None = None,
     store_cache: dict[str, Any] | None = None,
+    agent_id: str = "",
 ) -> dict[str, Any]:
     """单 KB 检索，返回 {results, retrieval_health, retrieval_mode, warnings, trace, config_versions}。"""
     started = time.perf_counter()
@@ -571,6 +603,14 @@ def search_kb(
         raise O5Error("KNOWLEDGE_SCENE_INACTIVE", "知识场景已归档", 409)
     if base["status"] != "active":
         raise O5Error("KNOWLEDGE_BASE_INACTIVE", "知识库未启用", 409)
+    mismatch, kb_profile = _embedding_mismatch(db, base)
+    if mismatch:
+        raise O5Error(
+            "KNOWLEDGE_EMBEDDING_MISMATCH",
+            "知识库索引与当前 Embedding 模型不一致，请先重建索引后再检索",
+            409,
+            {"indexed_embedding_profile": kb_profile},
+        )
     scope = KnowledgeScope(tenant_id, scene_id, base_id)
     config, _configs, versions, scope_filters = _kb_config(
         db, tenant_id, scene, base, filters, top_k, agent_params=agent_params
@@ -609,6 +649,34 @@ def search_kb(
     if scope_filters:
         vector_results = [n for n in vector_results if _hit_matches_filters(n.get("metadata") or {}, scope_filters)]
         keyword_results = [n for n in keyword_results if _hit_matches_filters(n.get("metadata") or {}, scope_filters)]
+    # WP13：标准知识可见性过滤（未发布/未生效/scope 不匹配的标准文档不进入检索结果）
+    standard_hidden = 0
+    candidate_doc_ids = sorted({
+        str(n.get("document_id") or "")
+        for n in (*vector_results, *keyword_results)
+        if str(n.get("document_id") or "")
+    })
+    if candidate_doc_ids:
+        try:
+            from cangqing_product import knowledge_standards as standards_mod
+
+            visibility = standards_mod.document_standard_visibility(
+                db, tenant_id, scene_id, candidate_doc_ids,
+                employee_id=agent_id or "", knowledge_base_id=base_id,
+            )
+            before_count = len(vector_results) + len(keyword_results)
+            vector_results = [
+                n for n in vector_results
+                if visibility.get(str(n.get("document_id") or ""), True)
+            ]
+            keyword_results = [
+                n for n in keyword_results
+                if visibility.get(str(n.get("document_id") or ""), True)
+            ]
+            standard_hidden = before_count - len(vector_results) - len(keyword_results)
+        except Exception:  # noqa: BLE001 - 过滤失败不改变既有检索行为
+            standard_hidden = 0
+    trace["standard_hidden"] = standard_hidden
     trace.update({
         "vector_ok": vector_ok,
         "fts_ok": fts_ok,
@@ -979,6 +1047,7 @@ def _scene_search_for_agent(
                 top_k=limit, filters=filters,
                 agent_params=binding.get("retrieval_profile") or {},
                 store_cache=store_cache,
+                agent_id=employee_id,
             )
         except O5Error as exc:
             if exc.code == "KNOWLEDGE_INDEX_UNAVAILABLE":
@@ -1158,6 +1227,22 @@ def read_agent_chunks(
                 employee_id, doc_id=doc_id, file=file, start=start, limit=limit, max_chars=max_chars,
             )
         return {"error": "文档不存在、未授权或尚未完成入库"}
+    # WP13：未发布/未生效标准绑定的文档不允许 Agent 读取
+    try:
+        from cangqing_product import knowledge_standards as standards_mod
+
+        visibility = standards_mod.document_standard_visibility(
+            db, tenant_id, doc["scene_id"], [doc["id"]],
+            employee_id=employee_id, knowledge_base_id=doc["knowledge_base_id"],
+        )
+        if not visibility.get(doc["id"], True):
+            return {
+                "error": "KNOWLEDGE_STANDARD_UNAVAILABLE",
+                "code": "KNOWLEDGE_STANDARD_UNAVAILABLE",
+                "message": "该文档关联的标准知识未发布或未生效，暂不可读取",
+            }
+    except Exception:  # noqa: BLE001 - 可见性判断异常时保持原行为
+        pass
     rows = db.query(
         "SELECT id, chunk_no, kind, heading_path, locator, text, char_start, char_end, metadata "
         "FROM knowledge_scene_chunk "

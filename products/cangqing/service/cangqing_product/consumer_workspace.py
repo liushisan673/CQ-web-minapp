@@ -65,7 +65,17 @@ _PURGE_JOB_TYPES = ("project_purge", "session_purge", "file_purge")
 
 
 # ----------------------------------------------------------------- 配置
-def retention_days() -> int:
+def retention_days(db: Any = None, tenant: str = "") -> int:
+    """回收站保留期：优先运营文件策略（ops_file_policy），未配置回落环境变量。"""
+    if db is not None and tenant:
+        try:
+            from cangqing_product.ops_files import file_policy_value
+
+            policy_value = file_policy_value(db, tenant, "recycle_retention_days")
+            if policy_value is not None:
+                return max(1, min(3650, int(policy_value)))
+        except Exception:  # noqa: BLE001
+            pass
     raw = str(os.environ.get("CQ_RECYCLE_RETENTION_DAYS", "30") or "").strip()
     try:
         value = int(raw)
@@ -97,8 +107,132 @@ def _now_str() -> str:
     return _iso(_now())
 
 
-def _purge_at_str() -> str:
-    return _iso(_now() + timedelta(days=retention_days()))
+def _purge_at_str(db: Any = None, tenant: str = "") -> str:
+    return _iso(_now() + timedelta(days=retention_days(db, tenant)))
+
+
+# ------------------------------------------------- 消费端导出/下链水印（后端真实应用）
+def _consumer_client_type(request: Request) -> str:
+    raw = str(request.headers.get("x-cq-client", "web") or "web").strip().lower()
+    return raw if raw in ("web", "miniapp") else "web"
+
+
+def _filename_from_disposition(value: str) -> str:
+    import re
+    from urllib.parse import unquote
+
+    text = str(value or "")
+    match = re.search(r"filename\*=UTF-8''([^;]+)", text, flags=re.I)
+    if match:
+        try:
+            return unquote(match.group(1))
+        except Exception:  # noqa: BLE001
+            return match.group(1)
+    match = re.search(r'filename="?([^";]+)"?', text, flags=re.I)
+    return match.group(1) if match else ""
+
+
+def _apply_watermark_json_text(
+    request: Request, db: Any, tenant: str, user_id: str, response: Response,
+) -> Response:
+    if response.status_code != 200:
+        return response
+    media = str(response.media_type or response.headers.get("content-type") or "")
+    if "json" not in media.lower():
+        return response
+    try:
+        payload = json.loads(bytes(response.body or b"").decode("utf-8"))
+    except Exception:  # noqa: BLE001
+        return response
+    if not isinstance(payload, dict) or not isinstance(payload.get("text"), str):
+        return response
+    file_path = str(payload.get("path") or request.query_params.get("path") or "")
+    try:
+        from cangqing_product.ops_files import apply_watermark_to_text
+
+        result = apply_watermark_to_text(
+            db, tenant, user_id, payload["text"], file_path=file_path,
+            client_type=_consumer_client_type(request),
+        )
+    except Exception:  # noqa: BLE001 - 水印异常不损坏原始内容读取
+        return response
+    if not result.get("applied"):
+        return response
+    payload["text"] = result["text"]
+    return Response(
+        content=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        status_code=response.status_code,
+        media_type=response.media_type or "application/json",
+    )
+
+
+def _apply_watermark_binary(
+    request: Request, db: Any, tenant: str, user_id: str, response: Response,
+    *, fallback_path: str = "",
+) -> Response:
+    if response.status_code != 200:
+        return response
+    content_type = str(response.media_type or response.headers.get("content-type") or "")
+    file_path = (
+        str(request.query_params.get("path") or "")
+        or _filename_from_disposition(response.headers.get("content-disposition", ""))
+        or fallback_path
+    )
+    if not content_type.lower().startswith("text/") and not file_path.lower().endswith(
+        (".txt", ".md", ".markdown", ".log", ".json", ".csv")
+    ):
+        return response
+    try:
+        text = bytes(response.body or b"").decode("utf-8")
+        from cangqing_product.ops_files import apply_watermark_to_text
+
+        result = apply_watermark_to_text(
+            db, tenant, user_id, text, file_path=file_path or "output.txt",
+            content_type=content_type, client_type=_consumer_client_type(request),
+        )
+    except Exception:  # noqa: BLE001
+        return response
+    if not result.get("applied"):
+        return response
+    headers = {
+        key: value for key, value in response.headers.items()
+        if key.lower() not in ("content-length", "content-type", "content-md5")
+    }
+    return Response(
+        content=result["text"].encode("utf-8"),
+        status_code=response.status_code,
+        media_type=content_type or "text/plain; charset=utf-8",
+        headers=headers,
+    )
+
+
+def _apply_watermark_zip(
+    request: Request, db: Any, tenant: str, user_id: str, response: Response,
+) -> Response:
+    if response.status_code != 200:
+        return response
+    content_type = str(response.media_type or response.headers.get("content-type") or "")
+    if "zip" not in content_type.lower():
+        return response
+    try:
+        from cangqing_product.ops_files import apply_watermark_to_zip
+
+        data, applied = apply_watermark_to_zip(
+            db, tenant, user_id, bytes(response.body or b""),
+            client_type=_consumer_client_type(request),
+        )
+    except Exception:  # noqa: BLE001
+        return response
+    if not applied:
+        return response
+    headers = {
+        key: value for key, value in response.headers.items()
+        if key.lower() not in ("content-length", "content-type", "content-md5")
+    }
+    return Response(
+        content=data, status_code=response.status_code,
+        media_type=content_type, headers=headers,
+    )
 
 
 # ------------------------------------------------------------- 身份与归属
@@ -541,41 +675,73 @@ def run_due_cleanup_jobs(tenant: str, *, db=None, limit: int = 20) -> list[str]:
 
 
 # ------------------------------------------------------ T-09 Run 版本绑定
+def _sanitize_snapshot(value: Any) -> Any:
+    from cangqing_product.auto_routing import _strip_secrets
+
+    return _strip_secrets(value)
+
+
 def record_run_binding(
     tenant: str, *, run_id: str, user_id: str, session_id: str,
     project_id: str, employee_id: str, client_type: str,
-) -> None:
-    """为一次 Run 落版本绑定与执行快照（幂等；失败不影响 Run 创建）。"""
+    agent_version_id: str = "", route_decision_id: str = "",
+    route_mode: str = "", logical_request_id: str = "",
+    root_billing_context_id: str = "",
+) -> dict[str, Any] | None:
+    """为一次 Run 落版本绑定与执行快照（幂等；失败不影响 Run 创建）。
+
+    - 路由已选中 active 版本时绑定该版本；否则沿用会话已绑定版本；新会话
+      创建独立 agent_version 行（快照内容按 hash 去重但版本行不合并）；
+    - 写入 agent_run_binding 路由归属列，历史会话不自动漂移版本。
+    """
     if not str(run_id or "").strip():
-        return
+        return None
     try:
         db = _db(tenant)
         rows = db.query(
-            "SELECT 1 FROM agent_run_binding WHERE tenant_id = ? AND run_id = ?",
+            "SELECT agent_version_id, snapshot_id FROM agent_run_binding "
+            "WHERE tenant_id = ? AND run_id = ?",
             (tenant, run_id),
         )
         if rows:
-            return
+            return {"agent_version_id": str(rows[0][0] or ""), "snapshot_id": str(rows[0][1] or "")}
         now = _now_str()
+        session_version = ""
+        try:
+            session_rows = db.query(
+                "SELECT COALESCE(agent_version_id, '') FROM session "
+                "WHERE id = ? AND tenant_id = ? LIMIT 1",
+                (session_id, tenant),
+            )
+            session_version = str(session_rows[0][0] or "") if session_rows else ""
+        except Exception:  # noqa: BLE001
+            session_version = ""
+        version_id = ""
+        snapshot_hash = ""
+        chosen = str(agent_version_id or "").strip() or session_version
+        if chosen:
+            version_rows = db.query(
+                "SELECT id, snapshot_hash FROM agent_version "
+                "WHERE id = ? AND tenant_id = ? AND employee_id = ? LIMIT 1",
+                (chosen, tenant, employee_id),
+            )
+            if version_rows:
+                version_id = str(version_rows[0][0])
+                snapshot_hash = str(version_rows[0][1] or "")
         config_rows = db.query(
             "SELECT config FROM employee WHERE id = ? AND tenant_id = ?",
             (employee_id, tenant),
         )
-        config_str = str(config_rows[0][0] or "{}") if config_rows else "{}"
-        snapshot_hash = hashlib.sha256(config_str.encode("utf-8")).hexdigest()
-        db.execute(
-            "INSERT INTO agent_snapshot_content (snapshot_hash, content, byte_size, created_at) "
-            "VALUES (?,?,?,?) ON CONFLICT (snapshot_hash) DO NOTHING",
-            (snapshot_hash, config_str, len(config_str.encode("utf-8")), now),
-        )
-        version_rows = db.query(
-            "SELECT id FROM agent_version WHERE tenant_id = ? AND employee_id = ? "
-            "AND snapshot_hash = ? LIMIT 1",
-            (tenant, employee_id, snapshot_hash),
-        )
-        if version_rows:
-            version_id = str(version_rows[0][0])
-        else:
+        raw_config = str(config_rows[0][0] or "{}") if config_rows else "{}"
+        try:
+            config_obj = json.loads(raw_config)
+        except (TypeError, ValueError):
+            config_obj = {}
+        clean_config = _sanitize_snapshot(config_obj if isinstance(config_obj, dict) else {})
+        config_str = json.dumps(clean_config, ensure_ascii=False, sort_keys=True)
+        computed_hash = hashlib.sha256(config_str.encode("utf-8")).hexdigest()
+        if not version_id:
+            snapshot_hash = computed_hash
             version_no = int(
                 db.query(
                     "SELECT COALESCE(MAX(version_no), 0) FROM agent_version "
@@ -591,6 +757,18 @@ def record_run_binding(
                 (version_id, tenant, employee_id, version_no, snapshot_hash,
                  snapshot_hash, actor_of(user_id), now),
             )
+        if not snapshot_hash:
+            snapshot_hash = computed_hash
+        existing_content = db.query(
+            "SELECT 1 FROM agent_snapshot_content WHERE snapshot_hash = ? LIMIT 1",
+            (snapshot_hash,),
+        )
+        if not existing_content:
+            db.execute(
+                "INSERT INTO agent_snapshot_content (snapshot_hash, content, byte_size, created_at) "
+                "VALUES (?,?,?,?) ON CONFLICT (snapshot_hash) DO NOTHING",
+                (snapshot_hash, config_str, len(config_str.encode("utf-8")), now),
+            )
         snapshot_id = uuid.uuid4().hex
         db.execute(
             "INSERT INTO agent_execution_snapshot (id, tenant_id, run_id, "
@@ -600,19 +778,26 @@ def record_run_binding(
         db.execute(
             "INSERT INTO agent_run_binding (id, tenant_id, run_id, user_id, session_id, "
             "project_id, employee_id, agent_version_id, snapshot_id, client_type, "
-            "status, created_at) VALUES (?,?,?,?,?,?,?,?,?,?, 'active', ?) "
+            "status, created_at, logical_request_id, root_billing_context_id, "
+            "route_decision_id, route_mode) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?, 'active', ?,?,?,?,?) "
             "ON CONFLICT (tenant_id, run_id) DO NOTHING",
             (uuid.uuid4().hex, tenant, run_id, user_id, session_id, project_id,
-             employee_id, version_id, snapshot_id, client_type, now),
+             employee_id, version_id, snapshot_id, client_type, now,
+             logical_request_id, root_billing_context_id, route_decision_id, route_mode),
         )
         db.execute(
-            "UPDATE session SET agent_version_id = ?, client_type = ?, "
+            "UPDATE session SET agent_version_id = CASE WHEN COALESCE(agent_version_id, '') = '' "
+            "THEN ? ELSE agent_version_id END, client_type = ?, "
             "owner_user_id = CASE WHEN COALESCE(owner_user_id, '') = '' THEN ? "
             "ELSE owner_user_id END WHERE id = ? AND tenant_id = ?",
             (version_id, client_type, user_id, session_id, tenant),
         )
+        return {"agent_version_id": version_id, "snapshot_id": snapshot_id,
+                "snapshot_hash": snapshot_hash}
     except Exception:  # noqa: BLE001 - 绑定失败不阻断 Run 主链路
         logger.exception("agent run binding 失败 run_id=%s", run_id)
+        return None
 
 
 def actor_of(user_id: str) -> str:
@@ -800,7 +985,7 @@ def create_consumer_workspace_router(
                 status_code=409,
             )
         now = _now_str()
-        purge_at = _purge_at_str()
+        purge_at = _purge_at_str(db, tenant)
         entry_id = uuid.uuid4().hex
         job_id = _insert_job(
             db, tenant, job_type="project_purge",
@@ -833,7 +1018,7 @@ def create_consumer_workspace_router(
         return {
             "detail": "已移入回收站", "recycle_entry_id": entry_id,
             "job_id": job_id, "purge_at": purge_at,
-            "retention_days": retention_days(),
+            "retention_days": retention_days(db, tenant),
         }
 
     # ------------------------------------------------------------ 会话
@@ -899,7 +1084,7 @@ def create_consumer_workspace_router(
             raise HTTPException(404, "会话不存在")
         _require_owned_project(db, tenant, user_id, actor, project_id)
         now = _now_str()
-        purge_at = _purge_at_str()
+        purge_at = _purge_at_str(db, tenant)
         rows = db.query(
             "SELECT COALESCE(title, ''), COALESCE(chat_id, '') FROM session "
             "WHERE id = ? AND tenant_id = ?",
@@ -946,6 +1131,18 @@ def create_consumer_workspace_router(
     async def upload_file(project_id: str, request: Request) -> Response:
         db, tenant, actor, user_id = _guard(request)
         _require_owned_project(db, tenant, user_id, actor, project_id)
+        try:
+            from cangqing_product.ops_files import file_policy_value
+
+            max_mb = file_policy_value(db, tenant, "upload_max_size_mb")
+            length_raw = request.headers.get("content-length")
+            if max_mb is not None and length_raw and int(length_raw) > int(max_mb) * 1024 * 1024:
+                return JSONResponse(
+                    {"detail": f"文件超过上传大小上限（{int(max_mb)}MB）", "code": "file_too_large"},
+                    status_code=413,
+                )
+        except Exception:  # noqa: BLE001
+            pass
         return await _forward_kernel(request, f"/projects/{project_id}/files", actor, "member", tenant)
 
     @router.delete("/api/consumer/projects/{project_id}/files")
@@ -975,7 +1172,7 @@ def create_consumer_workspace_router(
             raise HTTPException(404, "文件不存在")
         r = rows[0]
         now = _now_str()
-        purge_at = _purge_at_str()
+        purge_at = _purge_at_str(db, tenant)
         meta = {
             "path": str(r[1]), "size": int(r[2] or 0), "sha256": str(r[3] or ""),
             "content_type": str(r[4] or ""), "created_at": str(r[5] or ""),
@@ -1003,16 +1200,20 @@ def create_consumer_workspace_router(
         db, tenant, actor, user_id = _guard(request)
         _require_owned_project(db, tenant, user_id, actor, project_id)
         await _assert_file_active(db, tenant, project_id, request)
-        return await _forward_kernel(request, f"/projects/{project_id}/file", actor, "member", tenant)
+        response = await _forward_kernel(
+            request, f"/projects/{project_id}/file", actor, "member", tenant,
+        )
+        return _apply_watermark_binary(request, db, tenant, user_id, response)
 
     @router.get("/api/consumer/projects/{project_id}/files/text")
     async def get_file_text(project_id: str, request: Request) -> Response:
         db, tenant, actor, user_id = _guard(request)
         _require_owned_project(db, tenant, user_id, actor, project_id)
         await _assert_file_active(db, tenant, project_id, request)
-        return await _forward_kernel(
+        response = await _forward_kernel(
             request, f"/projects/{project_id}/files/text", actor, "member", tenant,
         )
+        return _apply_watermark_json_text(request, db, tenant, user_id, response)
 
     @router.get("/api/consumer/projects/{project_id}/files/versions")
     async def list_file_versions(project_id: str, request: Request) -> Response:
@@ -1026,15 +1227,19 @@ def create_consumer_workspace_router(
     async def get_file_version(project_id: str, request: Request) -> Response:
         db, tenant, actor, user_id = _guard(request)
         _require_owned_project(db, tenant, user_id, actor, project_id)
-        return await _forward_kernel(
+        response = await _forward_kernel(
             request, f"/projects/{project_id}/files/version", actor, "member", tenant,
         )
+        return _apply_watermark_binary(request, db, tenant, user_id, response)
 
     @router.get("/api/consumer/projects/{project_id}/download")
     async def download_project(project_id: str, request: Request) -> Response:
         db, tenant, actor, user_id = _guard(request)
         _require_owned_project(db, tenant, user_id, actor, project_id)
-        return await _forward_kernel(request, f"/projects/{project_id}/download", actor, "member", tenant)
+        response = await _forward_kernel(
+            request, f"/projects/{project_id}/download", actor, "member", tenant,
+        )
+        return _apply_watermark_zip(request, db, tenant, user_id, response)
 
     @router.post("/api/consumer/projects/{project_id}/files/rollback")
     async def rollback_file(project_id: str, request: Request) -> Response:

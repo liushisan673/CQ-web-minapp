@@ -4,6 +4,8 @@ import { useAuth } from '../auth/AuthContext'
 import AppShell from '../layout/AppShell'
 import AgentDetailPage from '../pages/agents/AgentDetailPage'
 import AgentsPage from '../pages/agents/AgentsPage'
+import McpProfilesPage from '../pages/agents/McpProfilesPage'
+import RoutingPoliciesPage from '../pages/agents/RoutingPoliciesPage'
 import KnowledgeSceneDetailPage from '../pages/knowledge/KnowledgeSceneDetailPage'
 import KnowledgeScenesPage from '../pages/knowledge/KnowledgeScenesPage'
 import AuditCenterPage from '../pages/audit/AuditCenterPage'
@@ -12,12 +14,21 @@ import BackgroundJobsPage from '../pages/content/BackgroundJobsPage'
 import EndConfigPage from '../pages/content/EndConfigPage'
 import NotificationsPage from '../pages/content/NotificationsPage'
 import PrivacyPage from '../pages/content/PrivacyPage'
-import BillingAccountsPage, { BillingAccountDetailPage } from '../pages/billing/BillingAccountsPage'
+import WechatChannelsPage from '../pages/content/WechatChannelsPage'
+import FileOverviewPage from '../pages/files/FileOverviewPage'
+import FilePoliciesPage from '../pages/files/FilePoliciesPage'
+import WatermarkPage from '../pages/files/WatermarkPage'
+import BillingAccountDetailPage from '../pages/billing/BillingAccountDetailPage'
+import BillingAccountsPage from '../pages/billing/BillingAccountsPage'
+import BillingAnalyticsPage from '../pages/billing/BillingAnalyticsPage'
+import BillingAuditPage from '../pages/billing/BillingAuditPage'
 import BillingChannelsPage from '../pages/billing/BillingChannelsPage'
 import BillingOrdersPage, { BillingOrderDetailPage } from '../pages/billing/BillingOrdersPage'
+import BillingPackageDetailPage from '../pages/billing/BillingPackageDetailPage'
 import BillingPackagesPage from '../pages/billing/BillingPackagesPage'
-import BillingReconciliationPage from '../pages/billing/BillingReconciliationPage'
-import BillingRefundsPage from '../pages/billing/BillingRefundsPage'
+import BillingReconciliationPage, { BillingReconciliationDetailPage } from '../pages/billing/BillingReconciliationPage'
+import BillingRefundsPage, { BillingRefundDetailPage } from '../pages/billing/BillingRefundsPage'
+import BillingDeadLettersPage from '../pages/billing/BillingDeadLettersPage'
 import BillingPricingPage from '../pages/billing/BillingPricingPage'
 import BillingRulesPage from '../pages/billing/BillingRulesPage'
 import BillingSimulatorPage from '../pages/billing/BillingSimulatorPage'
@@ -116,6 +127,18 @@ export default function RouterView({ themeMode, onToggleTheme }: Props) {
     content = <AgentsPage />
   } else if (route.kind === 'agent-detail') {
     content = <AgentDetailPage employeeId={params.employeeId ?? ''} />
+  } else if (route.kind === 'route-policies') {
+    content = <RoutingPoliciesPage />
+  } else if (route.kind === 'mcp-profiles') {
+    content = <McpProfilesPage />
+  } else if (route.kind === 'wechat-channels') {
+    content = <WechatChannelsPage />
+  } else if (route.kind === 'files-overview') {
+    content = <FileOverviewPage />
+  } else if (route.kind === 'files-watermark') {
+    content = <WatermarkPage />
+  } else if (route.kind === 'files-policies') {
+    content = <FilePoliciesPage />
   } else if (route.kind === 'audit') {
     content = <AuditCenterPage />
   } else if (route.kind === 'ops-accounts') {
@@ -134,6 +157,10 @@ export default function RouterView({ themeMode, onToggleTheme }: Props) {
     content = <ModelsPage />
   } else if (route.kind === 'billing-packages') {
     content = <BillingPackagesPage />
+  } else if (route.kind === 'billing-package-detail') {
+    content = <BillingPackageDetailPage packageId={params.packageId ?? ''} />
+  } else if (route.kind === 'billing-reports') {
+    content = <BillingAnalyticsPage />
   } else if (route.kind === 'billing-rules') {
     content = <BillingRulesPage />
   } else if (route.kind === 'billing-pricing') {
@@ -146,14 +173,22 @@ export default function RouterView({ themeMode, onToggleTheme }: Props) {
     content = <BillingAccountsPage />
   } else if (route.kind === 'billing-account-detail') {
     content = <BillingAccountDetailPage accountId={params.accountId ?? ''} />
+  } else if (route.kind === 'billing-audit') {
+    content = <BillingAuditPage />
   } else if (route.kind === 'billing-orders') {
     content = <BillingOrdersPage />
   } else if (route.kind === 'billing-order-detail') {
     content = <BillingOrderDetailPage orderId={params.orderId ?? ''} />
   } else if (route.kind === 'billing-refunds') {
     content = <BillingRefundsPage />
+  } else if (route.kind === 'billing-refund-detail') {
+    content = <BillingRefundDetailPage refundId={params.refundId ?? ''} />
+  } else if (route.kind === 'billing-dead-letters') {
+    content = <BillingDeadLettersPage />
   } else if (route.kind === 'billing-reconciliation') {
     content = <BillingReconciliationPage />
+  } else if (route.kind === 'billing-reconciliation-detail') {
+    content = <BillingReconciliationDetailPage reconciliationId={params.reconciliationId ?? ''} />
   } else if (route.kind === 'users') {
     content = <UsersPage />
   } else if (route.kind === 'user-detail') {

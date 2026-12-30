@@ -1,4 +1,4 @@
-"""本地离线 ONNX 嵌入（all-MiniLM-L6-v2，384 维）测试。"""
+"""本地离线 ONNX 嵌入（默认 BAAI/bge-small-zh-v1.5，512 维；MiniLM 仅作历史可选预设）测试。"""
 
 from __future__ import annotations
 
@@ -30,8 +30,8 @@ def test_local_onnx_embedding_dim_normalized_and_batch_consistent() -> None:
     model = LocalOnnxEmbedding()
     vectors = model.embed(["付款条款", "验收后三十日内支付预付款"])
     assert len(vectors) == 2
-    assert len(vectors[0]) == 384
-    assert model.dim == 384
+    assert len(vectors[0]) == 512
+    assert model.dim == 512
     for vec in vectors:
         norm = math.sqrt(sum(v * v for v in vec))
         assert abs(norm - 1.0) < 1e-3
@@ -61,7 +61,7 @@ def test_local_onnx_embedding_raises_when_model_missing(tmp_path) -> None:
 def test_local_onnx_respects_max_tokens_option() -> None:
     model = LocalOnnxEmbedding(None, max_tokens=32)
     vec = model.embed(["这是一段很长的中文内容" * 40])[0]
-    assert len(vec) == 384
+    assert len(vec) == 512
 
 
 def test_embed_texts_uses_real_local_model_offline(tmp_path, monkeypatch) -> None:
@@ -73,7 +73,7 @@ def test_embed_texts_uses_real_local_model_offline(tmp_path, monkeypatch) -> Non
     db = Database()
     db.init()
     vectors = embed_texts(["验收后支付预付款"], db=db)
-    assert len(vectors) == 1 and len(vectors[0]) == 384
+    assert len(vectors) == 1 and len(vectors[0]) == 512
 
 
 def test_real_model_end_to_end_search_with_chroma(tmp_path, monkeypatch) -> None:

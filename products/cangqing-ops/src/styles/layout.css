@@ -185,3 +185,81 @@
 .cq-ops-page .ant-drawer .ant-drawer-body{padding:20px}
 @media(max-width:900px){.cq-ops-page:not(.cq-ops-dashboard)>.cq-ops-page-header{align-items:flex-start;flex-direction:column}.cq-ops-page-actions{flex-wrap:wrap}.cq-ops-page .cq-ops-filter-bar{align-items:stretch}.cq-ops-page .cq-ops-filter-item{flex:1 1 180px}}
 @media(max-width:640px){.cq-ops-page:not(.cq-ops-dashboard)>.cq-ops-page-header h2{font-size:20px}.cq-ops-page .cq-ops-provider-card-body{padding:15px}.cq-ops-page .ant-modal .ant-modal-body{padding:16px}.cq-ops-page .ant-pagination{padding:8px}.cq-ops-page .cq-ops-filter-bar{padding:12px}}
+
+/* O5 WP12/WP13 资产库与教材目录布局：左侧目录树 + 右侧工作区 */
+.cq-ops-asset-layout{display:grid;grid-template-columns:300px minmax(0,1fr);gap:16px;align-items:start}
+.cq-ops-asset-layout .ant-card{background:var(--cq-color-bg-container);border-color:var(--cq-color-border-secondary)}
+.cq-ops-asset-layout .ant-tree{background:transparent;color:var(--cq-color-text);font-family:var(--cq-font-family)}
+.cq-ops-asset-layout .ant-tree .ant-tree-node-content-wrapper{border-radius:8px}
+.cq-ops-asset-layout .ant-tree .ant-tree-node-content-wrapper.ant-tree-node-selected{background:var(--cq-color-primary-soft);color:var(--cq-color-primary)}
+.cq-ops-stat-grid .ant-card .ant-statistic-title{font-size:11px;color:var(--cq-color-text-tertiary)}
+.cq-ops-stat-grid .ant-card .ant-statistic-content{font-size:22px;color:var(--cq-color-text);font-variant-numeric:tabular-nums}
+@media(max-width:1000px){.cq-ops-asset-layout{grid-template-columns:1fr}}
+/* O5 WP14 图片素材库：图片墙 / 缩略图 / 预览 */
+.cq-ops-image-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
+.cq-ops-image-card{display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--cq-color-border-secondary);border-radius:14px;background:var(--cq-color-bg-elevated);box-shadow:var(--cq-shadow-sm)}
+.cq-ops-image-card-cover{position:relative;display:flex;align-items:center;justify-content:center;height:150px;background:var(--cq-color-bg-subtle);overflow:hidden}
+.cq-ops-image-card-cover img{width:100%;height:100%;object-fit:contain;cursor:pointer;transition:transform .2s ease}
+.cq-ops-image-card-cover img:hover{transform:scale(1.03)}
+.cq-ops-image-card-check{position:absolute;top:8px;left:8px;z-index:2;padding:2px 5px;border-radius:8px;background:var(--cq-color-bg-elevated);box-shadow:var(--cq-shadow-sm)}
+.cq-ops-image-card-body{display:flex;flex-direction:column;gap:8px;padding:12px 13px}
+.cq-ops-image-card-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:var(--cq-color-text)}
+.cq-ops-image-thumb{width:56px;height:42px;object-fit:cover;border-radius:8px;border:1px solid var(--cq-color-border-secondary);cursor:pointer;background:var(--cq-color-bg-subtle)}
+.cq-ops-image-detail-preview{display:flex;align-items:center;justify-content:center;min-height:180px;max-height:360px;padding:12px;overflow:hidden;border:1px solid var(--cq-color-border-secondary);border-radius:14px;background:var(--cq-color-bg-subtle)}
+.cq-ops-image-detail-preview img{max-width:100%;max-height:336px;object-fit:contain}
+@media(max-width:760px){.cq-ops-image-grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}.cq-ops-image-card-cover{height:120px}}
+/* O5 WP15 试题与试卷库：表单网格 / 选项行 / 题干与配图预览 */
+.cq-ops-exam-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px}
+.cq-ops-exam-enum-row{display:flex;align-items:flex-start;gap:8px;margin-bottom:8px}
+.cq-ops-exam-enum-row .ant-form-item{flex:1;min-width:0}
+.cq-ops-exam-stem{white-space:pre-wrap;line-height:1.75;font-size:12px;color:var(--cq-color-text);overflow-wrap:anywhere}
+.cq-ops-exam-image-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.cq-ops-exam-image-card{display:flex;flex-direction:column;gap:4px;padding:8px;border:1px solid var(--cq-color-border-secondary);border-radius:10px;background:var(--cq-color-bg-elevated)}
+.cq-ops-exam-image-card img{width:100%;height:110px;object-fit:contain;border-radius:6px;background:var(--cq-color-bg-subtle)}
+.cq-ops-field-label{display:block;margin-bottom:6px;font-size:12px;font-weight:600;color:var(--cq-color-text-secondary)}
+@media(max-width:760px){.cq-ops-exam-form-grid{grid-template-columns:1fr}}
+/* O5 WP16 知识图谱：SVG 关系图 / 节点状态 / 图例 */
+.cq-ops-graph-canvas{width:100%;height:auto;min-height:280px;border:1px solid var(--cq-color-border-secondary);border-radius:12px;background:var(--cq-color-bg-subtle)}
+.cq-ops-graph-edge{stroke:var(--cq-color-border-strong);stroke-width:1.5;opacity:.8}
+.cq-ops-graph-node{cursor:pointer;stroke:var(--cq-color-border-strong);stroke-width:2;transition:r .15s ease}
+.cq-ops-graph-node.is-published{fill:var(--cq-color-primary)}
+.cq-ops-graph-node.is-draft{fill:var(--cq-color-bg-elevated)}
+.cq-ops-graph-node.is-archived{fill:var(--cq-color-bg-hover)}
+.cq-ops-graph-node.is-selected{stroke:var(--cq-color-primary-hover);stroke-width:3}
+.cq-ops-graph-node-label{font-size:11px;fill:var(--cq-color-text);font-family:var(--cq-font-family);pointer-events:none}
+.cq-ops-graph-node-group{cursor:pointer}
+.cq-ops-graph-legend{display:flex;flex-wrap:wrap;align-items:center;gap:12px;font-size:11px;color:var(--cq-color-text-secondary)}
+.cq-ops-graph-legend>span{display:inline-flex;align-items:center;gap:5px}
+.cq-ops-graph-dot{display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid var(--cq-color-border-strong)}
+.cq-ops-graph-dot.is-published{background:var(--cq-color-primary)}
+.cq-ops-graph-dot.is-draft{background:var(--cq-color-bg-elevated)}
+.cq-ops-graph-dot.is-archived{background:var(--cq-color-bg-hover)}
+/* O5 WP18 运营端调用质量评估与导出预览 */
+.cq-ops-quality-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.cq-ops-quality-progress{width:72px;margin:0}
+.cq-ops-trend-svg{width:100%;height:auto;min-height:170px}
+.cq-ops-trend-axis{stroke:var(--cq-color-border-secondary);stroke-width:1}
+.cq-ops-trend-bar.is-ok{fill:var(--cq-color-primary)}
+.cq-ops-trend-bar.is-denied{fill:var(--cq-color-warning)}
+.cq-ops-trend-bar.is-error{fill:var(--cq-color-danger)}
+.cq-ops-trend-label{font-size:10px;fill:var(--cq-color-text-secondary);font-family:var(--cq-font-family)}
+.cq-ops-preview-composer{display:flex;flex-direction:column;gap:10px}
+.cq-ops-preview-doc{display:flex;flex-direction:column;gap:12px;padding:16px 20px;border:1px solid var(--cq-color-border-secondary);border-radius:12px;background:var(--cq-color-bg-elevated)}
+.cq-ops-preview-doc-title{font-size:20px;font-weight:600;color:var(--cq-color-text);text-align:center;padding-bottom:8px;border-bottom:1px solid var(--cq-color-border-secondary)}
+.cq-ops-preview-heading{color:var(--cq-color-text);font-weight:600;line-height:1.4}
+.cq-ops-preview-heading.is-level-1{font-size:18px}
+.cq-ops-preview-heading.is-level-2{font-size:16px}
+.cq-ops-preview-heading.is-level-3{font-size:14px}
+.cq-ops-preview-subtitle{font-size:15px;font-weight:600;color:var(--cq-color-text)}
+.cq-ops-preview-paragraph{margin:0;color:var(--cq-color-text);line-height:1.8;white-space:pre-wrap}
+.cq-ops-preview-question{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border:1px solid var(--cq-color-border-secondary);border-radius:10px;background:var(--cq-color-bg-subtle)}
+.cq-ops-preview-question-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px;color:var(--cq-color-text)}
+.cq-ops-preview-stem{margin:0;color:var(--cq-color-text);line-height:1.7}
+.cq-ops-preview-options{display:flex;flex-direction:column;gap:2px;color:var(--cq-color-text-secondary)}
+.cq-ops-preview-line{color:var(--cq-color-text);line-height:1.7}
+.cq-ops-preview-images{display:flex;flex-wrap:wrap;align-items:flex-start;gap:10px}
+.cq-ops-preview-figure{margin:0;display:flex;flex-direction:column;gap:4px;align-items:flex-start;max-width:100%}
+.cq-ops-preview-image{display:block;max-width:320px;max-height:220px;width:auto;height:auto;border:1px solid var(--cq-color-border-secondary);border-radius:8px;background:var(--cq-color-bg-subtle)}
+.cq-ops-preview-figure figcaption{font-size:11px;color:var(--cq-color-text-secondary)}
+.cq-ops-preview-card,.cq-ops-preview-excerpt,.cq-ops-preview-paper{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border:1px solid var(--cq-color-border-secondary);border-radius:10px;background:var(--cq-color-bg-subtle)}
+@media(max-width:960px){.cq-ops-quality-grid{grid-template-columns:1fr}}

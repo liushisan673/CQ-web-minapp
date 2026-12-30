@@ -162,17 +162,27 @@ export interface BillingRefund {
   order_id: string;
   amount_cents: number;
   status: string;
+  review_status?: string;
   payment_refund_status: string;
   credit_reclaim_status: string;
   credit_reclaim_expected_micro: number;
   credit_reclaim_actual_micro: number;
   credit_reclaim_skipped_micro: number;
   reason: string;
+  review_reason?: string;
   reviewed_by: string;
   reviewed_at: string;
+  origin?: string;
+  expires_at?: string;
+  closed_at?: string;
+  close_reason?: string;
+  channel_error_code?: string;
+  channel_error_message?: string;
+  credit_reclaim_error?: string;
   created_at: string;
   updated_at: string;
   completed_at: string;
+  can_cancel?: boolean;
 }
 
 export interface BillingMemberResponse {
@@ -281,12 +291,18 @@ export function listBillingRefunds(page = 1, pageSize = 20): Promise<{ enabled: 
   return request(`/api/billing/refunds?page=${page}&page_size=${pageSize}`);
 }
 
-export function createBillingRefund(orderId: string, reason: string, amountCents?: number): Promise<BillingCreateRefundResult> {
-  const data: Record<string, unknown> = { order_id: orderId, reason };
-  if (amountCents && amountCents > 0) {
-    data.amount_cents = amountCents;
-  }
-  return request<BillingCreateRefundResult>('/api/billing/refunds', { method: 'POST', data });
+export function createBillingRefund(orderId: string, reason: string): Promise<BillingCreateRefundResult> {
+  return request<BillingCreateRefundResult>('/api/billing/refunds', {
+    method: 'POST',
+    data: { order_id: orderId, reason },
+  });
+}
+
+export function cancelBillingRefund(refundId: string, reason = ''): Promise<{ status: string; detail?: string; code?: string }> {
+  return request(`/api/billing/refunds/${encodeURIComponent(refundId)}/cancel`, {
+    method: 'POST',
+    data: { reason },
+  });
 }
 
 export function getBillingMember(): Promise<BillingMemberResponse> {

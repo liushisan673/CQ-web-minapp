@@ -1,0 +1,538 @@
+{
+  "ok": true,
+  "env": {
+    "captured_at": "2026-12-30 12:07:20",
+    "os": "Windows-11-10.0.26300-SP0",
+    "python": "3.14.6",
+    "cpu_note": "Intel(R) Core(TM) Ultra 5 225 / 10 cores / 10 logical processors (Win32_Processor)",
+    "packages": {
+      "onnxruntime": "1.32.0",
+      "rapidocr-onnxruntime": "1.2.3",
+      "chromadb": "1.5.9",
+      "pypdf": "7.4.2",
+      "pypdfium2": "5.16.1",
+      "python-docx": "1.2.0",
+      "openpyxl": "3.1.5",
+      "numpy": "2.5.5",
+      "tokenizers": "0.23.3",
+      "psycopg": "3.3.10"
+    },
+    "models": {
+      "all-MiniLM-L6-v2": "D:\\project\\cangqing-platform\\products\\cangqing\\deploy\\models\\all-MiniLM-L6-v2\\onnx",
+      "BAAI/bge-small-zh-v1.5": "D:\\project\\cangqing-platform\\.runtime\\models\\bge-small-zh-v1.5\\onnx"
+    },
+    "params": {
+      "CQ_KB_ONNX_THREADS": "(unset/auto)",
+      "CQ_KB_OCR_CONCURRENCY": "(default=1)",
+      "CQ_KB_EMBED_BATCH_SIZE": "(default=32)",
+      "CQ_BACKGROUND_JOB_CONCURRENCY": "(default=2)",
+      "CQ_KB_OCR_DPI": "(default=160)",
+      "CQ_KB_CHUNK_TARGET_CHARS": "260",
+      "CQ_KB_CHUNK_MAX_CHARS": "330",
+      "CQ_O5_KNOWLEDGE_MAX_PDF_PAGES": "600",
+      "CQ_KB_PDF_ENGINE": "auto",
+      "MinerU": "not deployed / not configured"
+    }
+  },
+  "pg_instance": {
+    "admin_host": "postgres:@127.0.0.1:47865",
+    "test_database": "o5_wp10_b8d55a8e",
+    "engine": "embedded pgserver (independent test instance)"
+  },
+  "migration": {
+    "current_version_code": "084",
+    "schema_current": true,
+    "applied_count": 84,
+    "applied_tail": [
+      "080",
+      "081",
+      "082",
+      "083",
+      "084"
+    ],
+    "o5_tables_present": {
+      "knowledge_scene": true,
+      "knowledge_base": true,
+      "knowledge_scene_document": true,
+      "knowledge_document_version": true,
+      "knowledge_scene_chunk": true,
+      "knowledge_scene_agent_binding": true,
+      "knowledge_ingest_run": true,
+      "knowledge_index_outbox": true,
+      "knowledge_config_version": true
+    },
+    "table_count": 179
+  },
+  "first_ingestion": {
+    "pdf": {
+      "upload": {
+        "document_id": "5d9439b1388f423ca57b6ce47594f043",
+        "version_id": "1d26b5fbe01b4e74affd3fb2be02e151",
+        "ingest_run_id": "cb2fe79f22ca43908b8c79b7862c9a84",
+        "status": "queued"
+      },
+      "outcome": {
+        "status": "succeeded",
+        "retrieval_health": "healthy",
+        "chunk_count": 26,
+        "embedding_count": 26,
+        "vector_indexed_count": 26,
+        "fts_indexed_count": 26
+      },
+      "upload_s": 1.442,
+      "process_s": 3.07,
+      "run": {
+        "status": "succeeded",
+        "stage": "completed",
+        "chunk_count": 26,
+        "embedding_count": 26,
+        "vector_indexed_count": 26,
+        "fts_indexed_count": 26,
+        "retrieval_health": "healthy",
+        "total_pages": 10,
+        "processed_pages": 10,
+        "structured_ref": "t/default/s/bc84ca195ad646e2a7bb2e1c167bf258/kb/62b560010adb4007bfa5f7a0d6225eff/d/5d9439b1388f423ca57b6ce47594f043/v/1d26b5fbe01b4e74affd3fb2be02e151/artifacts/structured-v2.json",
+        "embedding_profile": "local_onnx:BAAI/bge-small-zh-v1.5:512:bge-small-zh-v1.5",
+        "parser": "pypdf",
+        "warnings": [],
+        "stages_done": [
+          "structured",
+          "chunked",
+          "embedded",
+          "indexed"
+        ],
+        "error_code": null,
+        "started_at": "2026-12-30 04:07:50.791278+00:00",
+        "finished_at": "2026-12-30 04:07:53.812304+00:00",
+        "created_at": "2026-12-30 04:07:50.612309+00:00",
+        "timestamps_ordered": true
+      }
+    },
+    "xlsx": {
+      "upload": {
+        "document_id": "abfc4439df924225ad82201bad105517",
+        "version_id": "fa9a33d811964c068a328cecc53935d4",
+        "ingest_run_id": "8968e575ea7944e4823f0a3048c9324a",
+        "status": "queued"
+      },
+      "outcome": {
+        "status": "succeeded",
+        "retrieval_health": "healthy",
+        "chunk_count": 4,
+        "embedding_count": 4,
+        "vector_indexed_count": 4,
+        "fts_indexed_count": 4
+      },
+      "upload_s": 0.063,
+      "process_s": 3.21,
+      "run": {
+        "status": "succeeded",
+        "stage": "completed",
+        "chunk_count": 4,
+        "embedding_count": 4,
+        "vector_indexed_count": 4,
+        "fts_indexed_count": 4,
+        "retrieval_health": "healthy",
+        "total_pages": 1,
+        "processed_pages": 1,
+        "structured_ref": "t/default/s/bc84ca195ad646e2a7bb2e1c167bf258/kb/62b560010adb4007bfa5f7a0d6225eff/d/abfc4439df924225ad82201bad105517/v/fa9a33d811964c068a328cecc53935d4/artifacts/structured-v2.json",
+        "embedding_profile": "local_onnx:BAAI/bge-small-zh-v1.5:512:bge-small-zh-v1.5",
+        "parser": "openpyxl",
+        "warnings": [],
+        "stages_done": [
+          "structured",
+          "chunked",
+          "embedded",
+          "indexed"
+        ],
+        "error_code": null,
+        "started_at": "2026-12-30 04:07:53.896061+00:00",
+        "finished_at": "2026-12-30 04:07:57.095219+00:00",
+        "created_at": "2026-12-30 04:07:53.837721+00:00",
+        "timestamps_ordered": true
+      }
+    }
+  },
+  "counts_initial": {
+    "db_chunks": 30,
+    "chroma": 30,
+    "fts": 30,
+    "run_sum": 30,
+    "all_equal": true
+  },
+  "json_fields": {
+    "metadata_json_parse_ok": true,
+    "metadata_has_source": true
+  },
+  "structured_artifact_readable": true,
+  "search_pdf": {
+    "retrieval_health": "healthy",
+    "retrieval_mode": "hybrid",
+    "results": 5,
+    "top_chunk_id": "37836f6c069b372783c23598a037b09f",
+    "top_score": 0.032787,
+    "top_page_start": 2,
+    "top_page_end": 2,
+    "top_chapter_path": "第一节　动与静 11",
+    "top_content_role": "content",
+    "top_locator": "p.2",
+    "top_kind": "text",
+    "top_text_preview": "参照物与物体运动在机械运动中，一个物体相对于另一个物体的位置发生改变。这里的“另一个物体”，即被选作参照标准的物体，叫做参照物（reference object）。描述物体是运动的",
+    "all_pages": [
+      2,
+      4,
+      2,
+      4,
+      9
+    ],
+    "trace": {
+      "knowledge_base_id": "62b560010adb4007bfa5f7a0d6225eff",
+      "mode": "hybrid",
+      "top_k": 5,
+      "candidate_k": 30,
+      "config_versions": {
+        "metadata_schema": 1,
+        "scene_retrieval_config": 1,
+        "knowledge_base_retrieval_config": 2
+      },
+      "vector_ok": true,
+      "fts_ok": true,
+      "vector_reason": "",
+      "keyword_reason": "",
+      "vector_hits": 30,
+      "keyword_hits": 7,
+      "vector_ms": 81.72,
+      "keyword_ms": 24.7,
+      "rerank_status": "disabled",
+      "retrieval_health": "healthy",
+      "retrieval_mode": "hybrid",
+      "returned": 5,
+      "elapsed_ms": 109.96
+    }
+  },
+  "search_xlsx": {
+    "retrieval_health": "healthy",
+    "retrieval_mode": "hybrid",
+    "results": 5,
+    "top_chunk_id": "e108f489e010e18b8a0ec1ca68f8d972",
+    "top_score": 0.032787,
+    "top_page_start": null,
+    "top_page_end": null,
+    "top_chapter_path": "",
+    "top_content_role": "content",
+    "top_locator": "工作表 停车距离表",
+    "top_kind": "text",
+    "top_text_preview": "工作表「停车距离表」：列 序 号、行驶速度v/(km/h)、反应距离s₂/m、制动距离s₂/m、停车距离s,/m；数据行数 4。",
+    "all_pages": [
+      null,
+      null,
+      8,
+      9,
+      6
+    ],
+    "trace": {
+      "knowledge_base_id": "62b560010adb4007bfa5f7a0d6225eff",
+      "mode": "hybrid",
+      "top_k": 5,
+      "candidate_k": 30,
+      "config_versions": {
+        "metadata_schema": 1,
+        "scene_retrieval_config": 1,
+        "knowledge_base_retrieval_config": 2
+      },
+      "vector_ok": true,
+      "fts_ok": true,
+      "vector_reason": "",
+      "keyword_reason": "",
+      "vector_hits": 30,
+      "keyword_hits": 16,
+      "vector_ms": 104.34,
+      "keyword_ms": 23.93,
+      "rerank_status": "disabled",
+      "retrieval_health": "healthy",
+      "retrieval_mode": "hybrid",
+      "returned": 5,
+      "elapsed_ms": 131.33
+    }
+  },
+  "constraints": {
+    "duplicate_scene_key_error": "KNOWLEDGE_SCENE_KEY_CONFLICT"
+  },
+  "failure_and_retry": {
+    "failure": {
+      "raised": "知识解析失败: PDF 为扫描版/图片页，但 OCR 不可用（请安装 rapidocr-onnxruntime 或配置 OCR 服务）",
+      "run_status": "failed",
+      "error_code": "KNOWLEDGE_OCR_UNAVAILABLE",
+      "chunk_count": 0,
+      "vector_indexed_count": 0,
+      "fts_indexed_count": 0,
+      "error_message": "PDF 为扫描版/图片页，但 OCR 不可用（请安装 rapidocr-onnxruntime 或配置 OCR 服务）",
+      "db_chunks_for_version": 0,
+      "counts_after_failure": {
+        "db_chunks_total_after_failure": 30,
+        "chroma_after_failure": 30,
+        "fts_after_failure": 30
+      }
+    },
+    "retry": {
+      "retry_upload": {
+        "document_id": "6a8a9fdf60b24eccae38008fbbca0509",
+        "version_id": "02768757941f4959bc5eff2476a739e1",
+        "ingest_run_id": "f6e528b94184488bbbe9ac89e4423ab1",
+        "status": "queued"
+      },
+      "replay_same_key": {
+        "document_id": "6a8a9fdf60b24eccae38008fbbca0509",
+        "version_id": "02768757941f4959bc5eff2476a739e1",
+        "ingest_run_id": "f6e528b94184488bbbe9ac89e4423ab1",
+        "status": "queued",
+        "replayed": true
+      },
+      "outcome": {
+        "status": "succeeded",
+        "retrieval_health": "healthy",
+        "chunk_count": 6,
+        "embedding_count": 6,
+        "vector_indexed_count": 6,
+        "fts_indexed_count": 6
+      },
+      "process_seconds": 20.15,
+      "run": {
+        "status": "succeeded",
+        "error_code": null,
+        "chunk_count": 6,
+        "embedding_count": 6,
+        "vector_indexed_count": 6,
+        "fts_indexed_count": 6,
+        "retrieval_health": "healthy",
+        "total_pages": 2,
+        "processed_pages": 2
+      },
+      "counts": {
+        "db_chunks": 6,
+        "chroma": 36,
+        "fts": 36
+      }
+    }
+  },
+  "concurrent_ingestion": {
+    "wall_seconds": 5.06,
+    "results": [
+      {
+        "file_name": "pdf_native_p70_79.pdf",
+        "seconds": 4.64,
+        "outcome": {
+          "status": "succeeded",
+          "retrieval_health": "healthy",
+          "chunk_count": 26,
+          "embedding_count": 26,
+          "vector_indexed_count": 26,
+          "fts_indexed_count": 26
+        },
+        "status": "succeeded",
+        "chunk_count": 26,
+        "error_code": null
+      },
+      {
+        "file_name": "pdf_native_p190_199.pdf",
+        "seconds": 5.03,
+        "outcome": {
+          "status": "succeeded",
+          "retrieval_health": "healthy",
+          "chunk_count": 28,
+          "embedding_count": 28,
+          "vector_indexed_count": 28,
+          "fts_indexed_count": 28
+        },
+        "status": "succeeded",
+        "chunk_count": 28,
+        "error_code": null
+      }
+    ],
+    "db_chunks_total": 90,
+    "chroma_total": 90,
+    "fts_total": 90
+  },
+  "resume": {
+    "killed_state": {
+      "killed_at_seconds": 18.73,
+      "status": "embedding",
+      "stage": "embedding",
+      "progress": 62,
+      "structured_ref": "t/default/s/bc84ca195ad646e2a7bb2e1c167bf258/kb/62b560010adb4007bfa5f7a0d6225eff/d/6f0e9928fcb54e57a4a5a37451c7872a/v/e89fd28aaf90417a8d4033a3f8608f36/artifacts/structured-v2.json",
+      "chunk_count": 90,
+      "embedding_count": 32,
+      "vector_indexed_count": 32,
+      "fts_indexed_count": 0
+    },
+    "resume_outcome": {
+      "status": "succeeded",
+      "retrieval_health": "healthy",
+      "chunk_count": 90,
+      "embedding_count": 90,
+      "vector_indexed_count": 90,
+      "fts_indexed_count": 90
+    },
+    "resume_seconds": 5.64,
+    "status": "succeeded",
+    "chunk_count": 90,
+    "embedding_count": 90,
+    "vector_indexed_count": 90,
+    "fts_indexed_count": 90,
+    "retrieval_health": "healthy",
+    "error_code": null,
+    "stages_done": [
+      "structured",
+      "chunked",
+      "embedded",
+      "indexed"
+    ],
+    "structured_ref_unchanged": true,
+    "db_chunk_rows": 90,
+    "chunks_not_duplicated": true,
+    "chroma_total": 180,
+    "fts_total": 180,
+    "db_chunks_total": 180
+  },
+  "delete_cleanup": {
+    "soft_delete_result": {
+      "document_id": "abfc4439df924225ad82201bad105517",
+      "status": "deleted",
+      "affected_agent_count": 0,
+      "cleanup": {
+        "outbox_id": "865e3bfd45214c9f85fb608bb04d2b1c",
+        "job_id": "0a2186f46b9b4584b9dcf717020392a7",
+        "status": "pending"
+      }
+    },
+    "cleanup_outbox_result": {
+      "status": "succeeded",
+      "attempt": 1
+    },
+    "document_status": "deleted",
+    "deleted_at_set": true,
+    "remaining_chunks_for_document": 0,
+    "total_chunks_before": 180,
+    "total_chunks_after": 176,
+    "chunks_removed": true,
+    "chroma_total": 176,
+    "fts_total": 176,
+    "chroma_equals_db": true,
+    "fts_equals_db": true,
+    "search_after_delete": {
+      "retrieval_health": "healthy",
+      "retrieval_mode": "hybrid",
+      "results": 5,
+      "top_page_start": 22
+    }
+  },
+  "final_consistency": {
+    "db_chunks": 176,
+    "chroma": 176,
+    "fts": 176,
+    "all_equal": true
+  },
+  "sqlite_parity": {
+    "migration": {
+      "current_version_code": "084",
+      "schema_current": true,
+      "applied_count": 84,
+      "applied_tail": [
+        "080",
+        "081",
+        "082",
+        "083",
+        "084"
+      ],
+      "o5_tables_present": {
+        "knowledge_scene": true,
+        "knowledge_base": true,
+        "knowledge_scene_document": true,
+        "knowledge_document_version": true,
+        "knowledge_scene_chunk": true,
+        "knowledge_scene_agent_binding": true,
+        "knowledge_ingest_run": true,
+        "knowledge_index_outbox": true,
+        "knowledge_config_version": true
+      },
+      "table_count": 179
+    },
+    "pg": {
+      "duplicate_scene_key_error": "KNOWLEDGE_SCENE_KEY_CONFLICT",
+      "xlsx_process": {
+        "status": "succeeded",
+        "chunk_count": 4,
+        "retrieval_health": "healthy"
+      },
+      "search_xlsx": {
+        "retrieval_health": "healthy",
+        "retrieval_mode": "hybrid",
+        "results": 5,
+        "top_page_start": null,
+        "top_kind": "text"
+      },
+      "failure": {
+        "raised": "知识解析失败: PDF 为扫描版/图片页，但 OCR 不可用（请安装 rapidocr-onnxruntime 或配置 OCR 服务）",
+        "run_status": "failed",
+        "error_code": "KNOWLEDGE_OCR_UNAVAILABLE",
+        "chunk_count": 0
+      },
+      "delete": {
+        "cleanup_result": {
+          "status": "succeeded",
+          "attempt": 1
+        },
+        "document_status": "deleted",
+        "deleted_at_set": true,
+        "remaining_chunks": 176,
+        "remaining_chroma": 176,
+        "remaining_fts": 176
+      }
+    },
+    "sqlite": {
+      "duplicate_scene_key_error": "KNOWLEDGE_SCENE_KEY_CONFLICT",
+      "xlsx_process": {
+        "status": "succeeded",
+        "chunk_count": 4,
+        "retrieval_health": "healthy"
+      },
+      "search_xlsx": {
+        "retrieval_health": "healthy",
+        "retrieval_mode": "hybrid",
+        "results": 4,
+        "top_page_start": null,
+        "top_kind": "text"
+      },
+      "failure": {
+        "raised": "知识解析失败: PDF 为扫描版/图片页，但 OCR 不可用（请安装 rapidocr-onnxruntime 或配置 OCR 服务）",
+        "run_status": "failed",
+        "error_code": "KNOWLEDGE_OCR_UNAVAILABLE",
+        "chunk_count": 0
+      },
+      "delete": {
+        "cleanup_result": {
+          "status": "succeeded",
+          "attempt": 1
+        },
+        "document_status": "deleted",
+        "deleted_at_set": true,
+        "remaining_chunks": 0,
+        "remaining_chroma": 0,
+        "remaining_fts": 0
+      }
+    },
+    "checks": {
+      "duplicate_key_same": true,
+      "xlsx_chunk_count_same": true,
+      "xlsx_status_same": true,
+      "search_mode_same": true,
+      "search_top_kind_same": true,
+      "failure_error_code_same": true,
+      "failure_chunk_zero_same": true,
+      "delete_status_same": true,
+      "delete_remaining_chunks_same": false,
+      "delete_remaining_chroma_same": false,
+      "delete_remaining_fts_same": false
+    }
+  }
+}

@@ -7,6 +7,7 @@ PDF 没有 DOCX 那样可直接读取的样式树，这里只用文本信号做�
 from __future__ import annotations
 
 import math
+import os
 import re
 from io import BytesIO
 
@@ -21,8 +22,21 @@ from cangqing_product.runtime.kernel.knowledge.parsing.markdown_parser import (
     detect_heading_line,
 )
 
-_MAX_PDF_PAGES = 80
+_DEFAULT_MAX_PDF_PAGES = 1000
 _DIGITS = re.compile(r"\d+")
+
+
+def max_pdf_pages() -> int:
+    """PDF 解析页数上限：默认 1000，支持运营端系统设置与环境变量覆盖（WP11）。"""
+    from cangqing_product.runtime.kernel.knowledge.parsing import settings as parsing_settings
+
+    legacy = os.environ.get("CQ_KB_MAX_PDF_PAGES", "").strip()
+    if legacy and not os.environ.get("CQ_O5_KNOWLEDGE_MAX_PDF_PAGES", "").strip():
+        try:
+            return max(1, min(int(legacy), 10000))
+        except ValueError:
+            pass
+    return parsing_settings.max_pdf_pages()
 
 
 def _normalize_margin(line: str) -> str:
@@ -73,7 +87,8 @@ def parse_pdf(raw: bytes) -> ParsedDocument:
     if getattr(reader, "is_encrypted", False):
         raise ValueError("PDF 已加密，无法解析")
     total_pages = len(reader.pages)
-    pages = list(reader.pages[: _MAX_PDF_PAGES])
+    page_limit = max_pdf_pages()
+    pages = list(reader.pages[:page_limit])
     page_lines: list[list[str]] = []
     for page in pages:
         text = page.extract_text() or ""
@@ -135,5 +150,5 @@ def parse_pdf(raw: bytes) -> ParsedDocument:
     return ParsedDocument(
         blocks=blocks,
         full_text=render_full_text(blocks),
-        truncated=total_pages > _MAX_PDF_PAGES,
+        truncated=total_pages > page_limit,
     )

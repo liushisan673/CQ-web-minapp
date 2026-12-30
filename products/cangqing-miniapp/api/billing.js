@@ -16,6 +16,7 @@ exports.cancelBillingOrder = cancelBillingOrder;
 exports.sendMockBillingCallback = sendMockBillingCallback;
 exports.listBillingRefunds = listBillingRefunds;
 exports.createBillingRefund = createBillingRefund;
+exports.cancelBillingRefund = cancelBillingRefund;
 exports.getBillingMember = getBillingMember;
 exports.getBillingCheckinStatus = getBillingCheckinStatus;
 exports.postBillingCheckin = postBillingCheckin;
@@ -75,12 +76,17 @@ function sendMockBillingCallback(payload) {
 function listBillingRefunds(page = 1, pageSize = 20) {
     return (0, request_1.request)(`/api/billing/refunds?page=${page}&page_size=${pageSize}`);
 }
-function createBillingRefund(orderId, reason, amountCents) {
-    const data = { order_id: orderId, reason };
-    if (amountCents && amountCents > 0) {
-        data.amount_cents = amountCents;
-    }
-    return (0, request_1.request)('/api/billing/refunds', { method: 'POST', data });
+function createBillingRefund(orderId, reason) {
+    return (0, request_1.request)('/api/billing/refunds', {
+        method: 'POST',
+        data: { order_id: orderId, reason },
+    });
+}
+function cancelBillingRefund(refundId, reason = '') {
+    return (0, request_1.request)(`/api/billing/refunds/${encodeURIComponent(refundId)}/cancel`, {
+        method: 'POST',
+        data: { reason },
+    });
 }
 function getBillingMember() {
     return (0, request_1.request)('/api/billing/member');

@@ -328,17 +328,22 @@ export default function KnowledgeScenesPage() {
                       </Button>
                     )}
                     {canManage && ['draft', 'disabled'].includes(record.status) && (
-                      <SensitiveAction
-                        buttonText="启用"
-                        title={`启用场景「${record.name}」`}
-                        description="启用后 Agent 可检索该场景；要求至少一个可用知识库且具备有效可检索内容。"
-                        confirmText="确认启用"
-                        type="link"
-                        size="small"
-                        onConfirm={async (reason) => {
-                          await runAction(() => knowledgeApi.activateScene(record.id, reason), '场景已启用')
-                        }}
-                      />
+                      <Tooltip title={(record.base_count ?? 0) === 0 ? '请先创建并启用知识库、上传文档并完成加工' : undefined}>
+                        <span>
+                          <SensitiveAction
+                            buttonText="启用"
+                            title={`启用场景「${record.name}」`}
+                            description="启用后 Agent 可检索该场景；要求至少一个可用知识库且具备有效可检索内容。"
+                            confirmText="确认启用"
+                            type="link"
+                            size="small"
+                            disabled={(record.base_count ?? 0) === 0}
+                            onConfirm={async (reason) => {
+                              await runAction(() => knowledgeApi.activateScene(record.id, reason), '场景已启用')
+                            }}
+                          />
+                        </span>
+                      </Tooltip>
                     )}
                     {canManage && record.status === 'active' && (
                       <SensitiveAction

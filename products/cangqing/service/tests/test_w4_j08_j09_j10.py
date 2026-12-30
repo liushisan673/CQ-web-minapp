@@ -11,7 +11,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from cangqing_product import billing, billing_commerce as commerce, billing_metering as metering
+from cangqing_product import billing, billing_commerce as commerce, billing_metering as metering, billing_refund
 from cangqing_product.billing import create_billing_router
 from cangqing_product.billing_commerce import create_billing_commerce_router
 from cangqing_product.notifications import emit_notification
@@ -559,9 +559,13 @@ def test_j10_refund_dual_axis_matrix_and_reconciliation(db, monkeypatch):
     approve = client.post(f"/api/billing/ops/refunds/{refund1b}/approve",
                           headers=_write(client, "j10-rf-approve-1"))
     assert approve.status_code == 200, approve.text
-    assert approve.json()["status"] == "completed"
-    assert approve.json()["payment_refund_status"] == "succeeded"
-    assert approve.json()["credit_reclaim_status"] == "succeeded"
+    assert approve.json()["status"] == "approved"
+    executed = client.post(f"/api/billing/ops/refunds/{refund1b}/execute",
+                           headers=_write(client, "j10-rf-execute-1"))
+    assert executed.status_code == 200, executed.text
+    assert executed.json()["status"] == "completed"
+    assert executed.json()["payment_refund_status"] == "succeeded"
+    assert executed.json()["credit_reclaim_status"] == "succeeded"
     assert _wallet(db, user_id) == (0, 0)
     assert db.query("SELECT remaining_micro FROM credit_lot WHERE source = 'PACKAGE' "
                     "AND source_ref = ?", (order1,))[0][0] == 0
@@ -573,8 +577,11 @@ def test_j10_refund_dual_axis_matrix_and_reconciliation(db, monkeypatch):
     )
     assert tx_after[:len(tx_snapshot)] == tx_snapshot
     new_txs = tx_after[len(tx_snapshot):]
-    assert len(new_txs) == 1 and new_txs[0][1] == "REFUND_RECLAIM"
-    assert int(new_txs[0][2]) == -600_000_000
+    # 申请冻结 → 驳回解冻 → 重新申请冻结 → 支付退款成功后回收（历史流水仅追加不改写）
+    assert [str(t[1]) for t in new_txs] == [
+        "REFUND_FREEZE", "REFUND_UNFREEZE", "REFUND_FREEZE", "REFUND_RECLAIM",
+    ]
+    assert int(new_txs[-1][2]) == -600_000_000
     assert db.query("SELECT COUNT(*) FROM notification WHERE type = 'refund_completed'")[0][0] == 1
     # 已退完不可再退
     again = client.post("/api/billing/refunds",
@@ -591,25 +598,37 @@ def test_j10_refund_dual_axis_matrix_and_reconciliation(db, monkeypatch):
                        headers={**_headers(), "Idempotency-Key": "j10-rf-2"})
     assert req2.status_code == 201, req2.text
     refund2 = req2.json()["refund"]["refund_id"]
-    # 人为占用可用余额（模拟并发冻结导致可用不足）
-    db.execute("UPDATE credit_wallet SET available_micro = 0 WHERE user_id = ?", (user_id,))
-    failed = client.post(f"/api/billing/ops/refunds/{refund2}/approve",
-                         headers=_write(client, "j10-rf-approve-2"))
+    approve2 = client.post(f"/api/billing/ops/refunds/{refund2}/approve",
+                           headers=_write(client, "j10-rf-approve-2"))
+    assert approve2.status_code == 200, approve2.text
+    # 模拟积分回收轴瞬时失败（支付退款轴成功、回收轴失败独立标记，保持冻结）
+    original_reclaim = billing_refund._reclaim_freeze_inner
+
+    def _flaky_reclaim(database, rid, *, actor, reason):
+        raise RuntimeError("模拟积分回收失败")
+
+    monkeypatch.setattr(billing_refund, "_reclaim_freeze_inner", _flaky_reclaim)
+    failed = client.post(f"/api/billing/ops/refunds/{refund2}/execute",
+                         headers=_write(client, "j10-rf-execute-2"))
     assert failed.status_code == 200, failed.text
-    assert failed.json()["status"] == "failed" and failed.json()["axis"] == "credit_reclaim"
+    assert failed.json()["status"] == "reclaim_failed" and failed.json()["axis"] == "credit_reclaim"
     row = db.query(
         "SELECT status, payment_refund_status, credit_reclaim_status, credit_reclaim_actual_micro, "
         "credit_reclaim_error FROM refund_order WHERE refund_id = ?", (refund2,),
     )[0]
-    assert row[0] == "failed" and row[1] == "succeeded" and row[2] == "failed"
+    assert row[0] == "reclaim_failed" and row[1] == "succeeded" and row[2] == "failed"
     assert int(row[3]) == 0 and row[4]  # 回收失败不记实际回收，不产生负余额
-    assert _wallet(db, user_id)[0] == 0 and _wallet(db, user_id)[1] >= 0
+    # 支付成功但回收失败：积分保持冻结，不得标记完整成功/不得通知退款完成
+    assert _wallet(db, user_id) == (0, 1_000_000_000)
     assert db.query("SELECT remaining_micro FROM credit_lot WHERE source = 'PACKAGE' "
+                    "AND source_ref = ?", (order2,))[0][0] == 0
+    assert db.query("SELECT frozen_micro FROM credit_lot WHERE source = 'PACKAGE' "
                     "AND source_ref = ?", (order2,))[0][0] == 1_000_000_000
-    assert db.query("SELECT COUNT(*) FROM notification WHERE type = 'refund_failed'")[0][0] == 1
+    assert db.query("SELECT COUNT(*) FROM notification WHERE type = 'refund_completed'")[0][0] == 1
+    assert db.query("SELECT COUNT(*) FROM notification WHERE type = 'refund_failed'")[0][0] == 0
     assert db.query("SELECT status FROM commerce_order WHERE order_id = ?", (order2,))[0][0] == "fulfilled"
-    # 恢复可用余额后重试：只重试失败轴，已完成的人民币退款轴不重复；最终完成
-    db.execute("UPDATE credit_wallet SET available_micro = 1000000000 WHERE user_id = ?", (user_id,))
+    # 恢复后重试：只重试失败轴，已完成的人民币退款轴不重复；最终完成
+    monkeypatch.setattr(billing_refund, "_reclaim_freeze_inner", original_reclaim)
     retry = client.post(f"/api/billing/ops/refunds/{refund2}/retry",
                         headers=_write(client, "j10-rf-retry-2"))
     assert retry.status_code == 200, retry.text
@@ -620,7 +639,7 @@ def test_j10_refund_dual_axis_matrix_and_reconciliation(db, monkeypatch):
     assert db.query("SELECT remaining_micro FROM credit_lot WHERE source = 'PACKAGE' "
                     "AND source_ref = ?", (order2,))[0][0] == 0
     assert db.query("SELECT status FROM commerce_order WHERE order_id = ?", (order2,))[0][0] == "refunded"
-    assert db.query("SELECT COUNT(*) FROM notification WHERE type = 'refund_failed'")[0][0] == 1
+    assert db.query("SELECT COUNT(*) FROM notification WHERE type = 'refund_completed'")[0][0] == 2
     _assert_invariants(db, user_id)
 
     # ---- 原批次部分剩余：已消耗 300 时最多退 700；按剩余回收不产生负余额
@@ -637,7 +656,10 @@ def test_j10_refund_dual_axis_matrix_and_reconciliation(db, monkeypatch):
     assert req3.json()["refund"]["credit_reclaim_expected_micro"] == 700_000_000
     ok3 = client.post(f"/api/billing/ops/refunds/{refund3}/approve",
                       headers=_write(client, "j10-rf-approve-3"))
-    assert ok3.status_code == 200 and ok3.json()["status"] == "completed"
+    assert ok3.status_code == 200 and ok3.json()["status"] == "approved"
+    ok3_exec = client.post(f"/api/billing/ops/refunds/{refund3}/execute",
+                           headers=_write(client, "j10-rf-execute-3"))
+    assert ok3_exec.status_code == 200 and ok3_exec.json()["status"] == "completed"
     assert _wallet(db, user_id) == (0, 0)
     _assert_invariants(db, user_id)
 

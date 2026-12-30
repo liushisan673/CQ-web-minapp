@@ -1,0 +1,959 @@
+[
+  {
+    "question_id": "PDF-CH-01",
+    "document": "pdf",
+    "question": "沪科版物理第一章的章名是什么？",
+    "question_type": "chapter_locate",
+    "expected_chapter": "第一章 运动的世界",
+    "expected_page": 18,
+    "expected_paragraph": null,
+    "expected_content_role": "content",
+    "evidence_quotes": [
+      "第一章 运动的世界",
+      "运动的世界 第一章"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "a4c59983cb4f0ec812313944757254b0",
+      "556d345db62a6cf7623c9d3daf6652ff"
+    ],
+    "ground_truth_method": "page_range"
+  },
+  {
+    "question_id": "PDF-CH-02",
+    "document": "pdf",
+    "question": "“快与慢”是第一章的第几节，内容在哪一页？",
+    "question_type": "chapter_locate",
+    "expected_chapter": "第一章 运动的世界",
+    "expected_page": 24,
+    "expected_paragraph": null,
+    "expected_content_role": "content",
+    "evidence_quotes": [
+      "第二节 快与慢"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "6a0c2dd5ff4d10a6e82eb9a32dc0d393",
+      "fb6146d4cfbc89f5ae4ae4c3ac785b1a"
+    ],
+    "ground_truth_method": "page_range"
+  },
+  {
+    "question_id": "PDF-DEF-01",
+    "document": "pdf",
+    "question": "什么是参照物？",
+    "question_type": "concept_definition",
+    "expected_chapter": "第一章 运动的世界",
+    "expected_page": 21,
+    "expected_paragraph": null,
+    "expected_content_role": "content",
+    "evidence_quotes": [
+      "叫做参照物"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "d7d5b70845e41e46c51f488ccbb6dd40"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "PDF-DEF-02",
+    "document": "pdf",
+    "question": "物理学中如何定义速度？",
+    "question_type": "concept_definition",
+    "expected_chapter": "第一章 运动的世界",
+    "expected_page": 24,
+    "expected_paragraph": null,
+    "expected_content_role": "content",
+    "evidence_quotes": [
+      "通过这段路程所用时间之比称为速度"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "6a0c2dd5ff4d10a6e82eb9a32dc0d393"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "PDF-DEF-03",
+    "document": "pdf",
+    "question": "表示物体振动快慢的物理量叫什么？它的单位是什么？",
+    "question_type": "concept_definition",
+    "expected_chapter": "第二章 声的世界",
+    "expected_page": 54,
+    "expected_paragraph": null,
+    "expected_content_role": "content",
+    "evidence_quotes": [
+      "称为频率",
+      "频率的单位是赫兹"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "ba8f805b2be9b927585822d8b92b549d",
+      "80b464b4c78e927d4b1851f2371ed114",
+      "0e960d013427c41b6b456cb15ba461e5"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "PDF-EX-01",
+    "document": "pdf",
+    "question": "声音是由什么产生的？",
+    "question_type": "knowledge_explain",
+    "expected_chapter": "第二章 声的世界",
+    "expected_page": 46,
+    "expected_paragraph": null,
+    "expected_content_role": "content",
+    "evidence_quotes": [
+      "声音是由物体振动产生的"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "a97ccb4e6d0a266c05583ae98ad9fa06",
+      "e065bf4362760455aa0351396bae4d61",
+      "d27ae49c84ae322a0db88a80ab0a0d84"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "PDF-EX-02",
+    "document": "pdf",
+    "question": "光在空气、水、玻璃等透明均匀物质中是怎样传播的？",
+    "question_type": "knowledge_explain",
+    "expected_chapter": "第三章 光的世界",
+    "expected_page": 70,
+    "expected_paragraph": null,
+    "expected_content_role": "content",
+    "evidence_quotes": [
+      "光在空气、水、玻璃等透明、均匀物质中沿直线传播"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "9f916cf0de4ff95543842af9ec82c8ac"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "PDF-DEF-04",
+    "document": "pdf",
+    "question": "光的反射定律中反射光线、入射光线和法线的位置关系以及反射角与入射角的关系是什么？",
+    "question_type": "concept_definition",
+    "expected_chapter": "第三章 光的世界",
+    "expected_page": 73,
+    "expected_paragraph": null,
+    "expected_content_role": "content",
+    "evidence_quotes": [
+      "反射光线、入射光线与法线在同一平面内",
+      "反射角等于入射角"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "f79c26916772f8cdbd0fd3c8fb06a25b",
+      "ed9e2dea71ab0134af50c22374cb3902",
+      "1828b5c9022d8526cfeb8c175b7380b8"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "PDF-DEF-05",
+    "document": "pdf",
+    "question": "平面镜成像时像与物体的大小和位置有什么关系？",
+    "question_type": "concept_definition",
+    "expected_chapter": "第三章 光的世界",
+    "expected_page": 78,
+    "expected_paragraph": null,
+    "expected_content_role": "content",
+    "evidence_quotes": [
+      "像与物体的大小相同",
+      "像到平面镜的距离与物体到平面镜的距离相等"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "39a323ac1b5ed6229daf9cb07fc81b7b"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "PDF-DEF-06",
+    "document": "pdf",
+    "question": "光折射时遵循哪些规律？",
+    "question_type": "concept_definition",
+    "expected_chapter": "第三章 光的世界",
+    "expected_page": 83,
+    "expected_paragraph": null,
+    "expected_content_role": "content",
+    "evidence_quotes": [
+      "折射光线、入射光线与法线在同一平面内"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "da811b2e314841c47f0752d36c6bf275"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "PDF-DEF-07",
+    "document": "pdf",
+    "question": "质量是物体的什么属性？它与哪些因素无关？",
+    "question_type": "concept_definition",
+    "expected_chapter": "第五章 质量与密度",
+    "expected_page": 115,
+    "expected_paragraph": null,
+    "expected_content_role": "content",
+    "evidence_quotes": [
+      "质量是物体的一个基本属性"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "a99d7c0cf68728bbd78711d01f150141",
+      "d6c29f87942b65d97aa13f8cc002978e"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "PDF-DEF-08",
+    "document": "pdf",
+    "question": "密度是怎样定义的？",
+    "question_type": "concept_definition",
+    "expected_chapter": "第五章 质量与密度",
+    "expected_page": 125,
+    "expected_paragraph": null,
+    "expected_content_role": "content",
+    "evidence_quotes": [
+      "质量与其体积之比叫做这种物质的密度"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "11139eeaeda8f5b29bbee12803f0996f"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "PDF-FORM-01",
+    "document": "pdf",
+    "question": "密度的计算公式用符号怎么表示？",
+    "question_type": "formula",
+    "expected_chapter": "第五章 质量与密度",
+    "expected_page": 125,
+    "expected_paragraph": null,
+    "expected_content_role": "content",
+    "evidence_quotes": [
+      "ρ=Vm",
+      "ρ= V m"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "11139eeaeda8f5b29bbee12803f0996f",
+      "afd596611a41869e5e6bd472751074c8"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "PDF-FORM-02",
+    "document": "pdf",
+    "question": "物体所受重力与质量的关系式是什么？",
+    "question_type": "formula",
+    "expected_chapter": "第六章 熟悉而陌生的力",
+    "expected_page": 151,
+    "expected_paragraph": null,
+    "expected_content_role": "content",
+    "evidence_quotes": [
+      "G=mg"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "8d969d43bf54c7f781e3a125aec32774",
+      "a6536ffc2d3bd69637d0bebad89bc92f",
+      "b9fdcea38a5468b0c4d071c9a72be85b",
+      "42eb1a7f3aa389405669e91e0f8f16ed",
+      "47cac8182d8b11a3f32d7f2bdb1523ab"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "PDF-EX-03",
+    "document": "pdf",
+    "question": "滑动摩擦力的大小与接触面粗糙程度有什么关系？",
+    "question_type": "knowledge_explain",
+    "expected_chapter": "第六章 熟悉而陌生的力",
+    "expected_page": 161,
+    "expected_paragraph": null,
+    "expected_content_role": "content",
+    "evidence_quotes": [
+      "接触面越粗糙，滑动摩擦力越大"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "5a45c3e7b95483775b8883afb763ebe1"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "PDF-DEF-09",
+    "document": "pdf",
+    "question": "牛顿第一定律的内容是什么？",
+    "question_type": "concept_definition",
+    "expected_chapter": "第七章 力与运动",
+    "expected_page": 170,
+    "expected_paragraph": null,
+    "expected_content_role": "content",
+    "evidence_quotes": [
+      "一切物体总保持静止状态或匀速直线运动状态"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "bafef92eeb8e2e38344f0d884bb9220a",
+      "aa668b7a5f146a13247e691232a9a141",
+      "f2b27bbf2a598f844c1fba2a2c12430f"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "PDF-DEF-10",
+    "document": "pdf",
+    "question": "二力平衡的条件是什么？",
+    "question_type": "concept_definition",
+    "expected_chapter": "第七章 力与运动",
+    "expected_page": 181,
+    "expected_paragraph": null,
+    "expected_content_role": "content",
+    "evidence_quotes": [
+      "大小相等、方向相反，并且作用在同一条直线上"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "3a16b9bcb1a6ccff5a3b06851e305695"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "PDF-DEF-11",
+    "document": "pdf",
+    "question": "物理学中压强的定义是什么？",
+    "question_type": "concept_definition",
+    "expected_chapter": "第八章 压强",
+    "expected_page": 191,
+    "expected_paragraph": null,
+    "expected_content_role": "content",
+    "evidence_quotes": [
+      "把物体所受的压力大小与受力面积之比叫做压强"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "62ff43c4ff11d93b529438721519dd8a"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "PDF-FORM-03",
+    "document": "pdf",
+    "question": "压强的计算公式用符号怎么表示？",
+    "question_type": "formula",
+    "expected_chapter": "第八章 压强",
+    "expected_page": 191,
+    "expected_paragraph": null,
+    "expected_content_role": "content",
+    "evidence_quotes": [
+      "p=SF"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "b33d786ac7d07d51f7949073b218ff5f"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "PDF-EX-04",
+    "document": "pdf",
+    "question": "同种液体内部的压强随深度如何变化？",
+    "question_type": "knowledge_explain",
+    "expected_chapter": "第八章 压强",
+    "expected_page": 197,
+    "expected_paragraph": null,
+    "expected_content_role": "content",
+    "evidence_quotes": [
+      "深度越深，压强越大"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "51e78749a8b5743f7544fcd26309728d"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "PDF-FORM-04",
+    "document": "pdf",
+    "question": "阿基米德原理的表达式是什么？",
+    "question_type": "formula",
+    "expected_chapter": "第九章 浮力",
+    "expected_page": 228,
+    "expected_paragraph": null,
+    "expected_content_role": "content",
+    "evidence_quotes": [
+      "F浮=G排=ρ液V排g"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "111ad44afeac83163669d9de21e36e44"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "PDF-EX-05",
+    "document": "pdf",
+    "question": "浸没在液体中的物体什么时候上浮、什么时候下沉？",
+    "question_type": "knowledge_explain",
+    "expected_chapter": "第九章 浮力",
+    "expected_page": 232,
+    "expected_paragraph": null,
+    "expected_content_role": "content",
+    "evidence_quotes": [
+      "当浮力大于重力时，物体上浮"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "d196289f64fdc6606903165741de425d"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "PDF-FORM-05",
+    "document": "pdf",
+    "question": "物理学中机械功是怎样定义的？",
+    "question_type": "formula",
+    "expected_chapter": "第十章 功与机械能",
+    "expected_page": 241,
+    "expected_paragraph": null,
+    "expected_content_role": "content",
+    "evidence_quotes": [
+      "移动距离的乘积叫做机械功"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "f5ff2aa61f7050a43d5f58874fde8560"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "PDF-FORM-06",
+    "document": "pdf",
+    "question": "功率是怎样定义的？",
+    "question_type": "formula",
+    "expected_chapter": "第十章 功与机械能",
+    "expected_page": 246,
+    "expected_paragraph": null,
+    "expected_content_role": "content",
+    "evidence_quotes": [
+      "功与做功所用的时间之比叫做功率"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "5237bc2f849ecb83bb5b02706b971688",
+      "df5341e8df14d357292b2681cfdb32e5"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "PDF-FORM-07",
+    "document": "pdf",
+    "question": "功率的计算公式用符号怎么表示？",
+    "question_type": "formula",
+    "expected_chapter": "第十章 功与机械能",
+    "expected_page": 247,
+    "expected_paragraph": null,
+    "expected_content_role": "content",
+    "evidence_quotes": [
+      "P=tW"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "882ae80050f9f5191154b3e4d894bdd1",
+      "3eb1c27cf7a689ac3e76f40b48e6c880",
+      "7a448673a2d96c850a39afd7fc50b109",
+      "398dd84a558840f736601c950b5648f1",
+      "8472a479d3e1f90207837548a2523296"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "PDF-EX-06",
+    "document": "pdf",
+    "question": "杠杆的平衡条件是什么？",
+    "question_type": "knowledge_explain",
+    "expected_chapter": "第十一章 简单机械",
+    "expected_page": 267,
+    "expected_paragraph": null,
+    "expected_content_role": "content",
+    "evidence_quotes": [
+      "F1l1=F2l2"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "126b2379ffd96e48f3014e1a91a874b0"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "PDF-DEF-12",
+    "document": "pdf",
+    "question": "什么是机械效率？",
+    "question_type": "concept_definition",
+    "expected_chapter": "第十一章 简单机械",
+    "expected_page": 279,
+    "expected_paragraph": null,
+    "expected_content_role": "content",
+    "evidence_quotes": [
+      "有用功和总功之比叫做机械效率"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "aadd43f8cc6f3d2dcd0d5681fc2dc4b7"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "PDF-DEF-13",
+    "document": "pdf",
+    "question": "什么是比热容？",
+    "question_type": "concept_definition",
+    "expected_chapter": "第十四章 内能与热机",
+    "expected_page": 365,
+    "expected_paragraph": null,
+    "expected_content_role": "content",
+    "evidence_quotes": [
+      "比热容的大小等于"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "afab82ddd609aa9a78c0f3d5b5ec41a3"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "PDF-DEF-14",
+    "document": "pdf",
+    "question": "欧姆定律的内容是什么？",
+    "question_type": "concept_definition",
+    "expected_chapter": "第十六章 探究电路",
+    "expected_page": 425,
+    "expected_paragraph": null,
+    "expected_content_role": "content",
+    "evidence_quotes": [
+      "这个结论叫做欧姆定律",
+      "与导体的电阻成反比"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "01f3ab94515b75c513342cece43cf613",
+      "774333ac425e8c1727d661fa0f074355"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "PDF-FORM-08",
+    "document": "pdf",
+    "question": "电功率的计算公式是什么？",
+    "question_type": "formula",
+    "expected_chapter": "第十七章 电流做功与电功率",
+    "expected_page": 448,
+    "expected_paragraph": null,
+    "expected_content_role": "content",
+    "evidence_quotes": [
+      "P=UI"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "86f89c556dab486527be752e5f4e1e18",
+      "398dd84a558840f736601c950b5648f1",
+      "8472a479d3e1f90207837548a2523296",
+      "c0b7495746bbd7fd6771d37416b85773",
+      "9dc95948e3804174e5b51aad9bbef8bf",
+      "500fa4eb00d39cf36dbb4b86e1d88944"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "PDF-EXAMPLE-01",
+    "document": "pdf",
+    "question": "教材中判断金牌是否为纯金的例题在哪里？",
+    "question_type": "example_locate",
+    "expected_chapter": "第五章 质量与密度",
+    "expected_page": 127,
+    "expected_paragraph": null,
+    "expected_content_role": "example",
+    "evidence_quotes": [
+      "该金牌的质量为 44.5 g"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "03882bd3bd305ae37fdfd94ae099c0ee"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "PDF-EXAMPLE-02",
+    "document": "pdf",
+    "question": "金属球浸没在溢水杯中排出 50 mL 水求浮力的例题在哪里？",
+    "question_type": "example_locate",
+    "expected_chapter": "第九章 浮力",
+    "expected_page": 228,
+    "expected_paragraph": null,
+    "expected_content_role": "example",
+    "evidence_quotes": [
+      "有 50 mL 水溢出"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "111ad44afeac83163669d9de21e36e44"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "PDF-TABLE-01",
+    "document": "pdf",
+    "question": "表 2-1 中正常说话的声音强弱大约是多少分贝？",
+    "question_type": "table_data",
+    "expected_chapter": "第二章 声的世界",
+    "expected_page": 53,
+    "expected_paragraph": null,
+    "expected_content_role": "table",
+    "evidence_quotes": [
+      "正常说话 40"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "e8a71d01698027d878b730d0ade40446"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "PDF-TABLE-02",
+    "document": "pdf",
+    "question": "表 5-2 常见物质的密度中纯水的密度是多少？",
+    "question_type": "table_data",
+    "expected_chapter": "第五章 质量与密度",
+    "expected_page": 126,
+    "expected_paragraph": null,
+    "expected_content_role": "table",
+    "evidence_quotes": [
+      "纯水（液体） 1.0×10 3"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "8aac79bc7321b521ad115317b9f56def"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "PDF-TABLE-03",
+    "document": "pdf",
+    "question": "表 10-1 中马长时间拉车的功率约为多少？",
+    "question_type": "table_data",
+    "expected_chapter": "第十章 功与机械能",
+    "expected_page": 247,
+    "expected_paragraph": null,
+    "expected_content_role": "table",
+    "evidence_quotes": [
+      "马长时间拉车的功率约为 750 W"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "f396d97ee9e9a486d2498ba49b9b1101"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "PDF-CROSS-01",
+    "document": "pdf",
+    "question": "用溢水法计算金属球在水中受到的浮力时，需要查表得到水的哪个物理量？",
+    "question_type": "cross_chapter",
+    "expected_chapter": "第九章 浮力",
+    "expected_page": 228,
+    "expected_paragraph": null,
+    "expected_content_role": "content",
+    "evidence_quotes": [
+      "查表得水的密度"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "1df006301483e28ff089cee10dd20ff8"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "DOCX-DEF-01",
+    "document": "docx",
+    "question": "参照物是怎样定义的？",
+    "question_type": "concept_definition",
+    "expected_chapter": "第二章 机械运动",
+    "expected_page": null,
+    "expected_paragraph": 1063,
+    "expected_content_role": "content",
+    "evidence_quotes": [
+      "这个被选定的物体叫作参照物"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "6987564c9afd624e92053a42266657e7"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "DOCX-DEF-02",
+    "document": "docx",
+    "question": "什么是机械运动？",
+    "question_type": "concept_definition",
+    "expected_chapter": "第二章 机械运动",
+    "expected_page": null,
+    "expected_paragraph": 1064,
+    "expected_content_role": "content",
+    "evidence_quotes": [
+      "叫作机械运动"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "6987564c9afd624e92053a42266657e7"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "DOCX-DEF-03",
+    "document": "docx",
+    "question": "音调是由什么决定的？",
+    "question_type": "concept_definition",
+    "expected_chapter": "第三章 声现象",
+    "expected_page": null,
+    "expected_paragraph": 2025,
+    "expected_content_role": "content",
+    "evidence_quotes": [
+      "音调是由发声物体振动的频率决定的"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "80b464b4c78e927d4b1851f2371ed114"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "DOCX-DEF-04",
+    "document": "docx",
+    "question": "响度主要与什么有关？",
+    "question_type": "concept_definition",
+    "expected_chapter": "第三章 声现象",
+    "expected_page": null,
+    "expected_paragraph": 2078,
+    "expected_content_role": "content",
+    "evidence_quotes": [
+      "响度主要与声源振动的幅度大小有关"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "7ee36edfc53d2e2305e413968bf2901f"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "DOCX-DEF-05",
+    "document": "docx",
+    "question": "阿基米德原理的内容是什么？",
+    "question_type": "concept_definition",
+    "expected_chapter": "第八章 压强和浮力",
+    "expected_page": null,
+    "expected_paragraph": 6510,
+    "expected_content_role": "content",
+    "evidence_quotes": [
+      "浮力的大小等于物体排开的液体所受的重力"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "2f2f347dde902dbffa43adf7d3b3317c"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "DOCX-FORM-01",
+    "document": "docx",
+    "question": "阿基米德原理用公式怎么表示？",
+    "question_type": "formula",
+    "expected_chapter": "第八章 压强和浮力",
+    "expected_page": null,
+    "expected_paragraph": 6511,
+    "expected_content_role": "content",
+    "evidence_quotes": [
+      "F浮=G排"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "111ad44afeac83163669d9de21e36e44",
+      "1df006301483e28ff089cee10dd20ff8",
+      "2f2f347dde902dbffa43adf7d3b3317c"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "DOCX-DEF-06",
+    "document": "docx",
+    "question": "机械效率是怎样定义的？",
+    "question_type": "concept_definition",
+    "expected_chapter": "第九章 机械和功",
+    "expected_page": null,
+    "expected_paragraph": 7330,
+    "expected_content_role": "content",
+    "evidence_quotes": [
+      "有用功跟总功的比值来描述使用机械做功的效率"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "c2f75df266f22e2e6ba29bbfa8f261be"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "DOCX-DEF-07",
+    "document": "docx",
+    "question": "什么是二力平衡？",
+    "question_type": "concept_definition",
+    "expected_chapter": "第七章 运动和力",
+    "expected_page": null,
+    "expected_paragraph": 5168,
+    "expected_content_role": "content",
+    "evidence_quotes": [
+      "这种情况叫作二力平衡"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "eb0785dabbf81e8e94d18c0f3afea670"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "DOCX-DEF-08",
+    "document": "docx",
+    "question": "物理学中用什么物理量表示物质吸放热能力的特性？",
+    "question_type": "concept_definition",
+    "expected_chapter": "第十章 机械能、内能及其转化",
+    "expected_page": null,
+    "expected_paragraph": 8267,
+    "expected_content_role": "content",
+    "evidence_quotes": [
+      "我们用比热容来表示物质的这种特性"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "1a89189e5cd1b5a31aca65c3e231558a"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "DOCX-EX-01",
+    "document": "docx",
+    "question": "月食和日食现象可以用光的什么传播规律解释？",
+    "question_type": "knowledge_explain",
+    "expected_chapter": "第四章 光现象",
+    "expected_page": null,
+    "expected_paragraph": 2568,
+    "expected_content_role": "content",
+    "evidence_quotes": [
+      "光的直线传播有关，如月食和日食"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "fafec0ff31cc1e825c4c8acb9f3d5f82"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "DOCX-EX-02",
+    "document": "docx",
+    "question": "软体机器人深潜至马里亚纳海沟多深处进行测试？",
+    "question_type": "knowledge_explain",
+    "expected_chapter": "第八章 压强和浮力",
+    "expected_page": null,
+    "expected_paragraph": 5869,
+    "expected_content_role": "content",
+    "evidence_quotes": [
+      "10900 m"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "7acb3beee45c07d49c3e8ae1e0bb130c",
+      "8b84e3fc409ed92c23c8ea0d70bcc432",
+      "ad8e9fe3bb3c785c204d02e2b46cf7b4",
+      "0b76ddd71333aa6265bb98baf1814a17"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "DOCX-EXAMPLE-01",
+    "document": "docx",
+    "question": "求中学生站立时对地面压强的例题在哪里？",
+    "question_type": "example_locate",
+    "expected_chapter": "第八章 压强和浮力",
+    "expected_page": null,
+    "expected_paragraph": 5670,
+    "expected_content_role": "example",
+    "evidence_quotes": [
+      "该中学生站立在水平地面上静止时对地面的压强是多大"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "94847d333fcf9050128ce263d21e3064"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "DOCX-EXAMPLE-02",
+    "document": "docx",
+    "question": "大连湾海底隧道例题中设计速度是多少？",
+    "question_type": "example_locate",
+    "expected_chapter": "第二章 机械运动",
+    "expected_page": null,
+    "expected_paragraph": 1608,
+    "expected_content_role": "example",
+    "evidence_quotes": [
+      "设计速度为60km/h"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "8459035374960c6d021745fc9beaf753"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "DOCX-TABLE-01",
+    "document": "docx",
+    "question": "熔点表中铁的熔点是多少摄氏度？",
+    "question_type": "table_data",
+    "expected_chapter": "第一章 物态及其变化",
+    "expected_page": null,
+    "expected_paragraph": null,
+    "expected_content_role": "table",
+    "evidence_quotes": [
+      "铁1538"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "8fd3121ce8745cbe42227663d9cf5117",
+      "082a81b7d5428f3cdfdc81a6ff0976fb"
+    ],
+    "ground_truth_method": "evidence_quote"
+  },
+  {
+    "question_id": "DOCX-TABLE-02",
+    "document": "docx",
+    "question": "停车距离表中行驶速度 45 km/h 对应的停车距离是多少米？",
+    "question_type": "table_data",
+    "expected_chapter": "第二章 机械运动",
+    "expected_page": null,
+    "expected_paragraph": null,
+    "expected_content_role": "table",
+    "evidence_quotes": [
+      "14591423"
+    ],
+    "relevance_grade": 2,
+    "expected_relevant_chunk_ids": [
+      "9cdf209646460107df93abe0fcdf62e8"
+    ],
+    "ground_truth_method": "evidence_quote"
+  }
+]

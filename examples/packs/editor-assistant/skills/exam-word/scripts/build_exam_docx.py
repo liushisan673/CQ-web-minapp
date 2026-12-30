@@ -233,6 +233,53 @@ def _session_output_path(output: Path) -> Path:
     return output
 
 
+def _resolve_figure_path(value: Any, base_dir: Path | None) -> Path:
+    raw_figure = str(value).replace("\\", "/")
+    if raw_figure.startswith("/work/"):
+        image_path = Path.cwd() / raw_figure[len("/work/"):]
+    else:
+        image_path = Path(str(value)).expanduser()
+    if not image_path.is_absolute():
+        roots = [Path.cwd()]
+        if base_dir is not None:
+            roots.append(base_dir)
+        image_path = next(
+            (root / image_path for root in roots if (root / image_path).is_file()),
+            roots[0] / image_path,
+        )
+    return image_path
+
+
+def _question_figures(question: dict[str, Any]) -> list[tuple[str, float]]:
+    """支持单图 ``figure`` 与多图 ``figures``（如课本插图 + 电路简笔图同题）。"""
+    entries: list[Any] = []
+    figure = question.get("figure")
+    if isinstance(figure, (list, tuple)):
+        entries.extend(figure)
+    elif figure:
+        entries.append(figure)
+    figures = question.get("figures")
+    if isinstance(figures, (list, tuple)):
+        entries.extend(figures)
+    elif figures:
+        entries.append(figures)
+    default_width = float(question.get("figureWidth") or 13.0)
+    result: list[tuple[str, float]] = []
+    for entry in entries:
+        if isinstance(entry, dict):
+            raw_path = str(entry.get("path") or entry.get("figure") or "").strip()
+            try:
+                width = float(entry.get("width") or entry.get("figureWidth") or default_width)
+            except (TypeError, ValueError):
+                width = default_width
+        else:
+            raw_path = str(entry or "").strip()
+            width = default_width
+        if raw_path:
+            result.append((raw_path, width))
+    return result[:6]
+
+
 def build(data: dict[str, Any], output: Path, template: Path | None, base_dir: Path | None = None) -> None:
     doc = Document(template) if template and template.exists() else Document()
     _clear_body(doc)
@@ -275,15 +322,8 @@ def build(data: dict[str, Any], output: Path, template: Path | None, base_dir: P
         stem = prefix + str(question.get("stem") or "")
         _paragraph(doc, stem)
 
-        figure = question.get("figure")
-        if figure:
-            image_path = Path(str(figure)).expanduser()
-            if not image_path.is_absolute():
-                roots = [Path.cwd()]
-                if base_dir is not None:
-                    roots.append(base_dir)
-                image_path = next((root / image_path for root in roots if (root / image_path).is_file()), roots[0] / image_path)
-            _add_figure(doc, image_path, float(question.get("figureWidth") or 13.0))
+        for figure_value, figure_width in _question_figures(question):
+            _add_figure(doc, _resolve_figure_path(figure_value, base_dir), figure_width)
 
         options = question.get("options")
         if qtype == "choice":

@@ -284,14 +284,44 @@ export type OrderRefund = {
   payment_transaction_id: string
   amount_cents: number
   status: string
+  review_status: string
   payment_refund_status: string
   credit_reclaim_status: string
   credit_reclaim_expected_micro: number
   credit_reclaim_actual_micro: number
   credit_reclaim_skipped_micro: number
+  credit_reclaim_tx_id?: string
+  credit_reclaim_error?: string
   reason: string
+  review_reason?: string
   reviewed_by: string
   reviewed_at: string
+  executed_by?: string
+  executed_at?: string
+  execute_reason?: string
+  origin?: string
+  initiator?: string
+  expires_at?: string
+  closed_at?: string
+  close_reason?: string
+  freeze_id?: string
+  channel?: string
+  channel_refund_no?: string
+  channel_refund_status?: string
+  channel_error_code?: string
+  channel_error_message?: string
+  channel_error_recoverable?: boolean
+  query_attempts?: number
+  recovery_attempts?: number
+  last_recovery_error?: string
+  recovery_exhausted?: boolean
+  calc_base_granted_micro?: number
+  calc_base_remaining_micro?: number
+  calc_gift_remaining_micro?: number
+  calc_paid_cents?: number
+  calc_refundable_cents?: number
+  calc_digest?: string
+  calc_snapshot?: Record<string, unknown>
   created_at: string
   updated_at: string
   completed_at: string
@@ -357,8 +387,161 @@ export type RefundReviewResult = {
   refund_id?: string
   payment_refund_status?: string
   credit_reclaim_status?: string
+  review_status?: string
   axis?: string
   detail?: string
+  refund?: Refund
+  preview?: RefundPreview
+}
+
+export type RefundPreview = {
+  status: string
+  detail?: string
+  order_id: string
+  order_status: string
+  paid_cents: number
+  already_refunded_cents?: number
+  paid_left_cents?: number
+  base_granted_micro: number
+  base_remaining_micro: number
+  gift_remaining_micro: number
+  refundable_cents: number
+  reclaim_expected_micro: number
+  digest: string
+  lot_id?: string
+  gift_lot_id?: string
+  active_refund_id?: string
+  active_refund_status?: string
+  order?: {
+    order_id: string
+    out_trade_no: string
+    status: string
+    amount_cents: number
+    currency: string
+    channel: string
+    package_snapshot?: OrderPackageSnapshot
+    paid_at?: string
+    created_at?: string
+    user_id?: string
+    account_id?: string
+  }
+}
+
+export type RefundEvent = {
+  event_id: string
+  event_type: string
+  from_status: string
+  to_status: string
+  actor: string
+  reason: string
+  detail: Record<string, unknown>
+  created_at: string
+}
+
+export type RefundTracking = {
+  order: null | {
+    order_id: string
+    out_trade_no: string
+    buyer_user_id: string
+    account_id: string
+    channel: string
+    amount_cents: number
+    currency: string
+    status: string
+    package_snapshot: OrderPackageSnapshot
+    created_at: string
+    paid_at: string
+    fulfilled_at: string
+  }
+  payment: null | {
+    transaction_id: string
+    channel: string
+    channel_trade_no: string
+    amount_cents: number
+    status: string
+    created_at: string
+    updated_at?: string
+  }
+  freeze: null | {
+    freeze_id: string
+    refund_id: string
+    order_id: string
+    wallet_id: string
+    lot_id: string
+    base_micro: number
+    status: string
+    created_at: string
+    updated_at: string
+    released_at: string
+    reclaimed_at: string
+  }
+  base_lot: null | Record<string, unknown>
+  gift_lot: null | Record<string, unknown>
+  calc_basis: {
+    formula: string
+    paid_cents: number
+    base_granted_micro: number
+    base_remaining_micro: number
+    gift_remaining_micro: number
+    refundable_cents: number
+    digest: string
+    snapshot: Record<string, unknown>
+  }
+  consumption_allocations: Array<{
+    allocation_id: string
+    lot_id: string
+    order_id: string
+    tx_id: string
+    ref_type: string
+    ref_id: string
+    amount_micro: number
+    created_at: string
+    lot_source: string
+    credit_kind: string
+  }>
+  reservation_lots: Array<{
+    reservation_id: string
+    lot_id: string
+    amount_micro: number
+    settled_micro: number
+    released_micro: number
+    created_at: string
+  }>
+  events: RefundEvent[]
+}
+
+export type RefundDetailResponse = {
+  refund: Refund
+  tracking: RefundTracking
+  expires_at: string
+  application_ttl_days: number
+}
+
+export type DeadLetterTask = {
+  source_type: 'background_job' | 'billing_outbox'
+  source_id: string
+  task_type: string
+  biz_key: string
+  payload: Record<string, unknown>
+  status: string
+  attempts: number
+  max_attempts: number
+  last_error: string
+  dead_letter_reason?: string
+  dead_letter_at?: string
+  created_at: string
+  updated_at: string
+  acknowledged?: null | { reason: string; handled_by: string; handled_at: string }
+  refund?: Refund
+  events?: Array<{
+    event_id: string
+    from_status: string
+    to_status: string
+    attempts: number
+    worker: string
+    detail: string
+    created_at: string
+  }>
 }
 
 // ------------------------------------------------------------------ 对账
@@ -601,12 +784,32 @@ export const billingOpsApi = {
     request<PaymentDetailResponse>(`/api/billing/ops/payments/${enc(transactionId)}`, { signal }),
 
   // 退款
-  listRefunds: (filters: { status?: string; user_id?: string; order_id?: string; page?: number; page_size?: number } = {}, signal?: AbortSignal) =>
+  listRefunds: (filters: {
+    status?: string
+    review_status?: string
+    payment_refund_status?: string
+    credit_reclaim_status?: string
+    origin?: string
+    user_id?: string
+    order_id?: string
+    page?: number
+    page_size?: number
+  } = {}, signal?: AbortSignal) =>
     request<{ items: Refund[]; total: number; page: number; page_size: number }>(
       `/api/billing/ops/refunds${toQuery(filters)}`, { signal },
     ),
+  previewRefund: (orderId: string, signal?: AbortSignal) =>
+    request<RefundPreview>(`/api/billing/ops/refunds/preview${toQuery({ order_id: orderId })}`, { signal }),
+  initiateRefund: (payload: { order_id: string; reason: string; preview_digest: string }, reason: string) =>
+    request<RefundReviewResult>('/api/billing/ops/refunds', {
+      method: 'POST', json: payload, headers: reasonHeaders(reason),
+    }),
   getRefund: (refundId: string, signal?: AbortSignal) =>
-    request<{ refund: Refund }>(`/api/billing/ops/refunds/${enc(refundId)}`, { signal }),
+    request<RefundDetailResponse>(`/api/billing/ops/refunds/${enc(refundId)}`, { signal }),
+  getRefundEvents: (refundId: string, signal?: AbortSignal) =>
+    request<{ refund_id: string; events: RefundEvent[] }>(
+      `/api/billing/ops/refunds/${enc(refundId)}/events`, { signal },
+    ),
   approveRefund: (refundId: string, reason: string) =>
     request<RefundReviewResult>(`/api/billing/ops/refunds/${enc(refundId)}/approve`, {
       method: 'POST', headers: reasonHeaders(reason),
@@ -615,10 +818,40 @@ export const billingOpsApi = {
     request<RefundReviewResult>(`/api/billing/ops/refunds/${enc(refundId)}/reject`, {
       method: 'POST', headers: reasonHeaders(reason),
     }),
+  executeRefund: (refundId: string, reason: string, previewDigest?: string) =>
+    request<RefundReviewResult>(`/api/billing/ops/refunds/${enc(refundId)}/execute`, {
+      method: 'POST',
+      json: previewDigest ? { preview_digest: previewDigest } : {},
+      headers: reasonHeaders(reason),
+    }),
   retryRefund: (refundId: string, reason: string) =>
     request<RefundReviewResult>(`/api/billing/ops/refunds/${enc(refundId)}/retry`, {
       method: 'POST', headers: reasonHeaders(reason),
     }),
+  cancelRefund: (refundId: string, reason: string) =>
+    request<RefundReviewResult>(`/api/billing/ops/refunds/${enc(refundId)}/cancel`, {
+      method: 'POST', headers: reasonHeaders(reason),
+    }),
+
+  // 死信任务
+  listDeadLetters: (filters: { source_type?: string; status?: string; page?: number; page_size?: number } = {}, signal?: AbortSignal) =>
+    request<{ items: DeadLetterTask[]; total: number; page: number; page_size: number }>(
+      `/api/billing/ops/dead-letters${toQuery(filters)}`, { signal },
+    ),
+  getDeadLetter: (sourceType: string, sourceId: string, signal?: AbortSignal) =>
+    request<{ task: DeadLetterTask }>(
+      `/api/billing/ops/dead-letters/${enc(sourceType)}/${enc(sourceId)}`, { signal },
+    ),
+  retryDeadLetter: (sourceType: string, sourceId: string, reason: string) =>
+    request<{ status: string; detail?: string; task?: DeadLetterTask }>(
+      `/api/billing/ops/dead-letters/${enc(sourceType)}/${enc(sourceId)}/retry`,
+      { method: 'POST', headers: reasonHeaders(reason) },
+    ),
+  ackDeadLetter: (sourceType: string, sourceId: string, payload: { reason: string }, reason: string) =>
+    request<{ status: string; detail?: string }>(
+      `/api/billing/ops/dead-letters/${enc(sourceType)}/${enc(sourceId)}/ack`,
+      { method: 'POST', json: payload, headers: reasonHeaders(reason) },
+    ),
 
   // 对账
   listReconciliations: (filters: { page?: number; page_size?: number } = {}, signal?: AbortSignal) =>

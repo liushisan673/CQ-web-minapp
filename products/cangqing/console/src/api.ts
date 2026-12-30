@@ -100,8 +100,11 @@ function query(params: object): string {
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const startedAt = performance.now()
+  // 控制台保留通用 Diff 审查：后端据此不自动接受最终交付文档（消费端才自动入库）。
+  const headers = new Headers(init?.headers || {})
+  if (!headers.has('X-CQ-Client')) headers.set('X-CQ-Client', 'console')
   try {
-    const response = await fetch(path, init)
+    const response = await fetch(path, { ...init, headers })
     const raw = await response.text()
     let data: unknown = null
     if (raw) {

@@ -191,6 +191,25 @@ def test_generate_last_allowed_call_disables_tools_and_requests_summary(monkeypa
     assert len(tool_calls_made) == 1
 
 
+def test_generate_final_turn_strips_raw_tool_markup(monkeypatch):
+    monkeypatch.delenv("CQ_MAX_TURNS", raising=False)
+
+    async def run_tool(tc: ToolCall):  # pragma: no cover - 不应调用工具
+        raise AssertionError("不应执行工具")
+
+    model = _CountingModel([ModelReply(
+        text='画图完成。\n<｜DSML｜ calls>\n<｜DSML｜ invoke name="project_write_file">机密内容',
+        tool_calls=[],
+    )])
+    ctx = _ctx(1, model, run_tool)
+    state = {"messages": [{"role": "user", "content": "hi"}]}
+    out = asyncio.run(generate_node(state, {"configurable": {"kernel_ctx": ctx}}))
+    content = out["messages"][-1]["content"]
+    assert content.startswith("画图完成。")
+    assert "DSML" not in content and "project_write_file" not in content
+    assert "上限 1 次" in content
+
+
 def test_generate_cap_fallback_when_already_at_limit(monkeypatch):
     monkeypatch.delenv("CQ_MAX_TURNS", raising=False)
     async def run_tool(tc: ToolCall):  # pragma: no cover - 不应调用工具

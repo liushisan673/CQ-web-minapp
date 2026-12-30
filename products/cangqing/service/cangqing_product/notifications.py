@@ -636,6 +636,13 @@ class AgentProfileIn(BaseModel):
     reason: str | None = Field(default=None, max_length=500)
 
 
+class AgentProfileMetaIn(BaseModel):
+    summary: str | None = Field(default=None, max_length=500)
+    visible_clients: list[str] | None = None
+    route_visibility_meta: dict[str, Any] | None = None
+    reason: str | None = Field(default=None, max_length=500)
+
+
 class EmergencyIn(BaseModel):
     reason: str = Field(min_length=1, max_length=500)
 
@@ -1501,7 +1508,8 @@ def create_notification_router() -> APIRouter:
             return error
         rows = db.query(
             "SELECT employee_id, listing_status, safety_status, active_version_id, "
-            "published_at, suspended_at, suspended_reason, created_at, updated_at "
+            "published_at, suspended_at, suspended_reason, created_at, updated_at, "
+            "summary, visible_clients_json, route_visibility_meta_json, updated_by "
             "FROM ops_agent_profile WHERE employee_id = ? LIMIT 1",
             (employee_id,),
         )
@@ -1509,12 +1517,97 @@ def create_notification_router() -> APIRouter:
             return JSONResponse({
                 "employee_id": employee_id, "listing_status": "draft",
                 "safety_status": "normal", "active_version_id": "",
+                "summary": "", "visible_clients": ["web", "miniapp", "wechat_channel"],
+                "route_visibility_meta": {}, "updated_by": "",
             })
-        return JSONResponse(dict(zip(
+        item = dict(zip(
             ("employee_id", "listing_status", "safety_status", "active_version_id",
-             "published_at", "suspended_at", "suspended_reason", "created_at", "updated_at"),
+             "published_at", "suspended_at", "suspended_reason", "created_at", "updated_at",
+             "summary", "visible_clients_json", "route_visibility_meta_json", "updated_by"),
             rows[0],
-        )))
+        ))
+        item["summary"] = str(item.get("summary") or "")
+        item["visible_clients"] = _json_loads(item.pop("visible_clients_json", "[]"), [])
+        item["route_visibility_meta"] = _json_loads(item.pop("route_visibility_meta_json", "{}"), {})
+        return JSONResponse(item)
+
+    @router.patch("/api/ops/agents/{employee_id}/profile")
+    async def ops_patch_agent_profile_meta(
+        employee_id: str, body: AgentProfileMetaIn, request: Request,
+    ) -> JSONResponse:
+        db = _db("default")
+        session, reason, error = _ops_write_guard(db, request, "ops.agent.manage")
+        if error is not None:
+            return error
+        assert session is not None
+        updates: dict[str, Any] = {}
+        if body.summary is not None:
+            updates["summary"] = body.summary.strip()[:500]
+        if body.visible_clients is not None:
+            allowed = {"web", "miniapp", "wechat_channel"}
+            if not isinstance(body.visible_clients, list) or any(
+                item not in allowed for item in body.visible_clients
+            ):
+                return JSONResponse(
+                    {"detail": "visible_clients 仅支持 web|miniapp|wechat_channel"},
+                    status_code=400,
+                )
+            updates["visible_clients_json"] = json.dumps(
+                list(dict.fromkeys(body.visible_clients)), ensure_ascii=False,
+            )
+        if body.route_visibility_meta is not None:
+            meta = body.route_visibility_meta
+            if not isinstance(meta, dict) or len(json.dumps(meta, ensure_ascii=False)) > 2048:
+                return JSONResponse({"detail": "route_visibility_meta 须为不超过 2KB 的对象"},
+                                    status_code=400)
+            unknown = set(meta.keys()) - {"tier", "capabilities", "route_enabled", "notes", "keywords"}
+            if unknown:
+                return JSONResponse(
+                    {"detail": f"route_visibility_meta 含不支持键：{', '.join(sorted(unknown))}"},
+                    status_code=400,
+                )
+            updates["route_visibility_meta_json"] = json.dumps(meta, ensure_ascii=False)
+        if not updates:
+            return JSONResponse({"detail": "没有可更新的字段"}, status_code=400)
+        rows = db.query(
+            "SELECT listing_status, safety_status, active_version_id, published_at, suspended_at, "
+            "suspended_reason FROM ops_agent_profile WHERE employee_id = ? LIMIT 1",
+            (employee_id,),
+        )
+        if rows:
+            listing, safety, active_version, published_at, suspended_at, suspended_reason = rows[0]
+        else:
+            listing, safety, active_version, published_at, suspended_at, suspended_reason = (
+                "draft", "normal", "", None, None, "",
+            )
+        now_iso = _iso()
+        updates["updated_by"] = session["account"]["username"]
+        updates["updated_at"] = now_iso
+        sets = ", ".join(f"{key} = ?" for key in updates)
+        if rows:
+            db.execute(
+                f"UPDATE ops_agent_profile SET {sets} WHERE employee_id = ?",
+                (*updates.values(), employee_id),
+            )
+        else:
+            db.execute(
+                "INSERT INTO ops_agent_profile (employee_id, tenant_id, listing_status, safety_status, "
+                "active_version_id, published_at, suspended_at, suspended_reason, created_at, "
+                "updated_at, summary, visible_clients_json, route_visibility_meta_json, updated_by) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    employee_id, db.tenant_id, listing, safety, active_version,
+                    published_at, suspended_at, suspended_reason, now_iso, now_iso,
+                    updates.get("summary", ""),
+                    updates.get("visible_clients_json", '["web","miniapp","wechat_channel"]'),
+                    updates.get("route_visibility_meta_json", "{}"),
+                    updates["updated_by"],
+                ),
+            )
+        _ops_audit(db, request, session, action="ops.agent.profile_update",
+                   target_type="agent_profile", target_id=employee_id, reason=reason,
+                   after={"changed_fields": sorted(k for k in updates if k not in ("updated_at", "updated_by"))})
+        return JSONResponse({"employee_id": employee_id, "updated": True})
 
     @router.post("/api/ops/agents/{employee_id}/publish-version")
     async def ops_publish_agent_version(employee_id: str, body: AgentProfileIn, request: Request) -> JSONResponse:
@@ -1526,18 +1619,15 @@ def create_notification_router() -> APIRouter:
         profile = db.query("SELECT safety_status FROM ops_agent_profile WHERE employee_id = ?", (employee_id,))
         if profile and profile[0][0] == "emergency_suspended":
             return JSONResponse({"detail": "紧急停用中禁止发布版本"}, status_code=409)
-        max_ver = db.query(
-            "SELECT COALESCE(MAX(version_no), 0) FROM agent_version WHERE tenant_id = ? AND employee_id = ?",
-            (db.tenant_id, employee_id),
-        )[0][0]
-        version_id = uuid.uuid4().hex
-        now_iso = _iso()
-        db.execute(
-            "INSERT INTO agent_version (id, tenant_id, employee_id, version_no, snapshot_hash, "
-            "config_hash, status, created_by, created_at) VALUES (?,?,?,?,?,?, 'active', ?,?)",
-            (version_id, db.tenant_id, employee_id, int(max_ver) + 1,
-             uuid.uuid4().hex, uuid.uuid4().hex, session["account"]["username"], now_iso),
+        from cangqing_product.auto_routing import create_agent_version_snapshot
+
+        snapshot = create_agent_version_snapshot(
+            db, db.tenant_id, employee_id=employee_id,
+            created_by=session["account"]["username"],
         )
+        assert snapshot is not None
+        version_id = snapshot["version_id"]
+        now_iso = _iso()
         db.execute(
             "INSERT INTO ops_agent_profile (employee_id, tenant_id, listing_status, safety_status, "
             "active_version_id, published_at, suspended_at, suspended_reason, created_at, updated_at) "
@@ -1549,8 +1639,11 @@ def create_notification_router() -> APIRouter:
         )
         _ops_audit(db, request, session, action="ops.agent.publish_version",
                    target_type="agent_profile", target_id=employee_id, reason=reason,
-                   after={"version_id": version_id, "listing_status": body.listing_status})
+                   after={"version_id": version_id, "version_no": snapshot["version_no"],
+                          "snapshot_hash": snapshot["snapshot_hash"],
+                          "listing_status": body.listing_status})
         return JSONResponse({"employee_id": employee_id, "version_id": version_id,
+                             "version_no": snapshot["version_no"],
                              "listing_status": body.listing_status, "safety_status": "normal"})
 
     @router.post("/api/ops/agents/{employee_id}/emergency-suspend")

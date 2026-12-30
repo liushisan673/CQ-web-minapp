@@ -1,0 +1,111 @@
+{
+  "env": {
+    "captured_at": "2026-12-30 12:00:14",
+    "os": "Windows-11-10.0.26300-SP0",
+    "python": "3.14.6",
+    "cpu_note": "Intel(R) Core(TM) Ultra 5 225 / 10 cores / 10 logical processors (Win32_Processor)",
+    "packages": {
+      "onnxruntime": "1.32.0",
+      "rapidocr-onnxruntime": "1.2.3",
+      "chromadb": "1.5.9",
+      "pypdf": "7.4.2",
+      "pypdfium2": "5.16.1",
+      "python-docx": "1.2.0",
+      "openpyxl": "3.1.5",
+      "numpy": "2.5.5",
+      "tokenizers": "0.23.3",
+      "psycopg": "3.3.10"
+    },
+    "models": {
+      "all-MiniLM-L6-v2": "D:\\project\\cangqing-platform\\products\\cangqing\\deploy\\models\\all-MiniLM-L6-v2\\onnx",
+      "BAAI/bge-small-zh-v1.5": "D:\\project\\cangqing-platform\\.runtime\\models\\bge-small-zh-v1.5\\onnx"
+    },
+    "params": {
+      "CQ_KB_ONNX_THREADS": "(unset/auto)",
+      "CQ_KB_OCR_CONCURRENCY": "(default=1)",
+      "CQ_KB_EMBED_BATCH_SIZE": "(default=32)",
+      "CQ_BACKGROUND_JOB_CONCURRENCY": "(default=2)",
+      "CQ_KB_OCR_DPI": "(default=160)",
+      "CQ_KB_CHUNK_TARGET_CHARS": "260",
+      "CQ_KB_CHUNK_MAX_CHARS": "330",
+      "CQ_O5_KNOWLEDGE_MAX_PDF_PAGES": "600",
+      "CQ_KB_PDF_ENGINE": "auto",
+      "MinerU": "not deployed / not configured"
+    }
+  },
+  "sample": {
+    "file_name": "pdf_resume_p20_79.pdf",
+    "file_size": 3434151,
+    "pages": 60
+  },
+  "killed_state": {
+    "killed_at_seconds": 12.22,
+    "status": "embedding",
+    "stage": "embedding",
+    "progress": 58,
+    "structured_ref": "t/default/s/e3fc5e7fb10046a5abb2c96b61d0b0b6/kb/2b1e9eddfa97446d8346d231c8bc0faa/d/54ddcbea0c874d86a82dccdfe467f7b2/v/ee4265954fab4320beb4d392cfbd3262/artifacts/structured-v2.json",
+    "chunk_count": 174,
+    "embedding_count": 32,
+    "vector_indexed_count": 32,
+    "fts_indexed_count": 0,
+    "attempt": 1,
+    "parser_result_stages_done": [
+      "structured",
+      "chunked"
+    ]
+  },
+  "structured_artifact_readable": true,
+  "structured_artifact_bytes": 197110,
+  "resume": {
+    "outcome": {
+      "status": "succeeded",
+      "retrieval_health": "healthy",
+      "chunk_count": 174,
+      "embedding_count": 174,
+      "vector_indexed_count": 174,
+      "fts_indexed_count": 174
+    },
+    "resume_seconds": 9.77,
+    "resources": {
+      "wall_s": 9.775,
+      "cpu_s": 62.312,
+      "cpu_percent_avg": 637.5,
+      "peak_rss_mb": 1549.24,
+      "avg_rss_mb": 1247.84,
+      "samples": 46
+    },
+    "status": "succeeded",
+    "chunk_count": 174,
+    "embedding_count": 174,
+    "vector_indexed_count": 174,
+    "fts_indexed_count": 174,
+    "retrieval_health": "healthy",
+    "error_code": null,
+    "stages_done": [
+      "structured",
+      "chunked",
+      "embedded",
+      "indexed"
+    ],
+    "structured_ref_unchanged": true,
+    "db_chunk_rows": 174,
+    "chroma_vectors": 174,
+    "fts_rows": 174,
+    "chunks_not_duplicated": true,
+    "vectors_equal_chunks": true,
+    "fts_equal_chunks": true
+  },
+  "baseline_full_ingest": {
+    "process_seconds": 13.034,
+    "status": "succeeded",
+    "chunk_count": 174,
+    "stages_done": [
+      "structured",
+      "chunked",
+      "embedded",
+      "indexed"
+    ]
+  },
+  "resume_saved_seconds_vs_baseline": 3.26,
+  "note": "子进程在结构化产物与分片落库后、embedding 进行中被强制终止；恢复在同一 run 上重入，复用 structured_ref 与已完成分片。"
+}

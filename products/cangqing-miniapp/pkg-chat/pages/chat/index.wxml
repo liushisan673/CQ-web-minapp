@@ -75,7 +75,7 @@
           </view>
 
           <view wx:if="{{item.artifacts && item.artifacts.length > 0}}" class="chat-artifacts">
-            <view wx:for="{{item.artifacts}}" wx:for-item="file" wx:for-index="fileIndex" wx:key="path" class="chat-artifact-card">
+            <view wx:for="{{item.artifacts}}" wx:for-item="file" wx:for-index="fileIndex" wx:key="path" class="chat-artifact-card" hover-class="cq-mini-pressed" data-path="{{file.path}}" bindtap="handleAttachmentTap">
               <view class="chat-artifact-card__icon">件</view>
               <text class="chat-artifact-card__name">{{file.name}}</text>
             </view>

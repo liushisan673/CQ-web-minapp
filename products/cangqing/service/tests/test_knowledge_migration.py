@@ -85,7 +85,7 @@ def test_legacy_data_migrated_to_chroma_and_fts(db) -> None:
     state = states[0]
     assert state["collection"] == "emp-1"
     assert state["backend"] == "chroma"
-    assert state["embedding_model"] == "all-MiniLM-L6-v2"
+    assert state["embedding_model"] == "BAAI/bge-small-zh-v1.5"
     assert state["status"] == "ready"
     assert state["indexed_docs"] >= 1
     assert state["indexed_chunks"] >= 1

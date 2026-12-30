@@ -74,9 +74,12 @@ if (-not $env:CQ_CONSOLE_DIST) {
 if (-not $env:CQ_TRUST_TENANT_HEADER) { $env:CQ_TRUST_TENANT_HEADER = "1" }
 if (-not $env:CQ_TRUST_GATEWAY_HEADERS) { $env:CQ_TRUST_GATEWAY_HEADERS = "1" }
 if (-not $env:CQ_DATA_DIR) { $env:CQ_DATA_DIR = Join-Path $runtime "data" }
-# 知识库（docs/86）：本地 ONNX 模型 + Chroma 目录；模型目录留空时按仓库部署目录解析。
-if (-not $env:CQ_KB_MODEL_DIR) { $env:CQ_KB_MODEL_DIR = Join-Path $product "deploy\models\all-MiniLM-L6-v2\onnx" }
-if (-not $env:CQ_CHROMA_DIR) { $env:CQ_CHROMA_DIR = Join-Path $env:CQ_DATA_DIR "chroma" }
+# 知识库（docs/86）：本地 ONNX 模型 + Chroma 目录。
+# 不再强制 CQ_KB_MODEL_DIR 指向旧 all-MiniLM（384 维），模型目录按控制台 Embedding 配置自动解析为
+# deploy/models/<model>/onnx；如确需覆盖，请在 .runtime/cangqing/local.env 显式配置 CQ_KB_MODEL_DIR。
+# 不再强制 CQ_CHROMA_DIR 指向 data/chroma：由 chroma_store 按 CQ_CHROMA_DIR > SQLite 同目录 chroma/ >
+# CQ_DATA_DIR/chroma 解析（本地 SQLite 即 .runtime/cangqing/chroma），避免与历史索引目录分裂。
+# 如确需覆盖，请在 .runtime/cangqing/local.env 显式配置 CQ_CHROMA_DIR。
 # 显式传入 CQ_DB_URL（例如 postgresql://...）时必须保留；密码只走环境变量，
 # 不写入本脚本。未设置时沿用 SQLite 默认库。
 if (-not $env:CQ_DB_URL) {

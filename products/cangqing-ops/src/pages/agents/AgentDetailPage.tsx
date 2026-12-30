@@ -23,12 +23,16 @@ import { errorMessage } from '../../api/client'
 import {
   opsAgentsApi,
   type OpsAgentDetail,
+  type OpsAgentProfile,
   type OpsSkill,
+  type OpsSkillGeneration,
+  type OpsSkillMarketItem,
   type OpsSkillRevision,
   type OpsSkillTestRun,
 } from '../../api/opsAgents'
 import { useAuth } from '../../auth/AuthContext'
 import ErrorState from '../../components/common/ErrorState'
+import SensitiveAction from '../../components/sensitive/SensitiveAction'
 import { navigate } from '../../router/hash'
 import { formatDateTime } from '../../utils/format'
 import {
@@ -73,12 +77,51 @@ export default function AgentDetailPage({ employeeId }: { employeeId: string }) 
   const { message } = App.useApp()
   const { hasPerm } = useAuth()
   const canManage = hasPerm('ops.agent.manage')
+  const canEmergency = hasPerm('ops.agent.emergency_manage')
 
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<unknown>(null)
   const [detail, setDetail] = useState<OpsAgentDetail | null>(null)
+  const [profile, setProfile] = useState<OpsAgentProfile | null>(null)
   const [skills, setSkills] = useState<OpsSkill[]>([])
   const [activeTab, setActiveTab] = useState('prompt')
+
+  const [metaOpen, setMetaOpen] = useState(false)
+  const [metaSaving, setMetaSaving] = useState(false)
+  const [metaSummary, setMetaSummary] = useState('')
+  const [metaClients, setMetaClients] = useState<string[]>(['web', 'miniapp', 'wechat_channel'])
+  const [metaJson, setMetaJson] = useState('{}')
+  const [metaReason, setMetaReason] = useState('')
+  const [publishOpen, setPublishOpen] = useState(false)
+  const [publishListing, setPublishListing] = useState('listed')
+  const [publishReason, setPublishReason] = useState('')
+  const [publishSaving, setPublishSaving] = useState(false)
+
+  const [marketOpen, setMarketOpen] = useState(false)
+  const [marketLoading, setMarketLoading] = useState(false)
+  const [marketItems, setMarketItems] = useState<OpsSkillMarketItem[]>([])
+
+  const [genOpen, setGenOpen] = useState(false)
+  const [genLoading, setGenLoading] = useState(false)
+  const [genSource, setGenSource] = useState('')
+  const [generations, setGenerations] = useState<OpsSkillGeneration[]>([])
+
+  const [depsOpen, setDepsOpen] = useState(false)
+  const [depsSkill, setDepsSkill] = useState<OpsSkill | null>(null)
+  const [depsText, setDepsText] = useState('')
+  const [depsReason, setDepsReason] = useState('')
+
+  const [overridesOpen, setOverridesOpen] = useState(false)
+  const [overridesSkill, setOverridesSkill] = useState<OpsSkill | null>(null)
+  const [overridesList, setOverridesList] = useState<Record<string, unknown>[]>([])
+  const [overrideUserId, setOverrideUserId] = useState('')
+  const [overrideInstruction, setOverrideInstruction] = useState('')
+  const [overrideEnabled, setOverrideEnabled] = useState(true)
+  const [overrideReason, setOverrideReason] = useState('')
+
+  const [testRunsOpen, setTestRunsOpen] = useState(false)
+  const [testRunsSkill, setTestRunsSkill] = useState<OpsSkill | null>(null)
+  const [testRuns, setTestRuns] = useState<OpsSkillTestRun[]>([])
 
   const [capabilityDraft, setCapabilityDraft] = useState('')
   const [promptDraft, setPromptDraft] = useState('')
@@ -120,12 +163,14 @@ export default function AgentDetailPage({ employeeId }: { employeeId: string }) 
       setLoading(true)
       setError(null)
       try {
-        const [detailResult, skillResult] = await Promise.all([
+        const [detailResult, skillResult, profileResult] = await Promise.all([
           opsAgentsApi.detail(employeeId, signal),
           opsAgentsApi.listSkills(employeeId, signal),
+          opsAgentsApi.profile(employeeId, signal).catch(() => null),
         ])
         applyDetail(detailResult)
         setSkills(skillResult.items ?? [])
+        if (profileResult) setProfile(profileResult)
       } catch (err) {
         if (signal?.aborted) return
         setError(err)
@@ -369,6 +414,216 @@ export default function AgentDetailPage({ employeeId }: { employeeId: string }) 
     }
   }
 
+  const reloadProfile = useCallback(async () => {
+    try {
+      const result = await opsAgentsApi.profile(employeeId)
+      setProfile(result)
+    } catch {
+      /* 只读治理信息加载失败不阻断详情页 */
+    }
+  }, [employeeId])
+
+  function openMetaEditor() {
+    const current = profile
+    setMetaSummary(current?.summary || '')
+    setMetaClients(current?.visible_clients?.length ? current.visible_clients : ['web', 'miniapp', 'wechat_channel'])
+    setMetaJson(JSON.stringify(current?.route_visibility_meta || {}, null, 2))
+    setMetaReason('')
+    setMetaOpen(true)
+  }
+
+  async function handleSaveMeta() {
+    const reason = metaReason.trim()
+    if (!reason) {
+      message.warning('请填写操作原因')
+      return
+    }
+    let meta: Record<string, unknown>
+    try {
+      meta = JSON.parse(metaJson || '{}') as Record<string, unknown>
+    } catch {
+      message.error('路由可见性元数据须为合法 JSON 对象')
+      return
+    }
+    if (!meta || typeof meta !== 'object' || Array.isArray(meta)) {
+      message.error('路由可见性元数据须为 JSON 对象')
+      return
+    }
+    setMetaSaving(true)
+    try {
+      await opsAgentsApi.updateProfile(
+        employeeId,
+        { summary: metaSummary, visible_clients: metaClients, route_visibility_meta: meta },
+        reason,
+      )
+      message.success('运营元数据已保存')
+      setMetaOpen(false)
+      await reloadProfile()
+    } catch (err) {
+      message.error(errorMessage(err, '保存运营元数据失败'))
+    } finally {
+      setMetaSaving(false)
+    }
+  }
+
+  async function handlePublishVersion() {
+    const reason = publishReason.trim()
+    if (!reason) {
+      message.warning('请填写操作原因')
+      return
+    }
+    setPublishSaving(true)
+    try {
+      const result = await opsAgentsApi.publishVersion(employeeId, publishListing, reason)
+      message.success(`已发布独立版本 v${result.version_no ?? ''}（快照不含密钥）`)
+      setPublishOpen(false)
+      await reloadProfile()
+    } catch (err) {
+      message.error(errorMessage(err, '发布版本失败'))
+    } finally {
+      setPublishSaving(false)
+    }
+  }
+
+  async function openMarket() {
+    setMarketOpen(true)
+    setMarketLoading(true)
+    try {
+      const result = await opsAgentsApi.skillMarket()
+      setMarketItems(result.items ?? [])
+    } catch (err) {
+      message.error(errorMessage(err, '加载技能市场失败'))
+      setMarketItems([])
+    } finally {
+      setMarketLoading(false)
+    }
+  }
+
+  async function openGenerations() {
+    setGenOpen(true)
+    setGenLoading(true)
+    try {
+      const result = await opsAgentsApi.generations(employeeId)
+      setGenerations(result.items ?? [])
+    } catch (err) {
+      message.error(errorMessage(err, '加载技能生成记录失败'))
+      setGenerations([])
+    } finally {
+      setGenLoading(false)
+    }
+  }
+
+  async function handleGenerateSkill() {
+    const source = genSource.trim()
+    if (!source) {
+      message.warning('请输入用于生成技能的说明文本')
+      return
+    }
+    setGenLoading(true)
+    try {
+      await opsAgentsApi.generateSkill(employeeId, source, '运营端生成技能草稿')
+      message.success('已提交生成，待审批')
+      setGenSource('')
+      const result = await opsAgentsApi.generations(employeeId)
+      setGenerations(result.items ?? [])
+    } catch (err) {
+      message.error(errorMessage(err, '生成技能失败'))
+    } finally {
+      setGenLoading(false)
+    }
+  }
+
+  async function openDependencies(skill: OpsSkill) {
+    setDepsSkill(skill)
+    setDepsOpen(true)
+    setDepsText('')
+    setDepsReason('')
+    try {
+      const result = await opsAgentsApi.skillDependencies(employeeId, skill.id)
+      const names = (result.items || [])
+        .map((item) => String(item.depends_on ?? item.name ?? item.skill_id ?? ''))
+        .filter(Boolean)
+      setDepsText(names.join('\n'))
+    } catch (err) {
+      message.error(errorMessage(err, '加载技能依赖失败'))
+    }
+  }
+
+  async function saveDependencies() {
+    if (!depsSkill) return
+    const reason = depsReason.trim()
+    if (!reason) {
+      message.warning('请填写操作原因')
+      return
+    }
+    const dependsOn = depsText.split(/[\n,，]/).map((item) => item.trim()).filter(Boolean)
+    try {
+      await opsAgentsApi.updateSkillDependencies(employeeId, depsSkill.id, dependsOn, reason)
+      message.success('技能依赖已保存')
+      setDepsOpen(false)
+    } catch (err) {
+      message.error(errorMessage(err, '保存技能依赖失败'))
+    }
+  }
+
+  async function openOverrides(skill: OpsSkill) {
+    setOverridesSkill(skill)
+    setOverridesOpen(true)
+    setOverrideUserId('')
+    setOverrideInstruction('')
+    setOverrideEnabled(true)
+    setOverrideReason('')
+    try {
+      const result = await opsAgentsApi.skillOverrides(employeeId, skill.id)
+      setOverridesList(result.items || [])
+    } catch (err) {
+      message.error(errorMessage(err, '加载用户覆盖失败'))
+      setOverridesList([])
+    }
+  }
+
+  async function saveOverride() {
+    if (!overridesSkill) return
+    const reason = overrideReason.trim()
+    if (!overrideUserId.trim()) {
+      message.warning('请输入用户 ID')
+      return
+    }
+    if (!reason) {
+      message.warning('请填写操作原因')
+      return
+    }
+    try {
+      await opsAgentsApi.updateSkillOverride(
+        employeeId,
+        overridesSkill.id,
+        {
+          user_id: overrideUserId.trim(),
+          enabled: overrideEnabled,
+          instruction: overrideInstruction.trim() || null,
+        },
+        reason,
+      )
+      message.success('用户覆盖已保存')
+      const result = await opsAgentsApi.skillOverrides(employeeId, overridesSkill.id)
+      setOverridesList(result.items || [])
+    } catch (err) {
+      message.error(errorMessage(err, '保存用户覆盖失败'))
+    }
+  }
+
+  async function openTestRuns(skill: OpsSkill) {
+    setTestRunsSkill(skill)
+    setTestRunsOpen(true)
+    setTestRuns([])
+    try {
+      const result = await opsAgentsApi.testRuns(employeeId, skill.id)
+      setTestRuns(result.items ?? [])
+    } catch (err) {
+      message.error(errorMessage(err, '加载测试历史失败'))
+    }
+  }
+
   if (loading && !detail) {
     return (
       <div className="cq-ops-page">
@@ -472,6 +727,19 @@ export default function AgentDetailPage({ employeeId }: { employeeId: string }) 
           <Button type="link" size="small" onClick={() => openTest(skill)}>
             测试
           </Button>
+          <Button type="link" size="small" onClick={() => void openTestRuns(skill)}>
+            测试历史
+          </Button>
+          {canManage && (
+            <>
+              <Button type="link" size="small" onClick={() => void openDependencies(skill)}>
+                依赖
+              </Button>
+              <Button type="link" size="small" onClick={() => void openOverrides(skill)}>
+                覆盖
+              </Button>
+            </>
+          )}
           <Button type="link" size="small" onClick={() => void openHistory(skill)}>
             历史
           </Button>
@@ -621,6 +889,88 @@ export default function AgentDetailPage({ employeeId }: { employeeId: string }) 
         />
       </Card>
 
+      <Card
+        title="治理与版本绑定（T-10）"
+        extra={
+          <div className="cq-ops-row">
+            {canManage && (
+              <Button size="small" onClick={() => void openMetaEditor()}>
+                编辑运营元数据
+              </Button>
+            )}
+            {canManage && (
+              <Button size="small" onClick={() => { setPublishListing('listed'); setPublishReason(''); setPublishOpen(true) }}>
+                发布独立版本
+              </Button>
+            )}
+            {canEmergency && profile?.safety_status !== 'emergency_suspended' && (
+              <SensitiveAction
+                buttonText="紧急停用"
+                title={`紧急停用 · ${displayName}`}
+                description="最高优先级安全停用：取消活跃 Run、禁止新 Run/resume；普通配置不可覆盖；需独立权限、二次验证与原因。"
+                impact="立即阻断该智能体的执行与路由选择；解除后不自动上架。"
+                danger
+                size="small"
+                onConfirm={async (reason) => {
+                  await opsAgentsApi.emergencySuspend(employeeId, reason)
+                  message.success('已紧急停用')
+                  await Promise.all([reloadProfile(), reloadDetail()])
+                }}
+              />
+            )}
+            {canEmergency && profile?.safety_status === 'emergency_suspended' && (
+              <SensitiveAction
+                buttonText="解除紧急停用"
+                title={`解除紧急停用 · ${displayName}`}
+                description="解除后安全状态恢复 normal，但不会自动上架（listing_status 保持暂停/原非发布状态）。"
+                impact="解除后仍需运营人员单独发布版本/上架。"
+                size="small"
+                onConfirm={async (reason) => {
+                  await opsAgentsApi.emergencyResume(employeeId, reason)
+                  message.success('已解除紧急停用（未自动上架）')
+                  await Promise.all([reloadProfile(), reloadDetail()])
+                }}
+              />
+            )}
+          </div>
+        }
+      >
+        <Descriptions
+          size="small"
+          column={2}
+          items={[
+            { key: 'listing_status', label: '上架状态', children: profile?.listing_status || 'draft' },
+            {
+              key: 'safety_status',
+              label: '安全状态',
+              children:
+                profile?.safety_status === 'emergency_suspended'
+                  ? <Tag color="red">紧急停用</Tag>
+                  : <Tag color="green">{profile?.safety_status || 'normal'}</Tag>,
+            },
+            {
+              key: 'active_version',
+              label: '当前发布版本',
+              children: profile?.active_version_id ? profile.active_version_id : '尚未发布独立版本',
+            },
+            {
+              key: 'visible_clients',
+              label: '适用端',
+              children: (profile?.visible_clients || ['web', 'miniapp', 'wechat_channel']).join(', '),
+            },
+            { key: 'summary', label: '内部摘要', children: profile?.summary || '—' },
+            {
+              key: 'published_at',
+              label: '发布/更新时间',
+              children: formatDateTime(profile?.updated_at || profile?.published_at || ''),
+            },
+            ...(profile?.suspended_reason
+              ? [{ key: 'suspended_reason', label: '停用原因', children: profile.suspended_reason, span: 2 }]
+              : []),
+          ]}
+        />
+      </Card>
+
       <Tabs
         activeKey={activeTab}
         onChange={setActiveTab}
@@ -722,6 +1072,12 @@ export default function AgentDetailPage({ employeeId }: { employeeId: string }) 
                           }}
                         >
                           导入技能
+                        </Button>
+                        <Button size="small" onClick={() => void openMarket()}>
+                          技能市场
+                        </Button>
+                        <Button size="small" onClick={() => void openGenerations()}>
+                          AI 生成
                         </Button>
                       </>
                     )}
@@ -884,6 +1240,303 @@ export default function AgentDetailPage({ employeeId }: { employeeId: string }) 
           dataSource={revisions}
           pagination={false}
           locale={{ emptyText: '暂无历史版本' }}
+        />
+      </Modal>
+
+      <Modal
+        open={metaOpen}
+        title="编辑运营元数据"
+        okText="保存"
+        cancelText="取消"
+        confirmLoading={metaSaving}
+        onCancel={() => setMetaOpen(false)}
+        onOk={() => void handleSaveMeta()}
+        destroyOnHidden
+      >
+        <div className="cq-ops-stack">
+          <div>
+            <div className="cq-ops-muted">内部摘要（不对消费端展示）</div>
+            <Input.TextArea rows={2} maxLength={500} value={metaSummary} onChange={(e) => setMetaSummary(e.target.value)} />
+          </div>
+          <div>
+            <div className="cq-ops-muted">适用端</div>
+            <Select
+              mode="multiple"
+              style={{ width: '100%' }}
+              value={metaClients}
+              onChange={(value) => setMetaClients(value as string[])}
+              options={[
+                { value: 'web', label: 'Web' },
+                { value: 'miniapp', label: '小程序' },
+                { value: 'wechat_channel', label: '微信 AI 渠道' },
+              ]}
+            />
+          </div>
+          <div>
+            <div className="cq-ops-muted">路由可见性元数据（内部白名单字段 JSON：tier/capabilities/route_enabled/notes/keywords）</div>
+            <Input.TextArea rows={5} className="cq-ops-code-input" value={metaJson} onChange={(e) => setMetaJson(e.target.value)} />
+          </div>
+          <div>
+            <div className="cq-ops-muted">操作原因（必填）</div>
+            <Input maxLength={200} value={metaReason} onChange={(e) => setMetaReason(e.target.value)} />
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={publishOpen}
+        title="发布独立版本（快照完整、无密钥；不合并版本行）"
+        okText="发布"
+        cancelText="取消"
+        confirmLoading={publishSaving}
+        onCancel={() => setPublishOpen(false)}
+        onOk={() => void handlePublishVersion()}
+        destroyOnHidden
+      >
+        <div className="cq-ops-stack">
+          <p className="cq-ops-form-hint">
+            发布将生成新的 agent_version 与脱敏快照（密钥/凭证字段被剔除），新会话绑定当前 active 版本，历史会话不自动切换。
+          </p>
+          <div>
+            <div className="cq-ops-muted">发布后的上架状态</div>
+            <Select
+              style={{ width: '100%' }}
+              value={publishListing}
+              onChange={setPublishListing}
+              options={[
+                { value: 'listed', label: 'listed（上架，可被自动路由选中）' },
+                { value: 'draft', label: 'draft（草稿，不被路由选中）' },
+                { value: 'delisted', label: 'delisted（下架，不被路由选中）' },
+              ]}
+            />
+          </div>
+          <div>
+            <div className="cq-ops-muted">操作原因（必填）</div>
+            <Input maxLength={200} value={publishReason} onChange={(e) => setPublishReason(e.target.value)} />
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={marketOpen}
+        title="技能市场"
+        footer={null}
+        width={820}
+        onCancel={() => setMarketOpen(false)}
+        destroyOnHidden
+      >
+        <Table<OpsSkillMarketItem>
+          rowKey={(item) => String(item.market_id || item.id || item.name || Math.random())}
+          size="small"
+          loading={marketLoading}
+          pagination={{ pageSize: 8, hideOnSinglePage: true }}
+          dataSource={marketItems}
+          columns={[
+            { title: '名称', dataIndex: 'name', width: 180 },
+            { title: '分类', dataIndex: 'category', width: 100 },
+            { title: '描述', dataIndex: 'description' },
+            { title: '状态', dataIndex: 'status', width: 90 },
+            {
+              title: '操作',
+              key: 'actions',
+              width: 120,
+              render: (_, item) => {
+                const marketId = String(item.market_id || item.id || '')
+                if (!canManage || !marketId) return '—'
+                return (
+                  <SensitiveAction
+                    buttonText="安装"
+                    title={`安装市场技能 · ${String(item.name || marketId)}`}
+                    description="将市场技能安装到当前内部智能体；安装后可按技能配置进一步启停/编辑。"
+                    size="small"
+                    onConfirm={async (reason) => {
+                      await opsAgentsApi.installMarketSkill(employeeId, marketId, reason)
+                      message.success('已安装市场技能')
+                      await reloadSkills()
+                    }}
+                  />
+                )
+              },
+            },
+          ]}
+          locale={{ emptyText: '技能市场暂无技能' }}
+        />
+      </Modal>
+
+      <Modal
+        open={genOpen}
+        title="技能 AI 生成"
+        footer={null}
+        width={820}
+        onCancel={() => setGenOpen(false)}
+        destroyOnHidden
+      >
+        <div className="cq-ops-stack">
+          <div>
+            <div className="cq-ops-muted">生成说明（提交后生成草稿待审批）</div>
+            <Input.TextArea rows={4} value={genSource} onChange={(e) => setGenSource(e.target.value)} placeholder="说明技能用途、输入输出与边界" />
+          </div>
+          <div className="cq-ops-row">
+            <Button type="primary" loading={genLoading} onClick={() => void handleGenerateSkill()}>
+              生成技能草稿
+            </Button>
+            <Button onClick={() => void openGenerations()}>刷新生成记录</Button>
+          </div>
+          <Table<OpsSkillGeneration>
+            rowKey={(item) => String(item.id || item.generation_id || item.created_at || Math.random())}
+            size="small"
+            loading={genLoading}
+            pagination={{ pageSize: 6, hideOnSinglePage: true }}
+            dataSource={generations}
+            columns={[
+              { title: '名称', dataIndex: 'name', width: 180 },
+              { title: '状态', dataIndex: 'status', width: 100 },
+              {
+                title: '生成说明',
+                dataIndex: 'source_text',
+                ellipsis: true,
+              },
+              {
+                title: '操作',
+                key: 'actions',
+                width: 170,
+                render: (_, item) => {
+                  const generationId = String(item.id || item.generation_id || '')
+                  if (!canManage || !generationId) return '—'
+                  return (
+                    <div className="cq-ops-row">
+                      <SensitiveAction
+                        buttonText="通过"
+                        title={`通过技能生成 · ${String(item.name || generationId)}`}
+                        description="审批通过后生成正式技能并纳入技能列表。"
+                        size="small"
+                        onConfirm={async (reason) => {
+                          await opsAgentsApi.approveGeneration(employeeId, generationId, reason)
+                          message.success('已通过')
+                          await Promise.all([reloadSkills(), openGenerations()])
+                        }}
+                      />
+                      <SensitiveAction
+                        buttonText="拒绝"
+                        title="拒绝技能生成"
+                        description="拒绝后该生成草稿不会创建技能。"
+                        danger
+                        size="small"
+                        onConfirm={async (reason) => {
+                          await opsAgentsApi.rejectGeneration(employeeId, generationId, reason)
+                          message.success('已拒绝')
+                          await openGenerations()
+                        }}
+                      />
+                    </div>
+                  )
+                },
+              },
+            ]}
+            locale={{ emptyText: '暂无生成记录' }}
+          />
+        </div>
+      </Modal>
+
+      <Modal
+        open={depsOpen}
+        title={depsSkill ? `技能依赖 · ${depsSkill.name}` : '技能依赖'}
+        okText="保存"
+        cancelText="取消"
+        onCancel={() => setDepsOpen(false)}
+        onOk={() => void saveDependencies()}
+        destroyOnHidden
+      >
+        <div className="cq-ops-stack">
+          <div>
+            <div className="cq-ops-muted">依赖技能（每行一个名称或 ID）</div>
+            <Input.TextArea rows={5} value={depsText} onChange={(e) => setDepsText(e.target.value)} />
+          </div>
+          <div>
+            <div className="cq-ops-muted">操作原因（必填）</div>
+            <Input maxLength={200} value={depsReason} onChange={(e) => setDepsReason(e.target.value)} />
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={overridesOpen}
+        title={overridesSkill ? `用户覆盖 · ${overridesSkill.name}` : '用户覆盖'}
+        footer={null}
+        width={760}
+        onCancel={() => setOverridesOpen(false)}
+        destroyOnHidden
+      >
+        <div className="cq-ops-stack">
+          <Table<Record<string, unknown>>
+            rowKey={(item) => `${String(item.user_id || '')}-${String(item.enabled ?? '')}-${String(item.instruction ?? '')}`}
+            size="small"
+            pagination={{ pageSize: 5, hideOnSinglePage: true }}
+            dataSource={overridesList}
+            columns={[
+              { title: '用户 ID', dataIndex: 'user_id', width: 150 },
+              { title: '启用', dataIndex: 'enabled', width: 80, render: (value: unknown) => (value === false ? '停用' : '启用') },
+              { title: '覆盖指令', dataIndex: 'instruction', ellipsis: true },
+            ]}
+            locale={{ emptyText: '暂无用户覆盖' }}
+          />
+          {canManage && (
+            <>
+              <div>
+                <div className="cq-ops-muted">用户 ID</div>
+                <Input value={overrideUserId} onChange={(e) => setOverrideUserId(e.target.value)} />
+              </div>
+              <div>
+                <div className="cq-ops-muted">启用状态</div>
+                <Select
+                  style={{ width: '100%' }}
+                  value={overrideEnabled}
+                  onChange={(value) => setOverrideEnabled(Boolean(value))}
+                  options={[
+                    { value: true, label: '启用' },
+                    { value: false, label: '停用' },
+                  ]}
+                />
+              </div>
+              <div>
+                <div className="cq-ops-muted">覆盖指令（可空）</div>
+                <Input.TextArea rows={3} value={overrideInstruction} onChange={(e) => setOverrideInstruction(e.target.value)} />
+              </div>
+              <div>
+                <div className="cq-ops-muted">操作原因（必填）</div>
+                <Input maxLength={200} value={overrideReason} onChange={(e) => setOverrideReason(e.target.value)} />
+              </div>
+              <div className="cq-ops-row">
+                <Button type="primary" onClick={() => void saveOverride()}>
+                  保存用户覆盖
+                </Button>
+              </div>
+            </>
+          )}
+        </div>
+      </Modal>
+
+      <Modal
+        open={testRunsOpen}
+        title={testRunsSkill ? `测试历史 · ${testRunsSkill.name}` : '测试历史'}
+        footer={null}
+        width={760}
+        onCancel={() => setTestRunsOpen(false)}
+        destroyOnHidden
+      >
+        <Table<OpsSkillTestRun>
+          rowKey={(item) => String(item.id || item.created_at || Math.random())}
+          size="small"
+          pagination={{ pageSize: 6, hideOnSinglePage: true }}
+          dataSource={testRuns}
+          columns={[
+            { title: '状态', dataIndex: 'status', width: 90, render: (value?: string) => testStatusLabel(value) },
+            { title: '输入', dataIndex: 'input', ellipsis: true },
+            { title: '输出/错误', key: 'result', ellipsis: true, render: (_, item) => item.error || item.output || '—' },
+            { title: '耗时(ms)', dataIndex: 'duration_ms', width: 100 },
+            { title: '时间', dataIndex: 'created_at', width: 170, render: (value?: string) => formatDateTime(value) },
+          ]}
+          locale={{ emptyText: '暂无测试历史' }}
         />
       </Modal>
     </div>

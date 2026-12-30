@@ -209,6 +209,32 @@ def test_final_deliverable_never_marked_or_auto_accepted_as_intermediate(db):
     assert "交付/最终试卷.docx" not in live
 
 
+def test_auto_accept_turn_deliverables_publishes_consumer_docx(db):
+    store, service, project_id = _setup_changes(db)
+    ctx = _ctx("t-consumer")
+    service.stage_write(
+        project_id, "交付/circuit.jpg", b"\xff\xd8\xff", "image/jpeg", ctx,
+    )
+    doc = service.stage_write(
+        project_id, "交付/初中物理_电学综合题.docx", b"PK\x03\x04final",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document", ctx,
+    )
+    # 正常顺序：runner 收口先自动接受中间产物，消费端再把正式交付文档自动入库
+    assert service.auto_accept_turn_intermediates(project_id, "t-consumer") == ["交付/circuit.jpg"]
+    live = {item["path"] for item in store.list_files(project_id)}
+    assert "交付/circuit.jpg" in live
+    assert "交付/初中物理_电学综合题.docx" not in live
+    published = service.auto_accept_turn_deliverables(project_id, "t-consumer")
+    assert [item["path"] for item in published] == ["交付/初中物理_电学综合题.docx"]
+    assert published[0]["size"] == len(b"PK\x03\x04final")
+    live = {item["path"] for item in store.list_files(project_id)}
+    assert "交付/初中物理_电学综合题.docx" in live
+    detail = service.get_change_set_detail(project_id, doc["change_set_id"])
+    by_path = {item["new_path"]: item for item in detail["items"]}
+    assert by_path["交付/初中物理_电学综合题.docx"]["status"] == "accepted"
+    assert service.auto_accept_turn_deliverables(project_id, "t-consumer") == []
+
+
 def test_finalize_persists_assistant_before_message_out(db):
     order: list[str] = []
 

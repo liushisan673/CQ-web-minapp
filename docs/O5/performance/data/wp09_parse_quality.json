@@ -1,0 +1,1577 @@
+{
+  "env": {
+    "captured_at": "2026-12-30 11:50:32",
+    "os": "Windows-11-10.0.26300-SP0",
+    "python": "3.14.6",
+    "cpu_note": "Intel(R) Core(TM) Ultra 5 225 / 10 cores / 10 logical processors (Win32_Processor)",
+    "packages": {
+      "onnxruntime": "1.32.0",
+      "rapidocr-onnxruntime": "1.2.3",
+      "chromadb": "1.5.9",
+      "pypdf": "7.4.2",
+      "pypdfium2": "5.16.1",
+      "python-docx": "1.2.0",
+      "openpyxl": "3.1.5",
+      "numpy": "2.5.5",
+      "tokenizers": "0.23.3",
+      "psycopg": "3.3.10"
+    },
+    "models": {
+      "all-MiniLM-L6-v2": "D:\\project\\cangqing-platform\\products\\cangqing\\deploy\\models\\all-MiniLM-L6-v2\\onnx",
+      "BAAI/bge-small-zh-v1.5": "D:\\project\\cangqing-platform\\.runtime\\models\\bge-small-zh-v1.5\\onnx"
+    },
+    "params": {
+      "CQ_KB_ONNX_THREADS": "(unset/auto)",
+      "CQ_KB_OCR_CONCURRENCY": "(default=1)",
+      "CQ_KB_EMBED_BATCH_SIZE": "(default=32)",
+      "CQ_BACKGROUND_JOB_CONCURRENCY": "(default=2)",
+      "CQ_KB_OCR_DPI": "(default=160)",
+      "CQ_KB_CHUNK_TARGET_CHARS": "(auto by model)",
+      "CQ_KB_CHUNK_MAX_CHARS": "(auto by model)",
+      "CQ_O5_KNOWLEDGE_MAX_PDF_PAGES": "(default=500)",
+      "CQ_KB_PDF_ENGINE": "auto",
+      "MinerU": "not deployed / not configured"
+    }
+  },
+  "mineru": {
+    "configured": false,
+    "deployed": false,
+    "note": "MinerU 未下载/未部署；仅保留 HTTP 服务/命令模板适配器契约（单测覆盖），附加条款待法务审查。"
+  },
+  "pdf_native": {
+    "parser": {
+      "name": "pypdf+rapidocr",
+      "version": "1"
+    },
+    "page_count": 548,
+    "parse_seconds": 31.07,
+    "ms_per_page": 56.7,
+    "resources": {
+      "wall_s": 31.072,
+      "cpu_s": 89.562,
+      "cpu_percent_avg": 288.2,
+      "peak_rss_mb": 593.78,
+      "avg_rss_mb": 232.91,
+      "samples": 138
+    },
+    "blocks_total": 2630,
+    "blocks_by_type": {
+      "paragraph": 1205,
+      "heading": 1425
+    },
+    "warnings": [
+      "pdf_pages_truncated"
+    ],
+    "metadata": {
+      "pdf_engine": "auto",
+      "page_count_total": 548,
+      "scanned_page_count": 3,
+      "ocr_pages": 3,
+      "ocr_succeeded_pages": 3
+    },
+    "text": {
+      "raw_extracted_chars": 275439,
+      "parsed_chars": 243041,
+      "parsed_to_raw_ratio": 0.8824,
+      "ngram_containment": 0.9083
+    },
+    "headings": {
+      "heading_blocks": 1425,
+      "raw_chapter_titles": 42,
+      "chapters_detected": [
+        {
+          "chapter": "第一章运动的世界",
+          "detected_as_heading": true
+        },
+        {
+          "chapter": "第二章声的世界",
+          "detected_as_heading": true
+        },
+        {
+          "chapter": "第三章光的世界",
+          "detected_as_heading": true
+        },
+        {
+          "chapter": "第四章神奇的透镜",
+          "detected_as_heading": true
+        },
+        {
+          "chapter": "第五章质量与密度",
+          "detected_as_heading": true
+        },
+        {
+          "chapter": "第六章熟悉而陌生的力",
+          "detected_as_heading": true
+        },
+        {
+          "chapter": "第八章压强",
+          "detected_as_heading": true
+        },
+        {
+          "chapter": "第九章浮力",
+          "detected_as_heading": true
+        },
+        {
+          "chapter": "第七章力与运动",
+          "detected_as_heading": true
+        },
+        {
+          "chapter": "第十章功与机械能",
+          "detected_as_heading": true
+        },
+        {
+          "chapter": "第十一章简单机械",
+          "detected_as_heading": true
+        },
+        {
+          "chapter": "第十二章小粒子与大宇宙",
+          "detected_as_heading": true
+        },
+        {
+          "chapter": "第一章",
+          "detected_as_heading": true
+        },
+        {
+          "chapter": "第二章",
+          "detected_as_heading": true
+        },
+        {
+          "chapter": "第三章",
+          "detected_as_heading": true
+        },
+        {
+          "chapter": "第四章",
+          "detected_as_heading": true
+        },
+        {
+          "chapter": "第五章",
+          "detected_as_heading": true
+        },
+        {
+          "chapter": "第六章",
+          "detected_as_heading": true
+        },
+        {
+          "chapter": "第七章",
+          "detected_as_heading": true
+        },
+        {
+          "chapter": "第八章",
+          "detected_as_heading": true
+        },
+        {
+          "chapter": "第九章",
+          "detected_as_heading": true
+        },
+        {
+          "chapter": "第十章",
+          "detected_as_heading": true
+        },
+        {
+          "chapter": "第十一章",
+          "detected_as_heading": true
+        },
+        {
+          "chapter": "第十二章",
+          "detected_as_heading": true
+        },
+        {
+          "chapter": "第十三章温度与物态变化",
+          "detected_as_heading": true
+        },
+        {
+          "chapter": "第十四章内能与热机",
+          "detected_as_heading": true
+        },
+        {
+          "chapter": "第十六章探究电路",
+          "detected_as_heading": true
+        },
+        {
+          "chapter": "第十五章电与电路",
+          "detected_as_heading": true
+        },
+        {
+          "chapter": "第十七章电流做功与电功率",
+          "detected_as_heading": true
+        },
+        {
+          "chapter": "第十八章磁及其相互作用",
+          "detected_as_heading": true
+        },
+        {
+          "chapter": "第十九章电能从哪里来",
+          "detected_as_heading": true
+        },
+        {
+          "chapter": "第二十章电磁波与信息时代",
+          "detected_as_heading": true
+        },
+        {
+          "chapter": "第二十一章能源、材料与社会",
+          "detected_as_heading": true
+        },
+        {
+          "chapter": "第十三章",
+          "detected_as_heading": true
+        },
+        {
+          "chapter": "第十四章",
+          "detected_as_heading": true
+        },
+        {
+          "chapter": "第十五章",
+          "detected_as_heading": true
+        },
+        {
+          "chapter": "第十六章",
+          "detected_as_heading": true
+        },
+        {
+          "chapter": "第十七章",
+          "detected_as_heading": true
+        },
+        {
+          "chapter": "第十八章",
+          "detected_as_heading": true
+        },
+        {
+          "chapter": "第十九章",
+          "detected_as_heading": true
+        },
+        {
+          "chapter": "第二十章",
+          "detected_as_heading": true
+        },
+        {
+          "chapter": "第二十一章",
+          "detected_as_heading": true
+        }
+      ],
+      "suspicious_heading_count": 20,
+      "suspicious_heading_samples": [
+        {
+          "page": 23,
+          "text": "4. 如图 1-13 所示，装载着卫星的火箭腾空而起时，以地面为参照物，火"
+        },
+        {
+          "page": 23,
+          "text": "5. 小明在窗前做作业，抬头看见小狗花花正蹲在树下；不一会儿，小明"
+        },
+        {
+          "page": 23,
+          "text": "3. “朝辞白帝彩云间，千里江陵一日还。两岸猿声啼不住，轻舟已过万重"
+        },
+        {
+          "page": 28,
+          "text": "2. 小王在校园运动会上，参加了初中男子组 50 m 短跑比赛。他正常完成"
+        },
+        {
+          "page": 28,
+          "text": "3. 用激光测距仪（图 1-20）测量从地球到月球的距离，激光在真空中的"
+        },
+        {
+          "page": 28,
+          "text": "4. 图 1-21 是高速摄影机拍摄的子弹穿过西红柿的照片。子弹穿过西红柿"
+        },
+        {
+          "page": 30,
+          "text": "1960 年，国际上通过了一套统一的测量单位，叫国际单位制"
+        },
+        {
+          "page": 32,
+          "text": "3. 读出被测量物体的长度。图 1-26（a）为测"
+        },
+        {
+          "page": 33,
+          "text": "0 cm 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15"
+        },
+        {
+          "page": 33,
+          "text": "1. 了解秒表。观察秒表（图 1-27）的量程、大表盘和"
+        }
+      ]
+    },
+    "chapter_attribution": {
+      "non_heading_blocks": 1205,
+      "valid_chapter_prefix": 83,
+      "empty_chapter_prefix": 5,
+      "invalid_chapter_prefix": 1117,
+      "valid_rate": 0.0689,
+      "invalid_samples": [
+        {
+          "page": 1,
+          "block_id": "ocr-p1-10001",
+          "chapter_path": "220 V。在某一时间段，整个线路只有小华家一台额定电压为 220 V、额定功"
+        },
+        {
+          "page": 1,
+          "block_id": "ocr-p1-10002",
+          "chapter_path": "220 V。在某一时间段，整个线路只有小华家一台额定电压为 220 V、额定功"
+        },
+        {
+          "page": 19,
+          "block_id": "pdf-p19-90",
+          "chapter_path": "10 第一章  运动的世界"
+        },
+        {
+          "page": 19,
+          "block_id": "pdf-p19-92",
+          "chapter_path": "10 第一章  运动的世界 > 第一节"
+        },
+        {
+          "page": 20,
+          "block_id": "pdf-p20-95",
+          "chapter_path": "10 第一章  运动的世界"
+        },
+        {
+          "page": 21,
+          "block_id": "pdf-p21-97",
+          "chapter_path": "12 第一章  运动的世界"
+        },
+        {
+          "page": 22,
+          "block_id": "pdf-p22-100",
+          "chapter_path": "1. 中国设计制造的高速列车，其平稳性处于"
+        },
+        {
+          "page": 22,
+          "block_id": "pdf-p22-102",
+          "chapter_path": "2. 2022 年 11 月 30 日，神舟十五号载人飞"
+        },
+        {
+          "page": 23,
+          "block_id": "pdf-p23-104",
+          "chapter_path": "14 第一章  运动的世界"
+        },
+        {
+          "page": 23,
+          "block_id": "pdf-p23-106",
+          "chapter_path": "4. 如图 1-13 所示，装载着卫星的火箭腾空而起时，以地面为参照物，火"
+        },
+        {
+          "page": 23,
+          "block_id": "pdf-p23-108",
+          "chapter_path": "5. 小明在窗前做作业，抬头看见小狗花花正蹲在树下；不一会儿，小明"
+        },
+        {
+          "page": 23,
+          "block_id": "pdf-p23-110",
+          "chapter_path": "3. “朝辞白帝彩云间，千里江陵一日还。两岸猿声啼不住，轻舟已过万重"
+        }
+      ]
+    },
+    "page_attribution": {
+      "sampled_blocks": 200,
+      "matched": 198,
+      "rate": 0.99,
+      "miss_samples": [
+        {
+          "page": 1,
+          "text": "义务教育教科书\n2024\n物理\n八年级\n全一册"
+        },
+        {
+          "page": 318,
+          "text": "义务教育教科书\n物理\nWUL\n八年级全一册"
+        }
+      ]
+    },
+    "reading_order": {
+      "sampled_pages": 29,
+      "first_block_near_page_start": 29,
+      "rate": 1.0
+    },
+    "formula": {
+      "formula_typed_blocks": 0,
+      "checks": [
+        {
+          "label": "密度公式",
+          "snippet": "ρ=Vm",
+          "preserved": true,
+          "note": "分式版面被抽取为 ρ = V m（分子 V/分母 m 顺序在纯文本中未保留为 m/V）"
+        },
+        {
+          "label": "重力公式",
+          "snippet": "G=mg",
+          "preserved": true,
+          "note": "保留"
+        },
+        {
+          "label": "压强公式",
+          "snippet": "p=SF",
+          "preserved": true,
+          "note": "分式版面被抽取为 p = S F（应为 F/S）"
+        },
+        {
+          "label": "阿基米德原理",
+          "snippet": "F浮=G排=ρ液V排g",
+          "preserved": true,
+          "note": "下标连写，基本保留"
+        },
+        {
+          "label": "功率公式",
+          "snippet": "P=tW",
+          "preserved": true,
+          "note": "分式版面被抽取为 P = t W（应为 W/t）"
+        },
+        {
+          "label": "杠杆平衡条件",
+          "snippet": "F1l1=F2l2",
+          "preserved": true,
+          "note": "保留"
+        },
+        {
+          "label": "欧姆定律公式",
+          "snippet": "I=UR",
+          "preserved": true,
+          "note": "分式版面被抽取为 I = U R（应为 U/R）"
+        },
+        {
+          "label": "电功率公式",
+          "snippet": "P=UI",
+          "preserved": true,
+          "note": "保留"
+        }
+      ],
+      "preserved_count": 8,
+      "note": "pypdf 仅做纯文本抽取，所有公式以 paragraph 文本块保存，未生成 formula/LaTeX 块；分式上下结构被拉平为同行顺序，存在语义顺序丢失风险。"
+    },
+    "table": {
+      "table_typed_blocks": 0,
+      "text_preserved": [
+        {
+          "label": "表2-1 正常说话分贝",
+          "preserved": true
+        },
+        {
+          "label": "表5-2 纯水密度",
+          "preserved": true
+        },
+        {
+          "label": "表10-1 马功率",
+          "preserved": true
+        }
+      ],
+      "note": "pypdf 路径不识别表格结构，表格文本以普通段落保留；表头/数据行未形成 table 块，列结构无法保证。"
+    },
+    "figure": {
+      "figure_typed_blocks": 0,
+      "note": "PDF 路径未抽取内嵌图片资产与图注关联（图片资产/图注在 DOCX 路径验证）。"
+    }
+  },
+  "pdf_scanned_ocr": {
+    "ocr_available": true,
+    "sample": "pdf_scan_p20_27.pdf",
+    "source_pages_1based": [
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27
+    ],
+    "parser": "rapidocr",
+    "page_count": 8,
+    "blocks": 47,
+    "block_types": {
+      "heading": 1,
+      "paragraph": 46
+    },
+    "pages_with_text": 8,
+    "parse_seconds": 55.22,
+    "seconds_per_page": 6.9,
+    "resources": {
+      "wall_s": 55.227,
+      "cpu_s": 352.844,
+      "cpu_percent_avg": 638.9,
+      "peak_rss_mb": 576.83,
+      "avg_rss_mb": 271.37,
+      "samples": 259
+    },
+    "avg_similarity": 0.7717,
+    "avg_cer_approx": 0.2283,
+    "avg_char_recall": 0.9917,
+    "confidence_avg": 0.8022,
+    "page_numbers_ok": true,
+    "pages": [
+      {
+        "page": 1,
+        "source_page": 20,
+        "blocks": 4,
+        "confidence_avg": 0.8587,
+        "ocr_chars": 392,
+        "truth_chars": 405,
+        "similarity": 0.8206,
+        "cer_approx": 0.1794,
+        "char_recall": 0.9856,
+        "ocr_text_preview": "第一节动与静 例如，唐代诗人李白的“飞流直下三千尺，疑是 银河落九天”便是从诗人视角描述气势磅、雄奇壮 丽的瀑布运动（图1-4）。动人心弦的中国古典名曲 《流水》（图1-5），是从音乐家视角描述的流水运动。 此曲1977年被录人“旅行者”宇",
+        "truth_text_preview": "第一节 动与静 11 10 第一章 运动的世界 例如，唐代诗人李白的“飞流直下三千尺，疑是 银河落九天”便是从诗人视角描述气势磅礴、雄奇壮 丽的瀑布运动（图 1-4）。动人心弦的中国古典名曲 《流水》（图 1-5），是从音乐家视角描述的流水"
+      },
+      {
+        "page": 2,
+        "source_page": 21,
+        "blocks": 4,
+        "confidence_avg": 0.8515,
+        "ocr_chars": 466,
+        "truth_chars": 466,
+        "similarity": 0.9142,
+        "cer_approx": 0.0858,
+        "char_recall": 1.0,
+        "ocr_text_preview": "第一章运动的世界 12 参照物与物体运动 在机械运动中，一个物体相对于另一个物体的位置发生改变。这里的“另 一个物体”，即被选作参照标准的物体，叫做参照物（referenceobject）。描述物 体是运动的还是静止的，首先要选择一个参照物",
+        "truth_text_preview": "12 第一章 运动的世界 参照物与物体运动 在机械运动中，一个物体相对于另一个物体的位置发生改变。这里的“另 一个物体”，即被选作参照标准的物体，叫做参照物（reference object）。描述物 体是运动的还是静止的，首先要选择一个参"
+      },
+      {
+        "page": 3,
+        "source_page": 22,
+        "blocks": 6,
+        "confidence_avg": 0.7999,
+        "ocr_chars": 411,
+        "truth_chars": 411,
+        "similarity": 0.7056,
+        "cer_approx": 0.2944,
+        "char_recall": 0.9944,
+        "ocr_text_preview": "第一节动与静 13 物理聊吧 在商场里，妈妈和小东乘自动扶梯下楼 （图1-9。小东说：“妈妈，我们跑下去吧！” 妈妈说：“危险！拉着妈妈的手，站着不要动。” 他们就这样“站着不动”，从二楼到了一楼。 请根据上面的情境，与同学讨论小东和妈 妈",
+        "truth_text_preview": "第一节 动与静 13 1. 中国设计制造的高速列车，其平稳性处于 国际领先水平。在列车近似匀速直线运行时，乘 客将硬币竖立在车厢的窗台上（图 1-10），发现 硬币能长时间保持静止，他选择的参照物可能是 （ ）。 A. 站台 B. 铁轨 C"
+      },
+      {
+        "page": 4,
+        "source_page": 23,
+        "blocks": 6,
+        "confidence_avg": 0.7917,
+        "ocr_chars": 327,
+        "truth_chars": 328,
+        "similarity": 0.5954,
+        "cer_approx": 0.4046,
+        "char_recall": 0.9884,
+        "ocr_text_preview": "第一章运动的世界 14 3.“朝辞白帝彩云间，千里江陵一日还。两岸猿声蹄不住，轻舟已过万重 山。”这是唐代诗人李白《早发白帝城》中的诗句，图1-12描绘了诗中描写 的; 的意境。从物理学的角度看，若以高山为参照物，舟中人是 的。 若以小舟为",
+        "truth_text_preview": "14 第一章 运动的世界 * 本套教材中凡标注有“*”的内容，教师可根据具体情况灵活处理。 4. 如图 1-13 所示，装载着卫星的火箭腾空而起时，以地面为参照物，火 箭是 的；以火箭为参照物，卫星是 的。 5. 小明在窗前做作业，抬头看见"
+      },
+      {
+        "page": 5,
+        "source_page": 24,
+        "blocks": 7,
+        "confidence_avg": 0.7786,
+        "ocr_chars": 368,
+        "truth_chars": 379,
+        "similarity": 0.8139,
+        "cer_approx": 0.1861,
+        "char_recall": 0.993,
+        "ocr_text_preview": "第二节快与慢 15 第二节 快与慢 物体的运动有快有慢。蜗牛爬行缓慢， 本节要点 而飞机飞行很快；体育课上，同学们奔跑也 能用速度描述物体运 有快有慢（图1-15）。如何描述物体运动的 动的快慢，能用速度公式 快与慢？本节我们学习用速度来描",
+        "truth_text_preview": "第二节 快与慢 15 第二节 快与慢 15 第二节 快与慢 物体的运动有快有慢。蜗牛爬行缓慢， 而飞机飞行很快；体育课上，同学们奔跑也 有快有慢（图 1-15）。如何描述物体运动的 快与慢？本节我们学习用速度来描述物体运 动的快慢。 比较运"
+      },
+      {
+        "page": 6,
+        "source_page": 25,
+        "blocks": 6,
+        "confidence_avg": 0.7854,
+        "ocr_chars": 519,
+        "truth_chars": 518,
+        "similarity": 0.864,
+        "cer_approx": 0.136,
+        "char_recall": 1.0,
+        "ocr_text_preview": "第一章运动的世界 16 这便是速度的计算公式。 该公式还可变形为 =110=S 速度的单位是由长度单位和时间单位组合而成的。在国际单位制中，速度 的单位为米/秒，读作“米每秒”，用符号m/s或m·s表示。日常生活中， 还常用千米/时作为速度",
+        "truth_text_preview": "16 第一章 运动的世界 这便是速度的计算公式。 该公式还可变形为 速度的单位是由长度单位和时间单位组合而成的。在国际单位制中，速度 的单位为米 / 秒，读作“米每秒”，用符号 m/s 或 m·s -1 表示。日常生活中， 还常用千米 / "
+      },
+      {
+        "page": 7,
+        "source_page": 26,
+        "blocks": 9,
+        "confidence_avg": 0.8075,
+        "ocr_chars": 438,
+        "truth_chars": 442,
+        "similarity": 0.6818,
+        "cer_approx": 0.3182,
+        "char_recall": 0.9857,
+        "ocr_text_preview": "第二节快与慢 17 意义上的匀速直线运动是很难找到的，但对路径近似为直线且速度变化不大的 运动，有时可近似用匀速直线运动模型处理。 物体做直线运动时，更为常见的是变速直线运动。例如，一辆汽车在平直 的公路上沿直线行驶，在途中取三段路程，记录",
+        "truth_text_preview": "第二节 快与慢 17 意义上的匀速直线运动是很难找到的，但对路径近似为直线且速度变化不大的 运动，有时可近似用匀速直线运动模型处理。 物体做直线运动时，更为常见的是变速直线运动。例如，一辆汽车在平直 的公路上沿直线行驶，在途中取三段路程，记"
+      },
+      {
+        "page": 8,
+        "source_page": 27,
+        "blocks": 5,
+        "confidence_avg": 0.7765,
+        "ocr_chars": 289,
+        "truth_chars": 297,
+        "similarity": 0.7782,
+        "cer_approx": 0.2218,
+        "char_recall": 0.9864,
+        "ocr_text_preview": "第一章运动的世界 18 由公式=可计算电梯在上升过程中的平均速 策略提炼 度为 应用公式解决 问题时，需要写出 必要的文字说明和 559 m 55 s 公式，代入数据计 =10.2m/s 算时，要在数字后 所以，该电梯在此上升过程中的平均速",
+        "truth_text_preview": "18 第一章 运动的世界 由公式 v= t s 可计算电梯在上升过程中的平均速 度为 55 s 559 m= v= t s ≈ 10.2 m/s 所以，该电梯在此上升过程中的平均速度约为 10.2 m/s。 讨论 查阅现代电梯速度的相关信息"
+      }
+    ],
+    "warnings": [],
+    "note": "扫描 PDF 由真实教材页渲染为无文字层图片 PDF（144 DPI），以原生文字层为对照真值；CER 为 1 - SequenceMatcher 相似度（近似字符错误率）。"
+  },
+  "pdf_mixed": {
+    "sample": "pdf_mixed_p20_29.pdf",
+    "parser": "pypdf+rapidocr",
+    "page_count": 10,
+    "parse_seconds": 20.95,
+    "blocks": 47,
+    "block_types": {
+      "heading": 14,
+      "paragraph": 33
+    },
+    "pages_with_text": 10,
+    "pages": [
+      {
+        "page": 1,
+        "source_page": 20,
+        "expected_path": "pypdf",
+        "blocks": 3,
+        "parser_names": [
+          "pypdf"
+        ],
+        "confidence_avg": null,
+        "similarity": 1.0,
+        "cer_approx": 0.0,
+        "truth_chars": 405,
+        "ocr_chars": 405,
+        "char_recall": 1.0
+      },
+      {
+        "page": 2,
+        "source_page": 21,
+        "expected_path": "ocr",
+        "blocks": 4,
+        "parser_names": [
+          "rapidocr"
+        ],
+        "confidence_avg": 0.8515,
+        "similarity": 0.9142,
+        "cer_approx": 0.0858,
+        "truth_chars": 466,
+        "ocr_chars": 466,
+        "char_recall": 1.0
+      },
+      {
+        "page": 3,
+        "source_page": 22,
+        "expected_path": "pypdf",
+        "blocks": 5,
+        "parser_names": [
+          "pypdf"
+        ],
+        "confidence_avg": null,
+        "similarity": 1.0,
+        "cer_approx": 0.0,
+        "truth_chars": 411,
+        "ocr_chars": 411,
+        "char_recall": 1.0
+      },
+      {
+        "page": 4,
+        "source_page": 23,
+        "expected_path": "ocr",
+        "blocks": 6,
+        "parser_names": [
+          "rapidocr"
+        ],
+        "confidence_avg": 0.7917,
+        "similarity": 0.5954,
+        "cer_approx": 0.4046,
+        "truth_chars": 328,
+        "ocr_chars": 327,
+        "char_recall": 0.9884
+      },
+      {
+        "page": 5,
+        "source_page": 24,
+        "expected_path": "pypdf",
+        "blocks": 4,
+        "parser_names": [
+          "pypdf"
+        ],
+        "confidence_avg": null,
+        "similarity": 1.0,
+        "cer_approx": 0.0,
+        "truth_chars": 379,
+        "ocr_chars": 379,
+        "char_recall": 1.0
+      },
+      {
+        "page": 6,
+        "source_page": 25,
+        "expected_path": "ocr",
+        "blocks": 6,
+        "parser_names": [
+          "rapidocr"
+        ],
+        "confidence_avg": 0.7854,
+        "similarity": 0.864,
+        "cer_approx": 0.136,
+        "truth_chars": 518,
+        "ocr_chars": 519,
+        "char_recall": 1.0
+      },
+      {
+        "page": 7,
+        "source_page": 26,
+        "expected_path": "pypdf",
+        "blocks": 4,
+        "parser_names": [
+          "pypdf"
+        ],
+        "confidence_avg": null,
+        "similarity": 1.0,
+        "cer_approx": 0.0,
+        "truth_chars": 442,
+        "ocr_chars": 442,
+        "char_recall": 1.0
+      },
+      {
+        "page": 8,
+        "source_page": 27,
+        "expected_path": "ocr",
+        "blocks": 5,
+        "parser_names": [
+          "rapidocr"
+        ],
+        "confidence_avg": 0.7765,
+        "similarity": 0.7782,
+        "cer_approx": 0.2218,
+        "truth_chars": 297,
+        "ocr_chars": 289,
+        "char_recall": 0.9864
+      },
+      {
+        "page": 9,
+        "source_page": 28,
+        "expected_path": "pypdf",
+        "blocks": 7,
+        "parser_names": [
+          "pypdf"
+        ],
+        "confidence_avg": null,
+        "similarity": 1.0,
+        "cer_approx": 0.0,
+        "truth_chars": 335,
+        "ocr_chars": 335,
+        "char_recall": 1.0
+      },
+      {
+        "page": 10,
+        "source_page": 29,
+        "expected_path": "ocr",
+        "blocks": 3,
+        "parser_names": [
+          "rapidocr"
+        ],
+        "confidence_avg": 0.8531,
+        "similarity": 0.8073,
+        "cer_approx": 0.1927,
+        "truth_chars": 464,
+        "ocr_chars": 465,
+        "char_recall": 1.0
+      }
+    ],
+    "warnings": [],
+    "note": "混合 PDF：奇数位置页为真实教材原生文字页，偶数位置页为同页渲染图片（无文字层）。"
+  },
+  "docx": {
+    "parser": {
+      "name": "python-docx",
+      "version": "docx"
+    },
+    "image_count_parsed": 2482,
+    "blocks_total": 8642,
+    "blocks_by_type": {
+      "paragraph": 5641,
+      "figure": 2482,
+      "heading": 17,
+      "caption": 421,
+      "table": 81
+    },
+    "parse_seconds": 62.16,
+    "asset_save_seconds": 55.33,
+    "resources": {
+      "wall_s": 62.162,
+      "cpu_s": 46.75,
+      "cpu_percent_avg": 75.2,
+      "peak_rss_mb": 536.07,
+      "avg_rss_mb": 485.88,
+      "samples": 301
+    },
+    "chunking": {
+      "chunk_seconds": 0.129,
+      "chunks": 4786,
+      "truncated": false,
+      "chunks_by_kind": {
+        "text": 2217,
+        "figure": 2482,
+        "table": 83,
+        "caption": 4
+      },
+      "roles": {
+        "content": 4778,
+        "example": 8
+      },
+      "table_chunks": 83,
+      "table_chunks_with_metadata": 83
+    },
+    "headings": {
+      "heading_blocks": 17,
+      "heading_samples": [
+        "第一章",
+        "第二章",
+        "第三章",
+        "第五章",
+        "第 一 章 1 物态及其变化",
+        "第一章1 物态及其变化",
+        "第 一 章 1 物态及其变化",
+        "2. 沸腾",
+        "第 二 章 | 机械运动",
+        "第二章|机械运动",
+        "(3)某一中学生伸平双臂后，左手中指尖到右手中指尖间的长度约为",
+        "第 二 章 | 机械运动",
+        "第二章1 机械运动",
+        "第 二 章 | 机械运动",
+        "第二章 |机械运动",
+        "第二章   机械运动",
+        "第 二 章 | 机械运动"
+      ],
+      "chapter_path_distinct": 2,
+      "chapter_path_first_segment_counts": {
+        "第一章": 8586,
+        "": 56
+      },
+      "raw_paragraph_styles": [
+        "Body Text",
+        "Normal"
+      ],
+      "chapter_path_empty_blocks": 56,
+      "chapter_path_empty_rate": 0.0065,
+      "note": "教材 DOCX 正文样式为 Normal/Body Text；仅 17 个段落因 outlineLvl 被识别为 heading（其中多为“第一章”“第 一 章 1 物态及其变化”等零散页眉样式文本及 1 条习题误判），全书 8586/8642 块的 chapter_path 首段均为“第一章”，章节归属实际不可用。"
+    },
+    "tables": {
+      "source_tables": 81,
+      "parsed_table_blocks": 81,
+      "structure_exact_match": 81,
+      "structure_match_rate": 1.0,
+      "mismatch_samples": [],
+      "note": "81 张表格均保留行列文本；合并单元格在 python-docx 中展开为重复列名（如“物理量|物理量|单位|单位”）。"
+    },
+    "figures": {
+      "figure_blocks": 2482,
+      "assets_saved": 2354,
+      "raw_inline_shapes": 945,
+      "caption_blocks": 421,
+      "caption_like_paragraphs": 730,
+      "caption_detection_rate": 0.5767,
+      "caption_samples": [
+        "图 2 生活中的物理现象",
+        "图 4 物理学与科技发展",
+        "图1.1-2  物质存在的 状态",
+        "图1.1-4 感受物体的",
+        "图1.1-5 凭感觉判断物体的温度可靠吗"
+      ],
+      "asset_readback_checked": 12,
+      "asset_readback_ok": 12,
+      "note": "图片按出现顺序提取并保存资产；图注仅在紧邻图片块且以“图/表+编号”开头时绑定，教材中大量图注位于图片段落内部或非紧邻位置，识别率低。"
+    },
+    "image_ocr_sampling": {
+      "available": true,
+      "sampled": 40,
+      "unique_media_total": 2433,
+      "candidate_images_ge_15kb": 134,
+      "avg_seconds_per_image": 1.14,
+      "median_seconds_per_image": 1.1,
+      "max_seconds_per_image": 2.38,
+      "min_seconds_per_image": 0.24,
+      "estimated_full_ocr_seconds_for_945_images": 1077.3,
+      "estimated_full_ocr_seconds_for_2482_occurrences": 2829.5,
+      "non_empty_images": 3,
+      "non_empty_rate": 0.075,
+      "samples": [
+        {
+          "file_name": "image589.jpeg",
+          "size_bytes": 15056,
+          "seconds": 0.93,
+          "lines": 0,
+          "confidence": 0.0,
+          "text_chars": 0,
+          "text_preview": ""
+        },
+        {
+          "file_name": "image366.jpeg",
+          "size_bytes": 15229,
+          "seconds": 1.13,
+          "lines": 0,
+          "confidence": 0.0,
+          "text_chars": 0,
+          "text_preview": ""
+        },
+        {
+          "file_name": "image139.jpeg",
+          "size_bytes": 15704,
+          "seconds": 1.1,
+          "lines": 0,
+          "confidence": 0.0,
+          "text_chars": 0,
+          "text_preview": ""
+        },
+        {
+          "file_name": "image1952.jpeg",
+          "size_bytes": 15855,
+          "seconds": 2.23,
+          "lines": 1,
+          "confidence": 0.6734,
+          "text_chars": 4,
+          "text_preview": "0.69"
+        },
+        {
+          "file_name": "image232.png",
+          "size_bytes": 16380,
+          "seconds": 2.38,
+          "lines": 0,
+          "confidence": 0.0,
+          "text_chars": 0,
+          "text_preview": ""
+        },
+        {
+          "file_name": "image239.jpeg",
+          "size_bytes": 16854,
+          "seconds": 0.66,
+          "lines": 0,
+          "confidence": 0.0,
+          "text_chars": 0,
+          "text_preview": ""
+        },
+        {
+          "file_name": "image1110.jpeg",
+          "size_bytes": 17095,
+          "seconds": 2.3,
+          "lines": 0,
+          "confidence": 0.0,
+          "text_chars": 0,
+          "text_preview": ""
+        },
+        {
+          "file_name": "image1620.png",
+          "size_bytes": 17555,
+          "seconds": 1.74,
+          "lines": 0,
+          "confidence": 0.0,
+          "text_chars": 0,
+          "text_preview": ""
+        },
+        {
+          "file_name": "image450.jpeg",
+          "size_bytes": 18267,
+          "seconds": 1.72,
+          "lines": 0,
+          "confidence": 0.0,
+          "text_chars": 0,
+          "text_preview": ""
+        },
+        {
+          "file_name": "image1629.jpeg",
+          "size_bytes": 19685,
+          "seconds": 1.87,
+          "lines": 0,
+          "confidence": 0.0,
+          "text_chars": 0,
+          "text_preview": ""
+        },
+        {
+          "file_name": "image76.jpeg",
+          "size_bytes": 19960,
+          "seconds": 1.72,
+          "lines": 0,
+          "confidence": 0.0,
+          "text_chars": 0,
+          "text_preview": ""
+        },
+        {
+          "file_name": "image2062.jpeg",
+          "size_bytes": 21252,
+          "seconds": 1.86,
+          "lines": 0,
+          "confidence": 0.0,
+          "text_chars": 0,
+          "text_preview": ""
+        },
+        {
+          "file_name": "image963.jpeg",
+          "size_bytes": 21879,
+          "seconds": 1.7,
+          "lines": 1,
+          "confidence": 0.5566,
+          "text_chars": 2,
+          "text_preview": "QQ"
+        },
+        {
+          "file_name": "image1929.jpeg",
+          "size_bytes": 22888,
+          "seconds": 1.31,
+          "lines": 0,
+          "confidence": 0.0,
+          "text_chars": 0,
+          "text_preview": ""
+        },
+        {
+          "file_name": "image1989.jpeg",
+          "size_bytes": 23527,
+          "seconds": 1.58,
+          "lines": 0,
+          "confidence": 0.0,
+          "text_chars": 0,
+          "text_preview": ""
+        },
+        {
+          "file_name": "image1846.jpeg",
+          "size_bytes": 23963,
+          "seconds": 1.62,
+          "lines": 0,
+          "confidence": 0.0,
+          "text_chars": 0,
+          "text_preview": ""
+        },
+        {
+          "file_name": "image2231.jpeg",
+          "size_bytes": 25270,
+          "seconds": 0.96,
+          "lines": 0,
+          "confidence": 0.0,
+          "text_chars": 0,
+          "text_preview": ""
+        },
+        {
+          "file_name": "image489.jpeg",
+          "size_bytes": 27032,
+          "seconds": 0.75,
+          "lines": 0,
+          "confidence": 0.0,
+          "text_chars": 0,
+          "text_preview": ""
+        },
+        {
+          "file_name": "image1920.jpeg",
+          "size_bytes": 30144,
+          "seconds": 0.51,
+          "lines": 0,
+          "confidence": 0.0,
+          "text_chars": 0,
+          "text_preview": ""
+        },
+        {
+          "file_name": "image9.jpeg",
+          "size_bytes": 32151,
+          "seconds": 0.48,
+          "lines": 0,
+          "confidence": 0.0,
+          "text_chars": 0,
+          "text_preview": ""
+        },
+        {
+          "file_name": "image1121.jpeg",
+          "size_bytes": 33854,
+          "seconds": 0.54,
+          "lines": 0,
+          "confidence": 0.0,
+          "text_chars": 0,
+          "text_preview": ""
+        },
+        {
+          "file_name": "image1574.jpeg",
+          "size_bytes": 35514,
+          "seconds": 1.31,
+          "lines": 0,
+          "confidence": 0.0,
+          "text_chars": 0,
+          "text_preview": ""
+        },
+        {
+          "file_name": "image70.jpeg",
+          "size_bytes": 38884,
+          "seconds": 1.34,
+          "lines": 0,
+          "confidence": 0.0,
+          "text_chars": 0,
+          "text_preview": ""
+        },
+        {
+          "file_name": "image36.png",
+          "size_bytes": 41106,
+          "seconds": 0.65,
+          "lines": 1,
+          "confidence": 0.747,
+          "text_chars": 3,
+          "text_preview": "师大版"
+        },
+        {
+          "file_name": "image60.jpeg",
+          "size_bytes": 47394,
+          "seconds": 0.62,
+          "lines": 0,
+          "confidence": 0.0,
+          "text_chars": 0,
+          "text_preview": ""
+        },
+        {
+          "file_name": "image2425.jpeg",
+          "size_bytes": 53701,
+          "seconds": 1.33,
+          "lines": 0,
+          "confidence": 0.0,
+          "text_chars": 0,
+          "text_preview": ""
+        },
+        {
+          "file_name": "image360.png",
+          "size_bytes": 57375,
+          "seconds": 1.65,
+          "lines": 0,
+          "confidence": 0.0,
+          "text_chars": 0,
+          "text_preview": ""
+        },
+        {
+          "file_name": "image1531.png",
+          "size_bytes": 75262,
+          "seconds": 0.81,
+          "lines": 0,
+          "confidence": 0.0,
+          "text_chars": 0,
+          "text_preview": ""
+        },
+        {
+          "file_name": "image1696.png",
+          "size_bytes": 87940,
+          "seconds": 1.03,
+          "lines": 0,
+          "confidence": 0.0,
+          "text_chars": 0,
+          "text_preview": ""
+        },
+        {
+          "file_name": "image230.png",
+          "size_bytes": 106299,
+          "seconds": 0.39,
+          "lines": 0,
+          "confidence": 0.0,
+          "text_chars": 0,
+          "text_preview": ""
+        },
+        {
+          "file_name": "image2111.png",
+          "size_bytes": 132555,
+          "seconds": 0.81,
+          "lines": 0,
+          "confidence": 0.0,
+          "text_chars": 0,
+          "text_preview": ""
+        },
+        {
+          "file_name": "image2274.png",
+          "size_bytes": 174686,
+          "seconds": 1.11,
+          "lines": 0,
+          "confidence": 0.0,
+          "text_chars": 0,
+          "text_preview": ""
+        },
+        {
+          "file_name": "image1414.png",
+          "size_bytes": 210726,
+          "seconds": 0.33,
+          "lines": 0,
+          "confidence": 0.0,
+          "text_chars": 0,
+          "text_preview": ""
+        },
+        {
+          "file_name": "image597.png",
+          "size_bytes": 224288,
+          "seconds": 0.95,
+          "lines": 0,
+          "confidence": 0.0,
+          "text_chars": 0,
+          "text_preview": ""
+        },
+        {
+          "file_name": "image307.png",
+          "size_bytes": 266307,
+          "seconds": 1.36,
+          "lines": 0,
+          "confidence": 0.0,
+          "text_chars": 0,
+          "text_preview": ""
+        },
+        {
+          "file_name": "image2226.png",
+          "size_bytes": 317963,
+          "seconds": 0.68,
+          "lines": 0,
+          "confidence": 0.0,
+          "text_chars": 0,
+          "text_preview": ""
+        },
+        {
+          "file_name": "image206.png",
+          "size_bytes": 355428,
+          "seconds": 0.73,
+          "lines": 0,
+          "confidence": 0.0,
+          "text_chars": 0,
+          "text_preview": ""
+        },
+        {
+          "file_name": "image1015.png",
+          "size_bytes": 385400,
+          "seconds": 0.83,
+          "lines": 0,
+          "confidence": 0.0,
+          "text_chars": 0,
+          "text_preview": ""
+        },
+        {
+          "file_name": "image1932.png",
+          "size_bytes": 450242,
+          "seconds": 0.52,
+          "lines": 0,
+          "confidence": 0.0,
+          "text_chars": 0,
+          "text_preview": ""
+        },
+        {
+          "file_name": "image600.png",
+          "size_bytes": 536819,
+          "seconds": 0.24,
+          "lines": 0,
+          "confidence": 0.0,
+          "text_chars": 0,
+          "text_preview": ""
+        }
+      ],
+      "note": "按大小从 >=15KB 的不同图片中均匀抽取 40 张（覆盖教材插图/照片/实验图/大幅整页图）；OCR 直接识别原始图片字节。多数插图内文字为 Word 文本框排版而非图片像素，图片本身 OCR 无文本；仅含直接绘制在图片像素内的标注/数字/刻度文字的图可识别（本抽样 0/40，另在定向测试的 20 张中 4 张可识别）。"
+    },
+    "full_ocr_note": "全量 945+ 图片 OCR 未执行（按抽样平均单张耗时线性外推）；全量 OCR 需按估计时间单独安排。"
+  },
+  "xlsx": {
+    "sample": "real_docx_tables_derived.xlsx",
+    "parser": {
+      "name": "openpyxl",
+      "version": "openpyxl"
+    },
+    "page_count": 0,
+    "blocks": 4,
+    "blocks_by_type": {
+      "paragraph": 2,
+      "table": 2
+    },
+    "parse_seconds": 2.556,
+    "text_preview": "工作表「熔点表」：列 物 质、熔点/℃、物 质、熔点/℃、物 质、熔点/℃、物 质、熔点/℃；数据行数 4。 物 质 熔点/℃ 物 质 熔点/℃ 物 质 熔点/℃ 物 质 熔点/℃ 钨 3414 银 962 萘 80.5 固态酒精 -117 铁 1538 铝 660 海 波 48.5 固态氮 -210 铜 1083 铅 327 冰 0 固态氧 -218.8 金 1064 锡 232 固态水银 -38.8 固态氢 -259 工作表「停车距",
+    "content_checks": {
+      "熔点表标题": true,
+      "铁熔点1538": true,
+      "停车距离表标题": true,
+      "行驶速度45": true,
+      "停车距离23": true
+    },
+    "all_checks_passed": true,
+    "chunks": 4,
+    "truncated": false,
+    "chunk_kinds": {
+      "text": 2,
+      "table": 2
+    }
+  },
+  "failures": [
+    {
+      "id": "F-PDF-HEADING",
+      "type": "章节标题误判 / 章节路径污染",
+      "file": "2.初中物理课本 沪科版.pdf",
+      "evidence": {
+        "invalid_chapter_prefix": 1117,
+        "valid_rate": 0.0689,
+        "samples": [
+          {
+            "page": 1,
+            "block_id": "ocr-p1-10001",
+            "chapter_path": "220 V。在某一时间段，整个线路只有小华家一台额定电压为 220 V、额定功"
+          },
+          {
+            "page": 1,
+            "block_id": "ocr-p1-10002",
+            "chapter_path": "220 V。在某一时间段，整个线路只有小华家一台额定电压为 220 V、额定功"
+          },
+          {
+            "page": 19,
+            "block_id": "pdf-p19-90",
+            "chapter_path": "10 第一章  运动的世界"
+          },
+          {
+            "page": 19,
+            "block_id": "pdf-p19-92",
+            "chapter_path": "10 第一章  运动的世界 > 第一节"
+          },
+          {
+            "page": 20,
+            "block_id": "pdf-p20-95",
+            "chapter_path": "10 第一章  运动的世界"
+          }
+        ]
+      },
+      "reason": "pdf_parser 的 detect_heading_line 将课内问题/诗句等短行识别为 heading（level 1），覆盖章节栈，导致后续块 chapter_path 归属错误。",
+      "engine": "pypdf heuristic",
+      "needs_mineru": false,
+      "suggestion": "收紧标题启发式（白名单 第X章/第X节/数字编号 + 行长度/标点 + 与 OCR/版式配合）；或接入版面模型。"
+    },
+    {
+      "id": "F-PDF-FORM-密度公式",
+      "type": "公式版面/顺序丢失",
+      "file": "2.初中物理课本 沪科版.pdf",
+      "evidence": {
+        "label": "密度公式",
+        "snippet": "ρ=Vm",
+        "preserved": true,
+        "note": "分式版面被抽取为 ρ = V m（分子 V/分母 m 顺序在纯文本中未保留为 m/V）"
+      },
+      "reason": "PDF 纯文本抽取把分式拉平为同行字符序列（如 ρ = V m），上下标/分数线丢失；未生成 formula/LaTeX 块。",
+      "engine": "pypdf",
+      "needs_mineru": true
+    },
+    {
+      "id": "F-PDF-FORM-压强公式",
+      "type": "公式版面/顺序丢失",
+      "file": "2.初中物理课本 沪科版.pdf",
+      "evidence": {
+        "label": "压强公式",
+        "snippet": "p=SF",
+        "preserved": true,
+        "note": "分式版面被抽取为 p = S F（应为 F/S）"
+      },
+      "reason": "PDF 纯文本抽取把分式拉平为同行字符序列（如 ρ = V m），上下标/分数线丢失；未生成 formula/LaTeX 块。",
+      "engine": "pypdf",
+      "needs_mineru": true
+    },
+    {
+      "id": "F-PDF-FORM-功率公式",
+      "type": "公式版面/顺序丢失",
+      "file": "2.初中物理课本 沪科版.pdf",
+      "evidence": {
+        "label": "功率公式",
+        "snippet": "P=tW",
+        "preserved": true,
+        "note": "分式版面被抽取为 P = t W（应为 W/t）"
+      },
+      "reason": "PDF 纯文本抽取把分式拉平为同行字符序列（如 ρ = V m），上下标/分数线丢失；未生成 formula/LaTeX 块。",
+      "engine": "pypdf",
+      "needs_mineru": true
+    },
+    {
+      "id": "F-PDF-FORM-欧姆定律公式",
+      "type": "公式版面/顺序丢失",
+      "file": "2.初中物理课本 沪科版.pdf",
+      "evidence": {
+        "label": "欧姆定律公式",
+        "snippet": "I=UR",
+        "preserved": true,
+        "note": "分式版面被抽取为 I = U R（应为 U/R）"
+      },
+      "reason": "PDF 纯文本抽取把分式拉平为同行字符序列（如 ρ = V m），上下标/分数线丢失；未生成 formula/LaTeX 块。",
+      "engine": "pypdf",
+      "needs_mineru": true
+    },
+    {
+      "id": "F-PDF-TABLE",
+      "type": "PDF 表格结构未识别",
+      "file": "2.初中物理课本 沪科版.pdf",
+      "evidence": {
+        "table_typed_blocks": 0,
+        "text_preserved": [
+          {
+            "label": "表2-1 正常说话分贝",
+            "preserved": true
+          },
+          {
+            "label": "表5-2 纯水密度",
+            "preserved": true
+          },
+          {
+            "label": "表10-1 马功率",
+            "preserved": true
+          }
+        ]
+      },
+      "reason": "pypdf 路径无表格版面识别，表头/数据行仅作为段落文本；跨页表格无法合并。",
+      "engine": "pypdf",
+      "needs_mineru": true
+    },
+    {
+      "id": "F-PDF-FIGURE",
+      "type": "PDF 图片/图注未结构化",
+      "file": "2.初中物理课本 沪科版.pdf",
+      "evidence": {
+        "figure_typed_blocks": 0
+      },
+      "reason": "pypdf 路径不抽取 PDF 内嵌图片，图注与图片无关联。",
+      "engine": "pypdf",
+      "needs_mineru": true
+    },
+    {
+      "id": "F-PDF-OCR",
+      "type": "扫描页 OCR 字符误差",
+      "file": "pdf_scan_p20_27.pdf",
+      "evidence": {
+        "avg_cer_approx": 0.2283,
+        "avg_similarity": 0.7717,
+        "pages": [
+          {
+            "page": 1,
+            "source_page": 20,
+            "cer": 0.1794,
+            "preview": "第一节动与静 例如，唐代诗人李白的“飞流直下三千尺，疑是 银河落九天”便是从诗人视角描述气势磅、雄奇壮 丽的瀑布运动（图1-4）。动人心弦的中国古典名曲 《流水"
+          },
+          {
+            "page": 2,
+            "source_page": 21,
+            "cer": 0.0858,
+            "preview": "第一章运动的世界 12 参照物与物体运动 在机械运动中，一个物体相对于另一个物体的位置发生改变。这里的“另 一个物体”，即被选作参照标准的物体，叫做参照物（re"
+          },
+          {
+            "page": 3,
+            "source_page": 22,
+            "cer": 0.2944,
+            "preview": "第一节动与静 13 物理聊吧 在商场里，妈妈和小东乘自动扶梯下楼 （图1-9。小东说：“妈妈，我们跑下去吧！” 妈妈说：“危险！拉着妈妈的手，站着不要动。” 他"
+          },
+          {
+            "page": 4,
+            "source_page": 23,
+            "cer": 0.4046,
+            "preview": "第一章运动的世界 14 3.“朝辞白帝彩云间，千里江陵一日还。两岸猿声蹄不住，轻舟已过万重 山。”这是唐代诗人李白《早发白帝城》中的诗句，图1-12描绘了诗中描"
+          },
+          {
+            "page": 5,
+            "source_page": 24,
+            "cer": 0.1861,
+            "preview": "第二节快与慢 15 第二节 快与慢 物体的运动有快有慢。蜗牛爬行缓慢， 本节要点 而飞机飞行很快；体育课上，同学们奔跑也 能用速度描述物体运 有快有慢（图1-1"
+          },
+          {
+            "page": 6,
+            "source_page": 25,
+            "cer": 0.136,
+            "preview": "第一章运动的世界 16 这便是速度的计算公式。 该公式还可变形为 =110=S 速度的单位是由长度单位和时间单位组合而成的。在国际单位制中，速度 的单位为米/秒"
+          },
+          {
+            "page": 7,
+            "source_page": 26,
+            "cer": 0.3182,
+            "preview": "第二节快与慢 17 意义上的匀速直线运动是很难找到的，但对路径近似为直线且速度变化不大的 运动，有时可近似用匀速直线运动模型处理。 物体做直线运动时，更为常见的"
+          },
+          {
+            "page": 8,
+            "source_page": 27,
+            "cer": 0.2218,
+            "preview": "第一章运动的世界 18 由公式=可计算电梯在上升过程中的平均速 策略提炼 度为 应用公式解决 问题时，需要写出 必要的文字说明和 559 m 55 s 公式，代"
+          }
+        ]
+      },
+      "reason": "RapidOCR 对中文教材整页渲染图（公式/上下标/图注混排）存在识别误差；具体以逐页 CER 与预览为准。",
+      "engine": "RapidOCR",
+      "needs_mineru": "视误差类型（版面/公式）"
+    },
+    {
+      "id": "F-DOCX-HEADING",
+      "type": "DOCX 多级标题/章节归属不可用",
+      "file": "1.北师大版 初中物理课本.docx",
+      "evidence": {
+        "heading_blocks": 17,
+        "heading_samples": [
+          "第一章",
+          "第二章",
+          "第三章",
+          "第五章",
+          "第 一 章 1 物态及其变化",
+          "第一章1 物态及其变化",
+          "第 一 章 1 物态及其变化",
+          "2. 沸腾",
+          "第 二 章 | 机械运动",
+          "第二章|机械运动",
+          "(3)某一中学生伸平双臂后，左手中指尖到右手中指尖间的长度约为",
+          "第 二 章 | 机械运动",
+          "第二章1 机械运动",
+          "第 二 章 | 机械运动",
+          "第二章 |机械运动",
+          "第二章   机械运动",
+          "第 二 章 | 机械运动"
+        ],
+        "chapter_path_distinct": 2,
+        "chapter_path_first_segment_counts": {
+          "第一章": 8586,
+          "": 56
+        },
+        "raw_paragraph_styles": [
+          "Body Text",
+          "Normal"
+        ],
+        "chapter_path_empty_blocks": 56,
+        "chapter_path_empty_rate": 0.0065,
+        "note": "教材 DOCX 正文样式为 Normal/Body Text；仅 17 个段落因 outlineLvl 被识别为 heading（其中多为“第一章”“第 一 章 1 物态及其变化”等零散页眉样式文本及 1 条习题误判），全书 8586/8642 块的 chapter_path 首段均为“第一章”，章节归属实际不可用。"
+      },
+      "reason": "教材 Word 正文样式为 Normal/Body Text；仅 17 个段落因 outlineLvl 被识别为 heading（含页眉碎片“第一章”“第 一 章 1 物态及其变化”与 1 条习题误判），全书 8586/8642 块 chapter_path 首段固定为“第一章”，真实章节树（约 16 章）未被识别。",
+      "engine": "python-docx",
+      "needs_mineru": false,
+      "suggestion": "对无样式教材可增加基于字号/加粗/编号正则的标题候选识别（需评审避免误判）。"
+    },
+    {
+      "id": "F-DOCX-CAPTION",
+      "type": "DOCX 图注关联率不足",
+      "file": "1.北师大版 初中物理课本.docx",
+      "evidence": {
+        "figure_blocks": 2482,
+        "caption_blocks": 421,
+        "figure_caption_binding_rate": 0.1696,
+        "caption_like_paragraphs": 730,
+        "caption_like_detection_rate": 0.5767
+      },
+      "reason": "2482 个图片块仅绑定 421 个图注（约 17%）；730 个图注样段落中 57.7% 被识别为 caption，其余因图注位于图片段落内部/非紧邻/编号格式（如 8.2-2、图1.1-2）或与正文合并段落而未绑定。",
+      "engine": "python-docx + regex",
+      "needs_mineru": false
+    },
+    {
+      "id": "F-DOCX-OCR-FULL",
+      "type": "大型 DOCX 全量图片 OCR 未执行",
+      "file": "1.北师大版 初中物理课本.docx",
+      "evidence": {
+        "sampled": 40,
+        "avg_seconds_per_image": 1.14,
+        "estimated_full_seconds_945": 1077.3,
+        "estimated_full_seconds_2482_occurrences": 2829.5,
+        "non_empty_rate": 0.075
+      },
+      "reason": "945 张图片逐张 OCR 在 CPU 上耗时较长（按抽样估算），本轮执行了全量结构解析（OCR 关闭）+ 图片 OCR 抽样实测。",
+      "engine": "RapidOCR",
+      "needs_mineru": false
+    },
+    {
+      "id": "F-DOCX-CHUNK-CAP",
+      "type": "默认切片上限导致大图文教材截断",
+      "file": "1.北师大版 初中物理课本.docx",
+      "evidence": {
+        "default_max_chunks": 2000,
+        "full_chunks_with_cap_off": 4786,
+        "observed_cut_at_paragraph": 5811
+      },
+      "reason": "默认 CQ_KB_MAX_CHUNKS_PER_DOC=2000 时，含 945+ 图片的 DOCX 在约 40% 内容处被截断（WP08 首轮实测：DOCX 仅 2000 chunks，最大段落 5811）；显式放宽到 20000 后完整 4787 chunks。",
+      "engine": "chunker",
+      "needs_mineru": false
+    },
+    {
+      "id": "F-MINERU",
+      "type": "MinerU 未部署",
+      "file": "N/A",
+      "evidence": {
+        "configured": false,
+        "deployed": false,
+        "note": "MinerU 未下载/未部署；仅保留 HTTP 服务/命令模板适配器契约（单测覆盖），附加条款待法务审查。"
+      },
+      "reason": "未下载/部署 MinerU；复杂公式、跨页表格、PDF 图片/版面解析仍需 MinerU 或等价版面模型验证。",
+      "engine": "N/A",
+      "needs_mineru": true
+    }
+  ]
+}

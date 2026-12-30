@@ -73,6 +73,48 @@ export type OpsSkillTestRun = {
   created_at?: string
 }
 
+export type OpsAgentProfile = {
+  employee_id: string
+  listing_status: string
+  safety_status: string
+  active_version_id?: string
+  published_at?: string | null
+  suspended_at?: string | null
+  suspended_reason?: string
+  created_at?: string
+  updated_at?: string
+  summary?: string
+  visible_clients?: string[]
+  route_visibility_meta?: Record<string, unknown>
+  updated_by?: string
+}
+
+export type OpsAgentProfileMetaInput = {
+  summary?: string
+  visible_clients?: string[]
+  route_visibility_meta?: Record<string, unknown>
+}
+
+export type OpsSkillGeneration = {
+  id?: string
+  generation_id?: string
+  status?: string
+  name?: string
+  source_text?: string
+  created_at?: string
+  [key: string]: unknown
+}
+
+export type OpsSkillMarketItem = {
+  id?: string
+  market_id?: string
+  name?: string
+  description?: string
+  category?: string
+  status?: string
+  [key: string]: unknown
+}
+
 export type OpsSkillImportResult = {
   detail?: string
   created?: OpsSkill[]
@@ -261,4 +303,95 @@ export const opsAgentsApi = {
       },
     )
   },
+
+  // ----------------------------------------------- O4 治理与版本（T-10）
+  profile: (employeeId: string, signal?: AbortSignal) =>
+    request<OpsAgentProfile>(`/api/ops/agents/${enc(employeeId)}/profile`, { signal }),
+
+  updateProfile: (employeeId: string, payload: OpsAgentProfileMetaInput, reason: string) =>
+    request<{ employee_id: string; updated: boolean }>(
+      `/api/ops/agents/${enc(employeeId)}/profile`,
+      { method: 'PATCH', json: payload, headers: reasonHeaders(reason) },
+    ),
+
+  publishVersion: (employeeId: string, listingStatus: string, reason: string) =>
+    request<{ employee_id: string; version_id: string; version_no?: number; listing_status: string; safety_status: string }>(
+      `/api/ops/agents/${enc(employeeId)}/publish-version`,
+      { method: 'POST', json: { listing_status: listingStatus }, headers: reasonHeaders(reason) },
+    ),
+
+  emergencySuspend: (employeeId: string, reason: string) =>
+    request<{ employee_id: string; safety_status: string }>(
+      `/api/ops/agents/${enc(employeeId)}/emergency-suspend`,
+      { method: 'POST', json: { reason }, headers: reasonHeaders(reason) },
+    ),
+
+  emergencyResume: (employeeId: string, reason: string) =>
+    request<{ employee_id: string; safety_status: string }>(
+      `/api/ops/agents/${enc(employeeId)}/emergency-resume`,
+      { method: 'POST', json: { reason }, headers: reasonHeaders(reason) },
+    ),
+
+  // ----------------------------------------------- O4 技能高级能力
+  skillMarket: (signal?: AbortSignal) =>
+    request<{ items: OpsSkillMarketItem[] }>('/api/ops/skills/market', { signal }),
+
+  installMarketSkill: (employeeId: string, marketId: string, reason: string) =>
+    request<{ detail?: string; skill: OpsSkill }>(
+      `/api/ops/agents/${enc(employeeId)}/skills/market/install`,
+      { method: 'POST', json: { market_id: marketId }, headers: reasonHeaders(reason) },
+    ),
+
+  generateSkill: (employeeId: string, sourceText: string, reason: string) =>
+    request<{ generation: OpsSkillGeneration }>(
+      `/api/ops/agents/${enc(employeeId)}/skills/generate`,
+      { method: 'POST', json: { source_text: sourceText }, headers: reasonHeaders(reason) },
+    ),
+
+  generations: (employeeId: string, signal?: AbortSignal) =>
+    request<{ items: OpsSkillGeneration[] }>(
+      `/api/ops/agents/${enc(employeeId)}/skills/generations`,
+      { signal },
+    ),
+
+  approveGeneration: (employeeId: string, generationId: string, reason: string) =>
+    request<{ detail?: string; generation: OpsSkillGeneration }>(
+      `/api/ops/agents/${enc(employeeId)}/skills/generations/${enc(generationId)}/approve`,
+      { method: 'POST', headers: reasonHeaders(reason) },
+    ),
+
+  rejectGeneration: (employeeId: string, generationId: string, reason: string) =>
+    request<{ detail?: string; generation: OpsSkillGeneration }>(
+      `/api/ops/agents/${enc(employeeId)}/skills/generations/${enc(generationId)}/reject`,
+      { method: 'POST', headers: reasonHeaders(reason) },
+    ),
+
+  skillDependencies: (employeeId: string, skillId: string, signal?: AbortSignal) =>
+    request<{ items: Record<string, unknown>[] }>(
+      `/api/ops/agents/${enc(employeeId)}/skills/${enc(skillId)}/dependencies`,
+      { signal },
+    ),
+
+  updateSkillDependencies: (employeeId: string, skillId: string, dependsOn: string[], reason: string) =>
+    request<{ detail?: string; items: Record<string, unknown>[] }>(
+      `/api/ops/agents/${enc(employeeId)}/skills/${enc(skillId)}/dependencies`,
+      { method: 'PUT', json: { depends_on: dependsOn }, headers: reasonHeaders(reason) },
+    ),
+
+  skillOverrides: (employeeId: string, skillId: string, signal?: AbortSignal) =>
+    request<{ items: Record<string, unknown>[] }>(
+      `/api/ops/agents/${enc(employeeId)}/skills/${enc(skillId)}/overrides`,
+      { signal },
+    ),
+
+  updateSkillOverride: (
+    employeeId: string,
+    skillId: string,
+    payload: { user_id: string; enabled?: boolean | null; instruction?: string | null },
+    reason: string,
+  ) =>
+    request<{ detail?: string; items?: Record<string, unknown>[] }>(
+      `/api/ops/agents/${enc(employeeId)}/skills/${enc(skillId)}/overrides`,
+      { method: 'PUT', json: payload, headers: reasonHeaders(reason) },
+    ),
 }
