@@ -41,8 +41,8 @@ SOURCE_KINDS = ("manual", "ai_extracted", "import")
 
 DEFAULT_GRAPH_CONFIG: dict[str, Any] = {
     "enabled": False,
-    "provider": "database",
-    "model": "default",
+    "provider": "",
+    "model": "",
     "prompt_template": "",
     "max_entities": 50,
     "max_relations": 100,
@@ -158,8 +158,8 @@ def _normalize_graph_config(raw: Any) -> dict[str, Any]:
         enabled = default["enabled"]
     out: dict[str, Any] = {
         "enabled": enabled,
-        "provider": str(data.get("provider") or default["provider"]).strip()[:128],
-        "model": str(data.get("model") or default["model"]).strip()[:128],
+        "provider": str(data.get("provider") or "").strip()[:128],
+        "model": str(data.get("model") or "").strip()[:128],
         "prompt_template": str(data.get("prompt_template") or "").strip()[:4000],
         "entity_types": _normalize_enum_entries(
             data.get("entity_types"), default["entity_types"], "entity_types",
@@ -2681,16 +2681,18 @@ def enqueue_graph_extract(
             "KG_EXTRACT_DISABLED", "知识图谱抽取未开启，请先在配置中启用", 409,
             {"enabled": False},
         )
-    try:
-        _resolve_graph_model({
-            "db": db, "tenant_id": tenant_id, "config": config,
-        })
-    except Exception as exc:  # noqa: BLE001 - 入队前校验默认模型配置，避免任务无意义重试
-        raise O5Error(
-            "KG_EXTRACT_MODEL_UNAVAILABLE",
-            f"模型管理中尚无可用默认模型，无法启动知识图谱抽取：{exc}", 409,
-            {"status": "model_unavailable"},
-        ) from exc
+    provider = str(config.get("provider") or "database")
+    if provider in ("database", "default", "openai_compatible") and provider not in _EXTRACTORS:
+        try:
+            _resolve_graph_model({
+                "db": db, "tenant_id": tenant_id, "config": config,
+            })
+        except Exception as exc:  # noqa: BLE001 - 入队前校验默认模型配置，避免任务无意义重试
+            raise O5Error(
+                "KG_EXTRACT_MODEL_UNAVAILABLE",
+                f"模型管理中尚无可用默认模型，无法启动知识图谱抽取：{exc}", 409,
+                {"status": "model_unavailable"},
+            ) from exc
     payload_in = body if isinstance(body, dict) else {}
     allowed = {"idempotency_key", "instructions", "source_asset_ids", "max_entities", "max_relations"}
     unknown = set(payload_in) - allowed
@@ -2793,7 +2795,11 @@ def process_graph_extract(
     config = get_graph_config(db)
     provider = str(config.get("provider") or "database")
     model = str(config.get("model") or "default")
-    extractor = _EXTRACTORS.get(provider) or _default_graph_extractor
+    extractor = _EXTRACTORS.get(provider)
+    if extractor is None:
+        if provider not in ("database", "default", "openai_compatible"):
+            raise RuntimeError(f"graph_extract_not_integrated:{provider}")
+        extractor = _default_graph_extractor
     context = {
         "db": db,
         "tenant_id": tenant_id,
