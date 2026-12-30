@@ -164,6 +164,7 @@ export type KnowledgeIngestRun = {
   vector_indexed_count: number
   fts_indexed_count: number
   retrieval_health: string
+  parser_result?: Record<string, unknown>
   error_code?: string | null
   error_message?: string | null
   created_at: string
