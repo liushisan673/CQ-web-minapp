@@ -57,7 +57,7 @@ _ASSET_COLUMNS = (
     "created_at, updated_at"
 )
 _DIRECTORY_COLUMNS = (
-    "id, tenant_id, scene_id, parent_id, name, node_type, order_index, is_system, metadata, "
+    "id, tenant_id, scene_id, knowledge_base_id, parent_id, name, node_type, order_index, is_system, metadata, "
     "created_by, updated_by, created_at, updated_at"
 )
 _RELATION_COLUMNS = (
@@ -136,13 +136,14 @@ def _asset_public(item: dict[str, Any]) -> dict[str, Any]:
 
 def _directory_dict(row: tuple[Any, ...]) -> dict[str, Any]:
     (
-        did, tenant_id, scene_id, parent_id, name, node_type, order_index, is_system,
+        did, tenant_id, scene_id, knowledge_base_id, parent_id, name, node_type, order_index, is_system,
         metadata, created_by, updated_by, created_at, updated_at,
     ) = row
     return {
         "id": str(did),
         "tenant_id": str(tenant_id),
         "scene_id": str(scene_id),
+        "knowledge_base_id": str(knowledge_base_id or ""),
         "parent_id": str(parent_id or ""),
         "name": str(name),
         "node_type": str(node_type or "custom"),
@@ -228,12 +229,16 @@ def _source_dict(row: tuple[Any, ...]) -> dict[str, Any]:
 
 
 # ================================================================ 目录树
-def _directory_tree_rows(db: Any, tenant_id: str, scene_id: str) -> list[dict[str, Any]]:
-    rows = db.query(
-        f"SELECT {_DIRECTORY_COLUMNS} FROM knowledge_directory "
-        "WHERE tenant_id = ? AND scene_id = ? ORDER BY order_index ASC, created_at ASC, id ASC",
-        (tenant_id, scene_id),
-    )
+def _directory_tree_rows(
+    db: Any, tenant_id: str, scene_id: str, knowledge_base_id: str = "",
+) -> list[dict[str, Any]]:
+    sql = f"SELECT {_DIRECTORY_COLUMNS} FROM knowledge_directory WHERE tenant_id = ? AND scene_id = ?"
+    params: tuple[Any, ...] = (tenant_id, scene_id)
+    if knowledge_base_id:
+        sql += " AND knowledge_base_id = ?"
+        params += (knowledge_base_id,)
+    sql += " ORDER BY order_index ASC, created_at ASC, id ASC"
+    rows = db.query(sql, params)
     return [_directory_dict(row) for row in rows]
 
 
@@ -323,12 +328,16 @@ def ensure_default_directories(
 
 
 def list_directories(
-    db: Any, tenant_id: str, scene_id: str, *, ensure_default: bool = False,
+    db: Any, tenant_id: str, scene_id: str, *, knowledge_base_id: str = "",
+    ensure_default: bool = False,
 ) -> dict[str, Any]:
     scene = require_scene(db, tenant_id, scene_id)
+    if knowledge_base_id:
+        from cangqing_product.knowledge_scenes import require_base
+        require_base(db, tenant_id, scene_id, knowledge_base_id)
     if ensure_default and str(scene.get("scene_type") or "education") == "education":
         ensure_default_directories(db, tenant_id, scene_id, str(scene.get("scene_type") or "education"))
-    rows = _directory_tree_rows(db, tenant_id, scene_id)
+    rows = _directory_tree_rows(db, tenant_id, scene_id, knowledge_base_id)
     counts = _directory_counts(db, tenant_id, scene_id)
     by_id = {item["id"]: item for item in rows}
     for item in rows:
@@ -379,12 +388,15 @@ def list_directories(
     }
 
 
-def _require_directory(db: Any, tenant_id: str, scene_id: str, directory_id: str) -> dict[str, Any]:
-    rows = db.query(
-        f"SELECT {_DIRECTORY_COLUMNS} FROM knowledge_directory "
-        "WHERE id = ? AND tenant_id = ? AND scene_id = ?",
-        (directory_id, tenant_id, scene_id),
-    )
+def _require_directory(
+    db: Any, tenant_id: str, scene_id: str, directory_id: str, knowledge_base_id: str = "",
+) -> dict[str, Any]:
+    sql = f"SELECT {_DIRECTORY_COLUMNS} FROM knowledge_directory WHERE id = ? AND tenant_id = ? AND scene_id = ?"
+    params: tuple[Any, ...] = (directory_id, tenant_id, scene_id)
+    if knowledge_base_id:
+        sql += " AND knowledge_base_id = ?"
+        params += (knowledge_base_id,)
+    rows = db.query(sql, params)
     if not rows:
         raise O5Error("KNOWLEDGE_DIRECTORY_NOT_FOUND", "目录不存在", 404)
     return _directory_dict(rows[0])
@@ -392,15 +404,19 @@ def _require_directory(db: Any, tenant_id: str, scene_id: str, directory_id: str
 
 def create_directory(
     db: Any, tenant_id: str, scene_id: str, actor: str, body: dict[str, Any],
+    knowledge_base_id: str = "",
 ) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
+    if knowledge_base_id:
+        from cangqing_product.knowledge_scenes import require_base
+        require_base(db, tenant_id, scene_id, knowledge_base_id)
     name = _validate_name(body.get("name"), field="目录名称", max_len=80)
     parent_id = str(body.get("parent_id") or "").strip()
     node_type = str(body.get("node_type") or "custom").strip().lower()
     if node_type not in DIRECTORY_NODE_TYPES:
         raise O5Error("KNOWLEDGE_INVALID_INPUT", f"node_type 仅支持 {'/'.join(DIRECTORY_NODE_TYPES)}", 422)
     if parent_id:
-        _require_directory(db, tenant_id, scene_id, parent_id)
+        _require_directory(db, tenant_id, scene_id, parent_id, knowledge_base_id)
     try:
         order_index = int(body.get("order_index") if body.get("order_index") is not None else 0)
     except (TypeError, ValueError) as exc:
@@ -411,11 +427,11 @@ def create_directory(
     try:
         db.execute(
             "INSERT INTO knowledge_directory "
-            "(id, tenant_id, scene_id, parent_id, name, node_type, order_index, is_system, "
+            "(id, tenant_id, scene_id, knowledge_base_id, parent_id, name, node_type, order_index, is_system, "
             "metadata, created_by, updated_by, created_at, updated_at) "
-            "VALUES (?,?,?,?,?,?,?,0,?,?,?,?,?)",
+            "VALUES (?,?,?,?,?,?,?,?,0,?,?,?,?,?)",
             (
-                directory_id, tenant_id, scene_id, parent_id, name, node_type, order_index,
+                directory_id, tenant_id, scene_id, knowledge_base_id, parent_id, name, node_type, order_index,
                 dumps(metadata), actor[:128], actor[:128], now, now,
             ),
         )
@@ -424,14 +440,15 @@ def create_directory(
         if "unique" in text or "duplicate" in text:
             raise O5Error("KNOWLEDGE_DIRECTORY_NAME_CONFLICT", "同级目录下已存在同名目录", 409) from exc
         raise
-    item = _require_directory(db, tenant_id, scene_id, directory_id)
+    item = _require_directory(db, tenant_id, scene_id, directory_id, knowledge_base_id)
     return _directory_public(item)
 
 
 def update_directory(
     db: Any, tenant_id: str, scene_id: str, directory_id: str, actor: str, body: dict[str, Any],
+    knowledge_base_id: str = "",
 ) -> dict[str, Any]:
-    node = _require_directory(db, tenant_id, scene_id, directory_id)
+    node = _require_directory(db, tenant_id, scene_id, directory_id, knowledge_base_id)
     name = node["name"]
     node_type = node["node_type"]
     parent_id = node["parent_id"]
@@ -458,7 +475,7 @@ def update_directory(
         if new_parent:
             if new_parent == directory_id:
                 raise O5Error("KNOWLEDGE_DIRECTORY_CYCLE", "不能将目录移动到自身", 422)
-            _require_directory(db, tenant_id, scene_id, new_parent)
+            _require_directory(db, tenant_id, scene_id, new_parent, knowledge_base_id)
             # 防环：新父级不能是当前节点的后代
             ancestor_id = new_parent
             seen: set[str] = set()
@@ -488,11 +505,13 @@ def update_directory(
         if "unique" in text or "duplicate" in text:
             raise O5Error("KNOWLEDGE_DIRECTORY_NAME_CONFLICT", "同级目录下已存在同名目录", 409) from exc
         raise
-    return _directory_public(_require_directory(db, tenant_id, scene_id, directory_id))
+    return _directory_public(_require_directory(db, tenant_id, scene_id, directory_id, knowledge_base_id))
 
 
-def delete_directory(db: Any, tenant_id: str, scene_id: str, directory_id: str) -> dict[str, Any]:
-    node = _require_directory(db, tenant_id, scene_id, directory_id)
+def delete_directory(
+    db: Any, tenant_id: str, scene_id: str, directory_id: str, knowledge_base_id: str = "",
+) -> dict[str, Any]:
+    node = _require_directory(db, tenant_id, scene_id, directory_id, knowledge_base_id)
     if node["is_system"]:
         raise O5Error("KNOWLEDGE_DIRECTORY_SYSTEM_PROTECTED", "系统默认目录不可删除，可重命名或在其下创建目录", 409)
     children = int(db.query(
@@ -516,9 +535,19 @@ def delete_directory(db: Any, tenant_id: str, scene_id: str, directory_id: str) 
 
 def link_asset_to_directory(
     db: Any, tenant_id: str, scene_id: str, directory_id: str, asset_id: str, actor: str,
+    knowledge_base_id: str = "",
 ) -> dict[str, Any]:
-    _require_directory(db, tenant_id, scene_id, directory_id)
+    directory = _require_directory(db, tenant_id, scene_id, directory_id, knowledge_base_id)
     _require_asset(db, tenant_id, scene_id, asset_id)
+    asset_rows = db.query(
+        "SELECT knowledge_base_id FROM knowledge_asset WHERE id = ? AND tenant_id = ? AND scene_id = ?",
+        (asset_id, tenant_id, scene_id),
+    )
+    asset_base_id = str(asset_rows[0][0] or "") if asset_rows else ""
+    if str(directory.get("knowledge_base_id") or "") != asset_base_id:
+        raise O5Error("KNOWLEDGE_DIRECTORY_SCOPE_MISMATCH", "目录与资产必须属于同一个知识库", 409)
+    if knowledge_base_id and asset_base_id != knowledge_base_id:
+        raise O5Error("KNOWLEDGE_DIRECTORY_SCOPE_MISMATCH", "资产不属于当前知识库", 409)
     existing = db.query(
         "SELECT id FROM knowledge_directory_asset "
         "WHERE tenant_id = ? AND scene_id = ? AND directory_id = ? AND asset_id = ?",
@@ -580,11 +609,11 @@ def sync_document_asset(
         try:
             db.execute(
                 "INSERT INTO knowledge_asset "
-                "(id, tenant_id, scene_id, asset_type, source_type, source_ref_type, source_ref_id, "
+                "(id, tenant_id, scene_id, knowledge_base_id, asset_type, source_type, source_ref_type, source_ref_id, "
                 "title, description, status, review_status, version, metadata, created_by, updated_by, "
-                "created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
-                    asset_id, tenant_id, scene_id, "document", str(source or "upload"),
+                    asset_id, tenant_id, scene_id, str(base_id or ""), "document", str(source or "upload"),
                     "document", document_id, str(file_name or "未命名文档"), "", status, "none",
                     1, dumps({"knowledge_base_id": str(base_id or "")}),
                     actor[:128], actor[:128], now, now,
@@ -734,13 +763,17 @@ def create_asset_manual(
         raise O5Error("KNOWLEDGE_INVALID_INPUT", "未知资产状态", 422)
     asset_id = new_id()
     now = _now()
+    knowledge_base_id = str(body.get("knowledge_base_id") or "").strip()
+    if knowledge_base_id:
+        from cangqing_product.knowledge_scenes import require_base
+        require_base(db, tenant_id, scene_id, knowledge_base_id)
     db.execute(
         "INSERT INTO knowledge_asset "
-        "(id, tenant_id, scene_id, asset_type, source_type, source_ref_type, source_ref_id, "
+        "(id, tenant_id, scene_id, knowledge_base_id, asset_type, source_type, source_ref_type, source_ref_id, "
         "title, description, status, review_status, version, metadata, created_by, updated_by, "
-        "created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (
-            asset_id, tenant_id, scene_id, asset_type, str(body.get("source_type") or "manual"),
+            asset_id, tenant_id, scene_id, knowledge_base_id, asset_type, str(body.get("source_type") or "manual"),
             "", "", title, description, status, "none", 1, dumps(metadata),
             actor[:128], actor[:128], now, now,
         ),
