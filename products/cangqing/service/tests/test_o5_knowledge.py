@@ -11,6 +11,7 @@ import pytest
 
 from cangqing_product import background_jobs as jobs
 from cangqing_product import knowledge_ingestion as ingestion
+from cangqing_product import knowledge_assets as assets
 from cangqing_product import knowledge_runtime as runtime
 from cangqing_product import knowledge_scene_documents as docs
 from cangqing_product import knowledge_scenes as scenes
@@ -97,9 +98,18 @@ def _upload(db, scene_id, base_id, filename="lesson.md", content="# 函数\n\n�
     )
 
 
+def _publish_document(db, scene_id, document_id):
+    asset = assets.sync_document_asset(db, TENANT, scene_id, document_id)
+    for action in ("submit_review", "approve", "publish"):
+        assets.add_asset_review(db, TENANT, scene_id, asset["id"], "ops-1", {
+            "action": action, "reason": f"文档{action}",
+        })
+    return asset
+
+
 def test_migration_082_creates_independent_tables_and_keeps_legacy(env):
     db, _store = env
-    assert CURRENT_VERSION == "091"
+    assert CURRENT_VERSION == "092"
     tables = db.table_names()
     for name in (
         "knowledge_scene", "knowledge_base", "knowledge_scene_document",
@@ -146,6 +156,7 @@ def test_scene_base_document_ingest_and_retrieval(env):
     outcome = ingestion.process_ingest_run(db, TENANT, run_id)
     assert outcome["status"] == "succeeded", outcome
     assert outcome["retrieval_health"] == "healthy"
+    _publish_document(db, scene["id"], result["document_id"])
     doc = docs.get_document_detail(db, TENANT, scene["id"], base["id"], result["document_id"])
     assert doc["status"] == "ready" and doc["current_version_id"] == result["version_id"]
     # O5 切片写入独立表，旧表不受影响
@@ -232,6 +243,7 @@ def test_agent_binding_and_access_modes(env):
     base = scenes.create_base(db, TENANT, "ops-1", scene["id"], {"base_key": "kb", "name": "KB"})
     up = _upload(db, scene["id"], base["id"])
     ingestion.process_ingest_run(db, TENANT, up["ingest_run_id"])
+    _publish_document(db, scene["id"], up["document_id"])
     scenes.activate_scene(db, TENANT, "ops-1", scene["id"])
     # 默认 legacy 模式不查 O5
     assert runtime.get_employee_access_mode(db, TENANT, "emp-o5") == "legacy"
