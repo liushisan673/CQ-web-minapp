@@ -982,6 +982,17 @@ def process_ingest_run(db: Any, tenant_id: str, run_id: str) -> dict[str, Any]:
         )
     except Exception:  # noqa: BLE001
         logger.warning("文档教材目录自动归类失败 doc=%s", doc["id"], exc_info=True)
+    # 加工完成后同步统一资产状态；文档仍是 ready（待审核），不因加工成功直接发布。
+    try:
+        from cangqing_product import knowledge_assets as assets_mod
+
+        document_asset = assets_mod.sync_document_asset(
+            db, tenant_id, scene_id, doc["id"], actor="system:knowledge_ingestion",
+        )
+    except Exception:  # noqa: BLE001
+        document_asset = None
+        logger.warning("文档统一资产状态同步失败 doc=%s", doc["id"], exc_info=True)
+
     # WP14：抽取教材文档内嵌图片登记为图片素材（复用统一 background_job 异步执行）
     try:
         from cangqing_product import knowledge_images as images_mod
@@ -989,6 +1000,30 @@ def process_ingest_run(db: Any, tenant_id: str, run_id: str) -> dict[str, Any]:
         images_mod.enqueue_image_extract(db, tenant_id, scene_id, doc["id"], version["id"])
     except Exception:  # noqa: BLE001
         logger.warning("文档图片抽取任务入队失败 doc=%s", doc["id"], exc_info=True)
+
+    # 图谱自动抽取可选开启；复用模型管理默认模型，任务失败不阻断文档入库。
+    graph_extract_job_id = ""
+    try:
+        from cangqing_product import knowledge_graph as graph_mod
+
+        graph_config = graph_mod.get_graph_config(db)
+        if graph_config.get("enabled") and document_asset:
+            graph_job = graph_mod.enqueue_graph_extract(
+                db, tenant_id, scene_id, "system:knowledge_ingestion",
+                {
+                    "idempotency_key": f"ingest:{doc['id']}:{version['id']}",
+                    "source_asset_ids": [document_asset["id"]],
+                },
+            )
+            graph_extract_job_id = str(graph_job.get("job_id") or "")
+            parser_state["graph_extract_job_id"] = graph_extract_job_id
+            db.execute(
+                "UPDATE knowledge_ingest_run SET parser_result = ?, updated_at = ? "
+                "WHERE id = ? AND tenant_id = ?",
+                (dumps(parser_state), _now(), run_id, tenant_id),
+            )
+    except Exception:  # noqa: BLE001 - 图谱任务不应回滚已经成功的文档加工
+        logger.warning("知识图谱自动抽取任务入队失败 doc=%s", doc["id"], exc_info=True)
     reporter.stage("indexing", "completed", 100, force=True,
                    retrieval_health=retrieval_health, embedding_count=embedding_count,
                    vector_indexed_count=vector_count, fts_indexed_count=fts_count)
