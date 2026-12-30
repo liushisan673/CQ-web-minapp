@@ -66,7 +66,7 @@ def test_wp16_migration_config_entity_relation_crud_and_isolation(env):
     db, _tmp = env
     from cangqing_product.runtime.storage import db as db_mod
 
-    assert db_mod.CURRENT_VERSION == "091"
+    assert db_mod.CURRENT_VERSION == "092"
     for table in ("kg_entity", "kg_relation", "kg_evidence"):
         assert table in db_mod.TABLES
     tables = db.table_names()
