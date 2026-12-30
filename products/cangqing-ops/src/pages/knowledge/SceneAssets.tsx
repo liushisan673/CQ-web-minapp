@@ -182,8 +182,9 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
   }, [sceneId, activeBaseId, filters, selectedDirId, message])
 
   const refreshAll = useCallback(async () => {
-    await loadDirs()
+    // 资产列表会先同步文档资产，再刷新目录计数与未归类数量。
     await loadAssets()
+    await loadDirs()
   }, [loadDirs, loadAssets])
 
   useEffect(() => { void refreshAll() }, [refreshAll])
