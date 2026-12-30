@@ -63,21 +63,6 @@ type SceneFormValues = {
   retrieval_config_text?: string
 }
 
-function parseJsonObject(text: string | undefined, label: string): Record<string, unknown> {
-  const raw = (text || '').trim()
-  if (!raw) return {}
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(raw)
-  } catch {
-    throw new Error(`${label} 不是合法 JSON`)
-  }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error(`${label} 必须为 JSON 对象`)
-  }
-  return parsed as Record<string, unknown>
-}
-
 export default function KnowledgeScenesPage() {
   const { message } = App.useApp()
   const { hasPerm } = useAuth()
@@ -120,10 +105,6 @@ export default function KnowledgeScenesPage() {
   function openCreate() {
     setEditing(null)
     form.resetFields()
-    form.setFieldsValue({
-      metadata_schema_text: '{"fields":[]}',
-      retrieval_config_text: '{}',
-    })
     setModalOpen(true)
   }
 
@@ -134,8 +115,6 @@ export default function KnowledgeScenesPage() {
       name: scene.name,
       description: scene.description,
       icon: scene.icon,
-      metadata_schema_text: JSON.stringify(scene.metadata_schema ?? { fields: [] }, null, 2),
-      retrieval_config_text: JSON.stringify(scene.retrieval_config ?? {}, null, 2),
     })
     setModalOpen(true)
   }
@@ -147,15 +126,9 @@ export default function KnowledgeScenesPage() {
     } catch {
       return
     }
-    let metadataSchema: Record<string, unknown>
-    let retrievalConfig: Record<string, unknown>
-    try {
-      metadataSchema = parseJsonObject(values.metadata_schema_text, 'metadata_schema')
-      retrievalConfig = parseJsonObject(values.retrieval_config_text, 'retrieval_config')
-    } catch (err) {
-      message.warning(err instanceof Error ? err.message : 'JSON 配置不合法')
-      return
-    }
+    // 普通场景创建/编辑只维护业务信息；Schema 与检索策略在场景高级设置中管理。
+    const metadataSchema = editing?.metadata_schema ?? { fields: [] }
+    const retrievalConfig = editing?.retrieval_config ?? {}
     setSaving(true)
     try {
       if (editing) {
@@ -431,12 +404,9 @@ export default function KnowledgeScenesPage() {
           <Form.Item name="icon" label="图标 key">
             <Input placeholder="例如 calculator" maxLength={64} />
           </Form.Item>
-          <Form.Item name="metadata_schema_text" label="metadata_schema（JSON）" extra="字段由场景配置，非固定教育字段">
-            <Input.TextArea rows={5} className="cq-ops-code-input" />
-          </Form.Item>
-          <Form.Item name="retrieval_config_text" label="retrieval_config 覆盖项（JSON）">
-            <Input.TextArea rows={4} className="cq-ops-code-input" />
-          </Form.Item>
+          <div className="cq-ops-form-hint">
+            创建后进入场景工作空间，再按实际业务需要配置知识库、目录和资料。高级元数据与检索策略不需要在创建时填写。
+          </div>
         </Form>
       </Modal>
     </div>
