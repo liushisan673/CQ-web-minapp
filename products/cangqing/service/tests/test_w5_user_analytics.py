@@ -191,6 +191,62 @@ def test_o1_analytics_definitions_empty_and_export(db):
     assert audits
 
 
+def test_o1_dashboard_date_and_client_filters_are_applied(db):
+    client = _client()
+    _ops_login(client)
+    now = datetime.now(timezone.utc)
+    today = now.astimezone(ua.SHANGHAI_TZ).date().isoformat()
+    ua.record_activity_event(
+        db, "default", "user-web-filter", client_type="web", event_type="message_send",
+        active_seconds=60, session_id="web-session", occurred_at=now.isoformat(),
+        idempotency_key="filter-web",
+    )
+    ua.record_activity_event(
+        db, "default", "user-mini-filter", client_type="miniapp", event_type="message_send",
+        active_seconds=120, session_id="mini-session", occurred_at=now.isoformat(),
+        idempotency_key="filter-mini",
+    )
+    ua.aggregate_daily(today, "default", db=db)
+
+    overview = client.get("/api/ops/analytics/overview", params={
+        "from": today, "to": today, "client": "web",
+    })
+    assert overview.status_code == 200, overview.text
+    metrics = overview.json()["metrics"]
+    assert metrics["dau"]["value"] == 1
+    assert metrics["active_seconds"]["value"] == 60
+    assert metrics["session_count"]["value"] == 1
+    assert metrics["message_count"]["value"] == 1
+
+    trend = client.get("/api/ops/analytics/trends", params={
+        "metric": "active_seconds", "granularity": "day",
+        "from": today, "to": today, "client": "web",
+    })
+    assert trend.status_code == 200, trend.text
+    assert trend.json()["client_filter_applied"] is True
+    assert sum(point["value"] for point in trend.json()["points"]) == 60
+
+    unfiltered_trend = client.get("/api/ops/analytics/trends", params={
+        "metric": "recharge_cents", "granularity": "day",
+        "from": today, "to": today, "client": "web",
+    })
+    assert unfiltered_trend.json()["client_filter_applied"] is False
+
+    distribution = client.get("/api/ops/analytics/distribution", params={
+        "from": today, "to": today,
+    }).json()
+    clients = {row["label"]: row["users"] for row in distribution["rows"]["client"]}
+    assert clients.get("web") == 1 and clients.get("miniapp") == 1
+
+    exported = client.post(
+        f"/api/ops/analytics/export?from={today}&to={today}&client=web",
+        headers={"X-Ops-Reason": quote("按客户端核对")},
+    )
+    assert exported.status_code == 200, exported.text
+    csv_text = exported.content.decode("utf-8-sig")
+    assert "web" in csv_text and "miniapp" not in csv_text
+
+
 def test_o1_analytics_min_group_threshold(db):
     client = _client()
     _ops_login(client)
