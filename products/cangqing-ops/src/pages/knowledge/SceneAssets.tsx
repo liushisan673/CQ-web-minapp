@@ -642,14 +642,14 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
                     options={dirOptions}
                     style={{ width: 200 }}
                   />
-                  <Button size="small" onClick={() => void linkAsset()} disabled={!linkDirId}>加入目录</Button>
+                  <Button size="small" onClick={() => void linkAsset()} disabled={!baseId || !linkDirId}>加入目录</Button>
                 </Space>
               )}
             >
               {detail.directories?.length ? (
                 <Space wrap>
                   {detail.directories.map((d) => (
-                    <Tag key={d.id} closable={canManage} onClose={(e) => { e.preventDefault(); void unlinkAsset(d.id) }}>
+                    <Tag key={d.id} closable={canManage && Boolean(baseId)} onClose={(e) => { e.preventDefault(); void unlinkAsset(d.id) }}>
                       {d.path || d.name}
                     </Tag>
                   ))}
