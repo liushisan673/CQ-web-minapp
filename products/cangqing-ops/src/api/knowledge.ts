@@ -605,39 +605,40 @@ export const knowledgeApi = {
     ),
 
   // ------------------------------------------------------------ WP12 assets & directories
-  getDirectories: (sceneId: string) =>
-    data<{ items: KnowledgeDirectory[]; total: number; unassigned_assets: number; scene_type?: string }>(
-      request(`/api/ops/knowledge/scenes/${enc(sceneId)}/directories`),
+  getDirectories: (sceneId: string, knowledgeBaseId = '') =>
+    data<{ items: KnowledgeDirectory[]; total: number; unassigned_assets: number; scene_type?: string; knowledge_base_id?: string }>(
+      request(`/api/ops/knowledge/scenes/${enc(sceneId)}/directories${knowledgeBaseId ? `?knowledge_base_id=${enc(knowledgeBaseId)}` : ''}`),
     ),
-  createDirectory: (sceneId: string, payload: { name: string; parent_id?: string; node_type?: string; order_index?: number }) =>
+  createDirectory: (sceneId: string, payload: { name: string; knowledge_base_id?: string; parent_id?: string; node_type?: string; order_index?: number }) =>
     data<KnowledgeDirectory>(request(`/api/ops/knowledge/scenes/${enc(sceneId)}/directories`, {
       method: 'POST', json: payload,
     })),
-  updateDirectory: (sceneId: string, directoryId: string, payload: { name?: string; parent_id?: string; node_type?: string; order_index?: number }) =>
+  updateDirectory: (sceneId: string, directoryId: string, payload: { name?: string; parent_id?: string; node_type?: string; order_index?: number }, knowledgeBaseId = '') =>
     data<KnowledgeDirectory>(request(
-      `/api/ops/knowledge/scenes/${enc(sceneId)}/directories/${enc(directoryId)}`,
+      `/api/ops/knowledge/scenes/${enc(sceneId)}/directories/${enc(directoryId)}${knowledgeBaseId ? `?knowledge_base_id=${enc(knowledgeBaseId)}` : ''}`,
       { method: 'PATCH', json: payload },
     )),
-  deleteDirectory: (sceneId: string, directoryId: string, reason: string) =>
+  deleteDirectory: (sceneId: string, directoryId: string, reason: string, knowledgeBaseId = '') =>
     data<{ deleted: boolean; id: string }>(request(
-      `/api/ops/knowledge/scenes/${enc(sceneId)}/directories/${enc(directoryId)}`,
+      `/api/ops/knowledge/scenes/${enc(sceneId)}/directories/${enc(directoryId)}${knowledgeBaseId ? `?knowledge_base_id=${enc(knowledgeBaseId)}` : ''}`,
       { method: 'DELETE', headers: reasonHeaders(reason) },
     )),
-  linkDirectoryAsset: (sceneId: string, directoryId: string, assetId: string) =>
+  linkDirectoryAsset: (sceneId: string, directoryId: string, assetId: string, knowledgeBaseId = '') =>
     data<Record<string, unknown>>(request(
-      `/api/ops/knowledge/scenes/${enc(sceneId)}/directories/${enc(directoryId)}/assets`,
+      `/api/ops/knowledge/scenes/${enc(sceneId)}/directories/${enc(directoryId)}/assets${knowledgeBaseId ? `?knowledge_base_id=${enc(knowledgeBaseId)}` : ''}`,
       { method: 'POST', json: { asset_id: assetId } },
     )),
-  unlinkDirectoryAsset: (sceneId: string, directoryId: string, assetId: string) =>
+  unlinkDirectoryAsset: (sceneId: string, directoryId: string, assetId: string, knowledgeBaseId = '') =>
     data<Record<string, unknown>>(request(
-      `/api/ops/knowledge/scenes/${enc(sceneId)}/directories/${enc(directoryId)}/assets/${enc(assetId)}`,
+      `/api/ops/knowledge/scenes/${enc(sceneId)}/directories/${enc(directoryId)}/assets/${enc(assetId)}${knowledgeBaseId ? `?knowledge_base_id=${enc(knowledgeBaseId)}` : ''}`,
       { method: 'DELETE' },
     )),
   async listAssets(
     sceneId: string,
-    params: { asset_type?: string; status?: string; review_status?: string; directory_id?: string; q?: string; limit?: number; offset?: number } = {},
+    params: { knowledge_base_id?: string; asset_type?: string; status?: string; review_status?: string; directory_id?: string; q?: string; limit?: number; offset?: number } = {},
   ) {
     const query = new URLSearchParams()
+    if (params.knowledge_base_id) query.set('knowledge_base_id', params.knowledge_base_id)
     if (params.asset_type) query.set('asset_type', params.asset_type)
     if (params.status) query.set('status', params.status)
     if (params.review_status) query.set('review_status', params.review_status)
