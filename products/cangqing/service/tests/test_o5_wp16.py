@@ -674,7 +674,7 @@ def test_wp16_default_model_graph_extractor_requires_verifiable_evidence(monkeyp
     class _SourceDb:
         def query(self, sql, params=()):
             if "SELECT id, asset_type FROM knowledge_asset" in sql:
-                return [("asset-1", "document")]
+                return [("asset-1", "document", "ready")]
             if "SELECT d.id, d.file_name, d.current_version_id" in sql:
                 return [(
                     "doc-1", "physics.md", "version-1", 0, "第一章 浮力", "p1",
