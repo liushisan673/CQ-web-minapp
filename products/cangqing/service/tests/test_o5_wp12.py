@@ -340,6 +340,22 @@ async def test_wp12_assets_and_directories_api(env):
         payload = assets_resp.json()
         assert payload["page"]["total"] == 1
         asset_id = payload["data"][0]["id"]
+        # 第二个知识库拥有独立目录树，不能挂载第一个知识库的资产。
+        other_base = scenes.create_base(db, TENANT, "ops-1", scene["id"], {
+            "base_key": "kb-other", "name": "另一个知识库",
+        })
+        other_dir = await client.post(
+            f"/api/ops/knowledge/scenes/{scene['id']}/directories",
+            json={"name": "独立目录", "knowledge_base_id": other_base["id"]},
+        )
+        assert other_dir.status_code == 200, other_dir.text
+        cross_link = await client.post(
+            f"/api/ops/knowledge/scenes/{scene['id']}/directories/{other_dir.json()['data']['id']}/assets",
+            params={"knowledge_base_id": other_base["id"]},
+            json={"asset_id": asset_id},
+        )
+        assert cross_link.status_code == 409
+        assert cross_link.json()["error"]["code"] == "KNOWLEDGE_DIRECTORY_SCOPE_MISMATCH"
         # 关联目录 + 按目录筛选
         link = await client.post(
             f"/api/ops/knowledge/scenes/{scene['id']}/directories/{custom_id}/assets",
