@@ -40,6 +40,8 @@ export type TrendsResponse = {
   granularity: 'day' | 'week' | 'month'
   definition: Record<string, unknown>
   empty: boolean
+  client?: string
+  client_filter_applied?: boolean
   points: TrendPoint[]
 }
 
@@ -125,9 +127,12 @@ export const analyticsApi = {
       { signal },
     ),
 
-  retention: (filters: RetentionFilters = {}, signal?: AbortSignal) =>
+  retention: (filters: RetentionFilters & AnalyticsFilters = {}, signal?: AbortSignal) =>
     request<RetentionResponse>(
-      `/api/ops/analytics/retention${toQuery({ cohort: filters.cohort, period: filters.period })}`,
+      `/api/ops/analytics/retention${toQuery({
+        cohort: filters.cohort, period: filters.period,
+        from: filters.from, to: filters.to, client: filters.client,
+      })}`,
       { signal },
     ),
 
@@ -143,14 +148,14 @@ export const analyticsApi = {
   cost: (filters: AnalyticsFilters = {}, signal?: AbortSignal) =>
     request<BillingMetricResponse>(`/api/ops/analytics/cost${toQuery(filters)}`, { signal }),
 
-  distribution: (signal?: AbortSignal) =>
-    request<DistributionResponse>('/api/ops/analytics/distribution', { signal }),
+  distribution: (filters: AnalyticsFilters = {}, signal?: AbortSignal) =>
+    request<DistributionResponse>(`/api/ops/analytics/distribution${toQuery(filters)}`, { signal }),
 
   devices: (filters: AnalyticsFilters = {}, signal?: AbortSignal) =>
     request<DevicesResponse>(`/api/ops/analytics/devices${toQuery(filters)}`, { signal }),
 
   exportCsv: async (filters: AnalyticsFilters, reason: string): Promise<void> => {
-    const query = toQuery({ from: filters.from, to: filters.to })
+    const query = toQuery({ from: filters.from, to: filters.to, client: filters.client })
     const response = await fetch(`/api/ops/analytics/export${query}`, {
       method: 'POST',
       credentials: 'include',
