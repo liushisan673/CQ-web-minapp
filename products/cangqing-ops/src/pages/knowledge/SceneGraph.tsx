@@ -2018,7 +2018,7 @@ export default function SceneGraph({ sceneId }: { sceneId: string }) {
             <Input.TextArea rows={3} placeholder="如：从指定教材章节抽取物理知识点与前置关系" />
           </Form.Item>
           <Form.Item name="source_asset_ids" label="来源资产 ID（逗号分隔，可选）">
-            <Input placeholder="文档/标准/试卷等统一资产 ID" />
+            <Input placeholder="文档资产 ID；留空则抽取场景内已完成加工的文档" />
           </Form.Item>
           <Form.Item name="idempotency_key" label="幂等键（可选，重复提交返回同一任务）">
             <Input maxLength={128} />
