@@ -323,7 +323,7 @@ def ensure_default_directories(
 
 
 def list_directories(
-    db: Any, tenant_id: str, scene_id: str, *, ensure_default: bool = True,
+    db: Any, tenant_id: str, scene_id: str, *, ensure_default: bool = False,
 ) -> dict[str, Any]:
     scene = require_scene(db, tenant_id, scene_id)
     if ensure_default and str(scene.get("scene_type") or "education") == "education":
