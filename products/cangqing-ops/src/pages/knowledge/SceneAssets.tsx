@@ -25,6 +25,7 @@ import {
   type KnowledgeAsset,
   type KnowledgeAssetDetail,
   type KnowledgeDirectory,
+  type KnowledgeBase,
 } from '../../api/knowledge'
 import { useAuth } from '../../auth/AuthContext'
 import { formatDateTime } from '../../utils/format'
@@ -104,11 +105,12 @@ function toTreeNodes(items: KnowledgeDirectory[]): TreeDataNode[] {
   }))
 }
 
-export default function SceneAssets({ sceneId }: { sceneId: string }) {
+export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases: KnowledgeBase[] }) {
   const { message } = App.useApp()
   const { hasPerm } = useAuth()
   const canManage = hasPerm('ops.knowledge.manage')
 
+  const [baseId, setBaseId] = useState('')
   const [dirs, setDirs] = useState<KnowledgeDirectory[]>([])
   const [dirLoading, setDirLoading] = useState(false)
   const [selectedDirId, setSelectedDirId] = useState('')
@@ -139,10 +141,15 @@ export default function SceneAssets({ sceneId }: { sceneId: string }) {
   const dirOptions = useMemo(() => flattenDirs(dirs), [dirs])
   const selectedDir = useMemo(() => (selectedDirId ? findDir(dirs, selectedDirId) : null), [dirs, selectedDirId])
 
+  useEffect(() => {
+    if (!baseId && bases.length) setBaseId(bases[0].id)
+    if (baseId && !bases.some((base) => base.id === baseId)) setBaseId(bases[0]?.id ?? '')
+  }, [baseId, bases])
+
   const loadDirs = useCallback(async () => {
     setDirLoading(true)
     try {
-      const data = await knowledgeApi.getDirectories(sceneId)
+      const data = await knowledgeApi.getDirectories(sceneId, baseId)
       setDirs(data.items ?? [])
       setUnassigned(data.unassigned_assets ?? 0)
     } catch (err) {
@@ -150,12 +157,13 @@ export default function SceneAssets({ sceneId }: { sceneId: string }) {
     } finally {
       setDirLoading(false)
     }
-  }, [sceneId, message])
+  }, [sceneId, baseId, message])
 
   const loadAssets = useCallback(async () => {
     setAssetLoading(true)
     try {
       const data = await knowledgeApi.listAssets(sceneId, {
+        knowledge_base_id: baseId || undefined,
         q: filters.q || undefined,
         asset_type: filters.asset_type || undefined,
         status: filters.status || undefined,
@@ -170,7 +178,7 @@ export default function SceneAssets({ sceneId }: { sceneId: string }) {
     } finally {
       setAssetLoading(false)
     }
-  }, [sceneId, filters, selectedDirId, message])
+  }, [sceneId, baseId, filters, selectedDirId, message])
 
   const refreshAll = useCallback(async () => {
     await loadDirs()
@@ -208,6 +216,7 @@ export default function SceneAssets({ sceneId }: { sceneId: string }) {
       if (dirModal.mode === 'create') {
         await knowledgeApi.createDirectory(sceneId, {
           name: values.name,
+          knowledge_base_id: baseId || undefined,
           node_type: values.node_type,
           parent_id: values.parent_id || '',
           order_index: values.order_index ?? 0,
@@ -219,7 +228,7 @@ export default function SceneAssets({ sceneId }: { sceneId: string }) {
           node_type: values.node_type,
           parent_id: values.parent_id || '',
           order_index: values.order_index ?? 0,
-        })
+        }, baseId)
         message.success('目录已更新')
       }
       setDirModal({ open: false, mode: 'create' })
@@ -233,7 +242,7 @@ export default function SceneAssets({ sceneId }: { sceneId: string }) {
     if (!deleteDir) return
     if (!deleteDir.reason.trim()) { message.warning('请填写删除原因'); return }
     try {
-      await knowledgeApi.deleteDirectory(sceneId, deleteDir.target.id, deleteDir.reason.trim())
+      await knowledgeApi.deleteDirectory(sceneId, deleteDir.target.id, deleteDir.reason.trim(), baseId)
       message.success('目录已删除')
       if (selectedDirId === deleteDir.target.id) setSelectedDirId('')
       setDeleteDir(null)
@@ -248,6 +257,7 @@ export default function SceneAssets({ sceneId }: { sceneId: string }) {
     try { values = await assetForm.validateFields() } catch { return }
     try {
       await knowledgeApi.createAsset(sceneId, {
+        knowledge_base_id: baseId || undefined,
         asset_type: values.asset_type,
         title: values.title,
         description: values.description || '',
@@ -264,7 +274,7 @@ export default function SceneAssets({ sceneId }: { sceneId: string }) {
   async function linkAsset() {
     if (!detail || !linkDirId) return
     try {
-      await knowledgeApi.linkDirectoryAsset(sceneId, linkDirId, detail.id)
+      await knowledgeApi.linkDirectoryAsset(sceneId, linkDirId, detail.id, baseId)
       message.success('已加入目录')
       setLinkDirId('')
       await loadDetail(detail.id)
@@ -277,7 +287,7 @@ export default function SceneAssets({ sceneId }: { sceneId: string }) {
   async function unlinkAsset(directoryId: string) {
     if (!detail) return
     try {
-      await knowledgeApi.unlinkDirectoryAsset(sceneId, directoryId, detail.id)
+      await knowledgeApi.unlinkDirectoryAsset(sceneId, directoryId, detail.id, baseId)
       message.success('已移出目录')
       await loadDetail(detail.id)
       await refreshAll()
@@ -360,6 +370,16 @@ export default function SceneAssets({ sceneId }: { sceneId: string }) {
 
   return (
     <div className="cq-ops-asset-layout">
+      <Card size="small" title="当前知识库">
+        <Select
+          value={baseId || undefined}
+          placeholder="选择知识库"
+          style={{ width: '100%', maxWidth: 360 }}
+          options={bases.map((base) => ({ value: base.id, label: base.name }))}
+          onChange={(value) => { setBaseId(value); setSelectedDirId('') }}
+          notFoundContent="请先创建知识库"
+        />
+      </Card>
       <Card
         size="small"
         title="目录树"
@@ -453,7 +473,7 @@ export default function SceneAssets({ sceneId }: { sceneId: string }) {
             showIcon
             style={{ marginBottom: 12 }}
             title="统一资产与目录说明"
-            description="当前文档会自动生成统一资产并随加工状态同步；标准知识/图片/试题等资产类型将在后续阶段逐步接入。目录树是管理视图，默认教育目录（学段→年级）可在运营端继续创建自定义子目录并归类资产。"
+            description="当前知识库中的文档会自动生成统一资产并随加工状态同步；目录由运营人员按教材、课程或业务结构自定义创建，资产只能归入当前知识库的目录。"
           />
           <Table<KnowledgeAsset>
             rowKey="id"
