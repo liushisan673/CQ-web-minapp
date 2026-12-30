@@ -646,6 +646,12 @@ def sync_document_asset(
             "UPDATE knowledge_scene_document SET asset_id = ? WHERE id = ? AND tenant_id = ? AND asset_id = ''",
             (asset_id, document_id, tenant_id),
         )
+    # 文档表是文档资产知识库归属的唯一事实来源，重复同步时也校准归属。
+    db.execute(
+        "UPDATE knowledge_asset SET knowledge_base_id = ? "
+        "WHERE id = ? AND tenant_id = ? AND scene_id = ?",
+        (str(base_id or ""), asset_id, tenant_id, scene_id),
+    )
     # 来源记录：首次或文档版本变化时追加（保留历史版本来源）
     latest_source = db.query(
         "SELECT id, source_version_id FROM knowledge_asset_source "
