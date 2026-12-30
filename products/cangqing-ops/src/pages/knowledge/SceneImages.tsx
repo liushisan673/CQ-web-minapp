@@ -29,6 +29,7 @@ import {
   type KnowledgeImageAsset,
   type KnowledgeImageDetail,
   type KnowledgeSceneDocumentSummary,
+  type KnowledgeBase,
 } from '../../api/knowledge'
 import { useAuth } from '../../auth/AuthContext'
 import EmptyState from '../../components/common/EmptyState'
@@ -102,11 +103,15 @@ function facetTreeNodes(nodes: FacetNode[], parentKey = '', depth = 0): TreeData
   })
 }
 
-export default function SceneImages({ sceneId }: { sceneId: string }) {
+export default function SceneImages({
+  sceneId, bases = [], baseId,
+}: { sceneId: string; bases?: KnowledgeBase[]; baseId?: string }) {
   const { message } = App.useApp()
   const { hasPerm } = useAuth()
   const canManage = hasPerm('ops.knowledge.manage')
 
+  const [selectedBaseId, setSelectedBaseId] = useState<string | null>(baseId ?? null)
+  const activeBaseId = baseId || (selectedBaseId === '__all__' ? '' : selectedBaseId || bases[0]?.id || '')
   const [items, setItems] = useState<KnowledgeImageAsset[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(false)
@@ -150,6 +155,7 @@ export default function SceneImages({ sceneId }: { sceneId: string }) {
       const params: Record<string, string | number | undefined> = {
         limit: pageSize,
         offset,
+        knowledge_base_id: activeBaseId || undefined,
       }
       for (const key of [
         'q', 'image_type', 'stage', 'grade', 'subject', 'textbook_version',
@@ -166,21 +172,27 @@ export default function SceneImages({ sceneId }: { sceneId: string }) {
     } finally {
       setLoading(false)
     }
-  }, [sceneId, filters, offset, message])
+  }, [sceneId, filters, offset, activeBaseId, message])
 
   const loadFacets = useCallback(async () => {
     try {
       const [facetData, docData] = await Promise.all([
-        knowledgeApi.getImageFacets(sceneId),
-        knowledgeApi.listSceneDocuments(sceneId, { limit: 200 }),
+        knowledgeApi.getImageFacets(sceneId, activeBaseId),
+        knowledgeApi.listSceneDocuments(sceneId, {
+          limit: 200, knowledge_base_id: activeBaseId || undefined,
+        }),
       ])
       setFacets(facetData)
       setDocs(docData.items ?? [])
     } catch {
       // 参考数据失败不阻塞主列表
     }
-  }, [sceneId])
+  }, [sceneId, activeBaseId])
 
+  useEffect(() => {
+    if (baseId) setSelectedBaseId(baseId)
+    else if (selectedBaseId === null && bases.length) setSelectedBaseId(bases[0].id)
+  }, [baseId, bases, selectedBaseId])
   useEffect(() => { void loadImages() }, [loadImages])
   useEffect(() => { void loadFacets() }, [loadFacets])
   useEffect(() => { setOffset(0); setSelectedIds([]) }, [filters])
