@@ -651,9 +651,16 @@ def _client_filter(value: str | None) -> str:
     return value if value in CLIENT_TYPES else ""
 
 
-def _metric_value(db: Any, key: str, from_date: str | None, to_date: str | None) -> Any:
-    sql = "SELECT SUM(metric_value) FROM ops_metric_daily WHERE metric_key = ?"
-    params: list[Any] = [METRIC_PREFIX + key]
+def _metric_value(
+    db: Any, key: str, from_date: str | None, to_date: str | None, client: str = "",
+) -> Any:
+    # 具备客户端维度的使用指标从 client_daily_stat 取数，避免选择 Web/小程序后仍展示全端总量。
+    if client and key in {"active_seconds", "session_count", "message_count"}:
+        sql = f"SELECT SUM({key}) FROM client_daily_stat WHERE client_type = ?"
+        params: list[Any] = [client]
+    else:
+        sql = "SELECT SUM(metric_value) FROM ops_metric_daily WHERE metric_key = ?"
+        params = [METRIC_PREFIX + key]
     if from_date:
         sql += " AND stat_date >= ?"
         params.append(from_date)
@@ -766,7 +773,7 @@ def create_user_analytics_router() -> APIRouter:
                     )
                 for key in ("active_seconds", "session_count", "message_count"):
                     metrics[key] = _metric_envelope(
-                        key, _metric_value(db, key, from_date, to_date)
+                        key, _metric_value(db, key, from_date, to_date, client)
                         if (latest is not None or has_stat) else None,
                         updated_at=updated_at,
                     )
@@ -802,11 +809,30 @@ def create_user_analytics_router() -> APIRouter:
                     return JSONResponse({"detail": "invalid_granularity"}, status_code=400)
                 from_date = _valid_date(request.query_params.get("from"), "2000-01-01")
                 to_date = _valid_date(request.query_params.get("to"), None)
-                rows = db.query(
-                    "SELECT stat_date, metric_value FROM ops_metric_daily "
-                    "WHERE metric_key = ? AND stat_date >= ? AND stat_date <= ? ORDER BY stat_date",
-                    (key, from_date, to_date or "2999-12-31"),
-                )
+                client = _client_filter(request.query_params.get("client"))
+                client_filter_applied = bool(client and metric in {
+                    "dau", "active_seconds", "session_count", "message_count",
+                })
+                if client_filter_applied and metric == "dau":
+                    rows = db.query(
+                        "SELECT stat_date, COUNT(DISTINCT user_id) FROM user_daily_stat "
+                        "WHERE client_type = ? AND stat_date >= ? AND stat_date <= ? "
+                        "GROUP BY stat_date ORDER BY stat_date",
+                        (client, from_date, to_date or "2999-12-31"),
+                    )
+                elif client_filter_applied:
+                    rows = db.query(
+                        f"SELECT stat_date, SUM({metric}) FROM client_daily_stat "
+                        "WHERE client_type = ? AND stat_date >= ? AND stat_date <= ? "
+                        "GROUP BY stat_date ORDER BY stat_date",
+                        (client, from_date, to_date or "2999-12-31"),
+                    )
+                else:
+                    rows = db.query(
+                        "SELECT stat_date, metric_value FROM ops_metric_daily "
+                        "WHERE metric_key = ? AND stat_date >= ? AND stat_date <= ? ORDER BY stat_date",
+                        (key, from_date, to_date or "2999-12-31"),
+                    )
                 points: list[dict[str, Any]] = []
                 for stat_date, value in rows:
                     d = date.fromisoformat(str(stat_date))
@@ -817,6 +843,7 @@ def create_user_analytics_router() -> APIRouter:
                     points.append({"date": str(stat_date), "bucket": bucket, "value": float(value or 0)})
                 return JSONResponse({
                     "metric": metric, "granularity": granularity, "definition": METRIC_DEFINITIONS.get(metric, {}),
+                    "client": client or "all", "client_filter_applied": client_filter_applied,
                     "empty": not points, "points": points,
                 })
         except Exception:  # noqa: BLE001
@@ -833,17 +860,26 @@ def create_user_analytics_router() -> APIRouter:
                 periods = [int(p) for p in str(request.query_params.get("period", "1,7,30")).split(",") if p.strip().isdigit()]
                 periods = [p for p in periods if p in (1, 7, 30)] or [1, 7, 30]
                 cohort = _valid_date(request.query_params.get("cohort"), None)
-                # 按注册日分组的新用户 cohort，在次日/7/30 日仍有有效活跃事件的比例
+                from_date = _valid_date(request.query_params.get("from"), None)
+                to_date = _valid_date(request.query_params.get("to"), None)
+                client = _client_filter(request.query_params.get("client"))
+                # 按注册日分组的新用户 cohort，在次日/7/30 日仍有有效活跃事件的比例。
+                # 日期范围限定 cohort 注册日；客户端筛选限定留存活跃事件来源。
                 try:
                     users = db.query(
                         "SELECT user_id, created_at FROM auth_user WHERE tenant_id = ? "
                         "AND deleted_at IS NULL AND created_at <= ?",
-                        ("default", cohort or "2999-12-31"),
+                        ("default", (to_date + "T23:59:59") if to_date else "2999-12-31"),
                     )
                 except Exception:  # noqa: BLE001
                     users = []
                 try:
-                    active = db.query("SELECT user_id, stat_date FROM user_daily_stat")
+                    active_sql = "SELECT user_id, stat_date FROM user_daily_stat"
+                    active_params: tuple[Any, ...] = ()
+                    if client:
+                        active_sql += " WHERE client_type = ?"
+                        active_params = (client,)
+                    active = db.query(active_sql, active_params)
                 except Exception:  # noqa: BLE001
                     active = []
                 active_by_user: dict[str, set[str]] = {}
@@ -858,6 +894,10 @@ def create_user_analytics_router() -> APIRouter:
                 for cohort_date in sorted(cohorts):
                     if cohort and cohort_date != cohort:
                         continue
+                    if from_date and cohort_date < from_date:
+                        continue
+                    if to_date and cohort_date > to_date:
+                        continue
                     uids = cohorts[cohort_date]
                     c_start = date.fromisoformat(cohort_date)
                     rates: dict[str, Any] = {}
@@ -868,7 +908,8 @@ def create_user_analytics_router() -> APIRouter:
                     rows.append({"cohort": cohort_date, "users": len(uids), "rates": rates})
                 return JSONResponse({
                     "definition": METRIC_DEFINITIONS["retention"],
-                    "periods": periods, "empty": not rows, "rows": rows,
+                    "periods": periods, "from": from_date, "to": to_date, "client": client or "all",
+                    "empty": not rows, "rows": rows,
                 })
         except Exception:  # noqa: BLE001
             return _storage_unavailable()
@@ -1004,9 +1045,18 @@ def create_user_analytics_router() -> APIRouter:
                 grades = _apply_small_group_threshold(
                     [{"label": k, "users": v} for k, v in sorted(grade_counts.items())]
                 )
-                client_rows = db.query(
-                    "SELECT client_type, COUNT(DISTINCT user_id) FROM user_daily_stat GROUP BY client_type"
-                )
+                from_date = _valid_date(request.query_params.get("from"), None)
+                to_date = _valid_date(request.query_params.get("to"), None)
+                client_sql = "SELECT client_type, COUNT(DISTINCT user_id) FROM user_daily_stat WHERE 1=1"
+                client_params: list[Any] = []
+                if from_date:
+                    client_sql += " AND stat_date >= ?"
+                    client_params.append(from_date)
+                if to_date:
+                    client_sql += " AND stat_date <= ?"
+                    client_params.append(to_date)
+                client_sql += " GROUP BY client_type"
+                client_rows = db.query(client_sql, tuple(client_params))
                 clients = _apply_small_group_threshold(
                     [{"label": str(r[0] or ""), "users": int(r[1] or 0)} for r in client_rows]
                 )
@@ -1014,6 +1064,7 @@ def create_user_analytics_router() -> APIRouter:
                 empty = not grade_counts and not client_rows
                 return JSONResponse({
                     "definition": METRIC_DEFINITIONS["distribution"],
+                    "from": from_date, "to": to_date, "profile_scope": "current",
                     "min_group_threshold": min_group_threshold(),
                     "empty": empty, "rows": rows,
                 })
@@ -1074,6 +1125,7 @@ def create_user_analytics_router() -> APIRouter:
                     return JSONResponse({"detail": "导出需提供 X-Ops-Reason 原因（确认脱敏）"}, status_code=400)
                 from_date = _valid_date(request.query_params.get("from"), None)
                 to_date = _valid_date(request.query_params.get("to"), None)
+                client = _client_filter(request.query_params.get("client"))
                 sql = "SELECT stat_date, client_type, active_users, session_count, active_seconds FROM client_daily_stat WHERE 1=1"
                 params: list[Any] = []
                 if from_date:
@@ -1082,6 +1134,9 @@ def create_user_analytics_router() -> APIRouter:
                 if to_date:
                     sql += " AND stat_date <= ?"
                     params.append(to_date)
+                if client:
+                    sql += " AND client_type = ?"
+                    params.append(client)
                 sql += " ORDER BY stat_date, client_type LIMIT 5000"
                 rows = db.query(sql, tuple(params))
                 buf = io.StringIO()
@@ -1092,7 +1147,7 @@ def create_user_analytics_router() -> APIRouter:
                 _audit(
                     db, request, account_id=actor["account_id"], account_name=actor["username"],
                     action="ops.analytics.export", target_type="ops_analytics", target_id="",
-                    after={"rows": len(rows), "from": from_date, "to": to_date},
+                    after={"rows": len(rows), "from": from_date, "to": to_date, "client": client or "all"},
                     reason=reason,
                 )
                 content = "\ufeff" + buf.getvalue()  # UTF-8 BOM 防止表格公式误解析
