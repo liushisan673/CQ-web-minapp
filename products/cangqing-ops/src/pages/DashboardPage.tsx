@@ -415,7 +415,7 @@ export default function DashboardPage() {
       <section className="cq-ops-dashboard-section">
         <div className="cq-ops-dashboard-section-heading">
           <div>
-            <h3>用户数量 · 活跃 · 使用时长</h3>
+            <h3><TeamOutlined /> 用户数量 · 活跃 · 使用时长</h3>
             <p>
               时区 Asia/Shanghai · 客户端筛选仅作用于具备客户端维度的指标 · 口径版本 v{metrics.dau?.version || '1.0'} · 更新时间
               {metrics.dau?.updated_at ? ` ${metrics.dau.updated_at}` : ' 暂无'} · 最小分组阈值 {overview?.min_group_threshold ?? '—'}
