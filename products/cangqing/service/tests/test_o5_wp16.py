@@ -76,11 +76,11 @@ def test_wp16_migration_config_entity_relation_crud_and_isolation(env):
     assert (service_root / "migrations" / "sqlite" / "089_o5_kg_graph.sql").is_file()
     pg_count = len(list((service_root / "migrations").glob("*.sql")))
     sqlite_count = len(list((service_root / "migrations" / "sqlite").glob("*.sql")))
-    assert pg_count == sqlite_count == 91
+    assert pg_count == sqlite_count == 92
 
     # 配置默认值 + 校验 + 保存
     config = graph.get_graph_config(db)
-    assert config["enabled"] is False and config["provider"] == ""
+    assert config["enabled"] is False and config["provider"] == "" and config["model"] == ""
     assert any(e["value"] == "knowledge_point" for e in config["entity_types"])
     assert any(e["value"] == "prerequisite_of" for e in config["relation_types"])
     assert config["max_entities"] >= 1 and config["min_confidence"] == 0.0
@@ -489,15 +489,15 @@ def test_wp16_extraction_no_fake_and_manual_lock_protection(env):
     with pytest.raises(O5Error) as disabled:
         graph.enqueue_graph_extract(db, TENANT, scene["id"], "ops-1", {})
     assert disabled.value.code == "KG_EXTRACT_DISABLED" and disabled.value.status == 409
-    # 已开启但未配置模型 → 501 not_configured，不创建任务/实体
+    # 已开启但模型管理没有默认模型 → 明确不可用，不创建任务/实体
     graph.save_graph_config(
         db, {"enabled": True, "provider": "", "model": ""}, actor="ops-1", reason="启用但未配置",
     )
     with pytest.raises(O5Error) as not_configured:
         graph.enqueue_graph_extract(db, TENANT, scene["id"], "ops-1", {})
-    assert not_configured.value.code == "KG_EXTRACT_NOT_CONFIGURED"
-    assert not_configured.value.status == 501
-    assert not_configured.value.details["status"] == "not_configured"
+    assert not_configured.value.code == "KG_EXTRACT_MODEL_UNAVAILABLE"
+    assert not_configured.value.status == 409
+    assert not_configured.value.details["status"] == "model_unavailable"
     assert int(db.query("SELECT COUNT(*) FROM background_job")[0][0] or 0) == 0
     assert int(db.query("SELECT COUNT(*) FROM kg_entity")[0][0] or 0) == 0
 
