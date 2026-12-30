@@ -868,7 +868,7 @@ def list_assets(
         where.append("a.review_status = ?")
         params.append(review_status)
     if directory_id:
-        _require_directory(db, tenant_id, scene_id, directory_id)
+        _require_directory(db, tenant_id, scene_id, directory_id, knowledge_base_id)
         where.append(
             "EXISTS (SELECT 1 FROM knowledge_directory_asset da "
             "WHERE da.tenant_id = a.tenant_id AND da.scene_id = a.scene_id "
