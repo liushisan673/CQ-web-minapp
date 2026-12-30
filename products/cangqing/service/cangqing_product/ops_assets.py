@@ -28,11 +28,15 @@ def create_ops_assets_router() -> APIRouter:
 
     # ============================================================ directories
     @router.get("/api/ops/knowledge/scenes/{scene_id}/directories")
-    async def list_directories(scene_id: str, request: Request) -> JSONResponse:
+    async def list_directories(
+        scene_id: str, request: Request, knowledge_base_id: str = "",
+    ) -> JSONResponse:
         tenant = platform_tenant()
         with _ops_db() as db:
             _auth(db, request, "ops.knowledge.read")
-            return _ok(request, assets.list_directories(db, tenant, scene_id))
+            return _ok(request, assets.list_directories(
+                db, tenant, scene_id, knowledge_base_id=knowledge_base_id,
+            ))
 
     @router.post("/api/ops/knowledge/scenes/{scene_id}/directories")
     async def create_directory(scene_id: str, request: Request) -> JSONResponse:
@@ -40,37 +44,48 @@ def create_ops_assets_router() -> APIRouter:
         tenant = platform_tenant()
         with _ops_db() as db:
             context, _reason = _auth(db, request, "ops.knowledge.manage")
-            data = assets.create_directory(db, tenant, scene_id, _actor(context), body)
+            data = assets.create_directory(
+                db, tenant, scene_id, _actor(context), body,
+                str(body.get("knowledge_base_id") or "").strip(),
+            )
             _audit_ok(db, request, context, action="knowledge.directory.create",
                       target_type="knowledge_directory", target_id=data["id"],
                       after={"scene_id": scene_id, "name": data["name"], "parent_id": data["parent_id"]})
             return _ok(request, data)
 
     @router.patch("/api/ops/knowledge/scenes/{scene_id}/directories/{directory_id}")
-    async def update_directory(scene_id: str, directory_id: str, request: Request) -> JSONResponse:
+    async def update_directory(
+        scene_id: str, directory_id: str, request: Request, knowledge_base_id: str = "",
+    ) -> JSONResponse:
         body = await _json_body(request)
         tenant = platform_tenant()
         with _ops_db() as db:
             context, _reason = _auth(db, request, "ops.knowledge.manage")
-            data = assets.update_directory(db, tenant, scene_id, directory_id, _actor(context), body)
+            data = assets.update_directory(
+                db, tenant, scene_id, directory_id, _actor(context), body, knowledge_base_id,
+            )
             _audit_ok(db, request, context, action="knowledge.directory.update",
                       target_type="knowledge_directory", target_id=directory_id,
                       after={"scene_id": scene_id, "name": data["name"], "parent_id": data["parent_id"]})
             return _ok(request, data)
 
     @router.delete("/api/ops/knowledge/scenes/{scene_id}/directories/{directory_id}")
-    async def delete_directory(scene_id: str, directory_id: str, request: Request) -> JSONResponse:
+    async def delete_directory(
+        scene_id: str, directory_id: str, request: Request, knowledge_base_id: str = "",
+    ) -> JSONResponse:
         tenant = platform_tenant()
         with _ops_db() as db:
             context, reason = _auth(db, request, "ops.knowledge.manage", require_reason=True)
-            data = assets.delete_directory(db, tenant, scene_id, directory_id)
+            data = assets.delete_directory(db, tenant, scene_id, directory_id, knowledge_base_id)
             _audit_ok(db, request, context, action="knowledge.directory.delete",
                       target_type="knowledge_directory", target_id=directory_id,
                       reason=reason, before={"scene_id": scene_id})
             return _ok(request, data)
 
     @router.post("/api/ops/knowledge/scenes/{scene_id}/directories/{directory_id}/assets")
-    async def link_directory_asset(scene_id: str, directory_id: str, request: Request) -> JSONResponse:
+    async def link_directory_asset(
+        scene_id: str, directory_id: str, request: Request, knowledge_base_id: str = "",
+    ) -> JSONResponse:
         body = await _json_body(request)
         asset_id = str(body.get("asset_id") or "").strip()
         if not asset_id:
@@ -78,7 +93,9 @@ def create_ops_assets_router() -> APIRouter:
         tenant = platform_tenant()
         with _ops_db() as db:
             context, _reason = _auth(db, request, "ops.knowledge.manage")
-            data = assets.link_asset_to_directory(db, tenant, scene_id, directory_id, asset_id, _actor(context))
+            data = assets.link_asset_to_directory(
+                db, tenant, scene_id, directory_id, asset_id, _actor(context), knowledge_base_id,
+            )
             if not data.get("replayed"):
                 _audit_ok(db, request, context, action="knowledge.directory.link_asset",
                           target_type="knowledge_directory", target_id=directory_id,
@@ -86,11 +103,15 @@ def create_ops_assets_router() -> APIRouter:
             return _ok(request, data)
 
     @router.delete("/api/ops/knowledge/scenes/{scene_id}/directories/{directory_id}/assets/{asset_id}")
-    async def unlink_directory_asset(scene_id: str, directory_id: str, asset_id: str, request: Request) -> JSONResponse:
+    async def unlink_directory_asset(
+        scene_id: str, directory_id: str, asset_id: str, request: Request, knowledge_base_id: str = "",
+    ) -> JSONResponse:
         tenant = platform_tenant()
         with _ops_db() as db:
             context, _reason = _auth(db, request, "ops.knowledge.manage")
-            data = assets.unlink_asset_from_directory(db, tenant, scene_id, directory_id, asset_id)
+            data = assets.unlink_asset_from_directory(
+                db, tenant, scene_id, directory_id, asset_id, knowledge_base_id,
+            )
             _audit_ok(db, request, context, action="knowledge.directory.unlink_asset",
                       target_type="knowledge_directory", target_id=directory_id,
                       after={"scene_id": scene_id, "asset_id": asset_id})
@@ -102,12 +123,14 @@ def create_ops_assets_router() -> APIRouter:
         scene_id: str, request: Request,
         asset_type: str = "", status: str = "", review_status: str = "",
         directory_id: str = "", q: str = "", limit: str = "20", offset: str = "0",
+        knowledge_base_id: str = "",
     ) -> JSONResponse:
         tenant = platform_tenant()
         with _ops_db() as db:
             _auth(db, request, "ops.knowledge.read")
             items, page = assets.list_assets(
                 db, tenant, scene_id, asset_type=asset_type, status=status,
+                knowledge_base_id=knowledge_base_id,
                 review_status=review_status, directory_id=directory_id, q=q,
                 limit=limit, offset=offset,
             )
