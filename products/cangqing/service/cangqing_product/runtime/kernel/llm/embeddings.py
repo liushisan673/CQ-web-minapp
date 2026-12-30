@@ -120,7 +120,13 @@ def resolve_model_dir(model_dir: str | Path | None = None, model: str = DEFAULT_
     override = os.environ.get("CQ_KB_MODEL_DIR", "").strip()
     configured = str(model_dir or "").strip()
     if override or configured:
-        base = Path(override or configured).expanduser()
+        raw_path = override or configured
+        # 即使部署环境仍残留旧 MiniLM 路径，也不允许加载旧模型；统一回到仓库内 BGE 资产。
+        if re.search(r"all[-_]MiniLM[-_]L6[-_]v2", raw_path, flags=re.IGNORECASE):
+            logger.warning("忽略已废弃的 MiniLM 模型目录，改用 BGE small zh v1.5 默认目录")
+            base = default_model_dir(model)
+        else:
+            base = Path(raw_path).expanduser()
     else:
         base = default_model_dir(model)
     if (base / "model.onnx").is_file() and (base / "tokenizer.json").is_file():
