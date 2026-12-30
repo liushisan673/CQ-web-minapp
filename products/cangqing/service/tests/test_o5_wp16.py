@@ -534,6 +534,11 @@ def test_wp16_extraction_no_fake_and_manual_lock_protection(env):
                 {
                     "name": "加速度", "entity_type": "knowledge_point",
                     "aliases": ["a"], "properties": {"unit": "m/s2"}, "confidence": 0.9,
+                    "evidence": {
+                        "source_asset_id": "doc-1",
+                        "quote": "加速度描述速度变化快慢",
+                        "page_start": 2, "locator": "p3",
+                    },
                 },
                 {
                     "name": "速度", "entity_type": "knowledge_point", "confidence": 0.8,
@@ -579,6 +584,9 @@ def test_wp16_extraction_no_fake_and_manual_lock_protection(env):
         assert by_name["加速度"]["manual_locked"] is False
         assert by_name["加速度"]["properties"] == {"unit": "m/s2"}
         assert "a" in by_name["加速度"]["aliases"]
+        entity_detail = graph.get_entity_detail(db, TENANT, scene["id"], by_name["加速度"]["id"])
+        assert len(entity_detail["evidence"]) == 1
+        assert entity_detail["evidence"][0]["quote"] == "加速度描述速度变化快慢"
         rels, rel_page = graph.list_relations(
             db, TENANT, scene["id"], source_kind="ai_extracted", limit=50,
         )
