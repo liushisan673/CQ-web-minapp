@@ -198,7 +198,7 @@ export default function SceneAssets({ sceneId }: { sceneId: string }) {
     if (mode === 'edit' && target) {
       dirForm.setFieldsValue({ name: target.name, node_type: target.node_type, parent_id: target.parent_id || undefined, order_index: target.order_index })
     } else {
-      dirForm.setFieldsValue({ name: '', node_type: selectedDirId ? 'custom' : 'stage', parent_id: selectedDirId || undefined, order_index: 0 })
+      dirForm.setFieldsValue({ name: '', node_type: 'custom', parent_id: selectedDirId || undefined, order_index: 0 })
     }
   }
 
