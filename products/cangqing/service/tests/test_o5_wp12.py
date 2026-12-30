@@ -183,6 +183,14 @@ def test_wp12_document_asset_sync_review_lifecycle_and_backfill(env):
     assert detail["chunk_count"] >= 1
     assert detail["sources"] and detail["sources"][0]["source_ref_type"] == "document"
     assert detail["sources"][0]["source_version_id"] == up["version_id"]
+    from cangqing_product import knowledge_runtime as runtime
+    chunk_ids = [str(row[0]) for row in db.query(
+        "SELECT id FROM knowledge_scene_chunk WHERE document_id = ? AND document_version_id = ?",
+        (up["document_id"], up["version_id"]),
+    )]
+    assert chunk_ids
+    scope = runtime.KnowledgeScope(TENANT, scene["id"], base["id"])
+    assert runtime._load_valid_chunks(db, scope, chunk_ids) == {}
     # 加工完成不等于已发布：必须经过提交审核、审核通过、正式发布。
     with pytest.raises(O5Error) as managed:
         assets.update_asset(db, TENANT, scene["id"], asset["id"], "ops-1", {"status": "published"})
@@ -210,6 +218,7 @@ def test_wp12_document_asset_sync_review_lifecycle_and_backfill(env):
     detail2 = assets.get_asset_detail(db, TENANT, scene["id"], asset["id"])
     assert detail2["status"] == "published" and detail2["review_status"] == "approved"
     assert len(detail2["reviews"]) == 3 and any(r["reason"] == "正式发布" for r in detail2["reviews"])
+    assert set(runtime._load_valid_chunks(db, scope, chunk_ids)) == set(chunk_ids)
 
     # 回填：模拟历史文档缺少资产
     db.execute(
