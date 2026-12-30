@@ -110,7 +110,8 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
   const { hasPerm } = useAuth()
   const canManage = hasPerm('ops.knowledge.manage')
 
-  const [baseId, setBaseId] = useState('')
+  const [baseId, setBaseId] = useState<string | null>(null)
+  const activeBaseId = baseId ?? ''
   const [dirs, setDirs] = useState<KnowledgeDirectory[]>([])
   const [dirLoading, setDirLoading] = useState(false)
   const [selectedDirId, setSelectedDirId] = useState('')
@@ -142,14 +143,14 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
   const selectedDir = useMemo(() => (selectedDirId ? findDir(dirs, selectedDirId) : null), [dirs, selectedDirId])
 
   useEffect(() => {
-    if (!baseId && bases.length) setBaseId(bases[0].id)
+    if (baseId === null && bases.length) setBaseId(bases[0].id)
     if (baseId && !bases.some((base) => base.id === baseId)) setBaseId(bases[0]?.id ?? '')
   }, [baseId, bases])
 
   const loadDirs = useCallback(async () => {
     setDirLoading(true)
     try {
-      const data = await knowledgeApi.getDirectories(sceneId, baseId)
+      const data = await knowledgeApi.getDirectories(sceneId, activeBaseId)
       setDirs(data.items ?? [])
       setUnassigned(data.unassigned_assets ?? 0)
     } catch (err) {
@@ -157,13 +158,13 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
     } finally {
       setDirLoading(false)
     }
-  }, [sceneId, baseId, message])
+  }, [sceneId, activeBaseId, message])
 
   const loadAssets = useCallback(async () => {
     setAssetLoading(true)
     try {
       const data = await knowledgeApi.listAssets(sceneId, {
-        knowledge_base_id: baseId || undefined,
+        knowledge_base_id: activeBaseId || undefined,
         q: filters.q || undefined,
         asset_type: filters.asset_type || undefined,
         status: filters.status || undefined,
@@ -178,7 +179,7 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
     } finally {
       setAssetLoading(false)
     }
-  }, [sceneId, baseId, filters, selectedDirId, message])
+  }, [sceneId, activeBaseId, filters, selectedDirId, message])
 
   const refreshAll = useCallback(async () => {
     await loadDirs()
@@ -216,7 +217,7 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
       if (dirModal.mode === 'create') {
         await knowledgeApi.createDirectory(sceneId, {
           name: values.name,
-          knowledge_base_id: baseId || undefined,
+          knowledge_base_id: activeBaseId || undefined,
           node_type: values.node_type,
           parent_id: values.parent_id || '',
           order_index: values.order_index ?? 0,
@@ -228,7 +229,7 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
           node_type: values.node_type,
           parent_id: values.parent_id || '',
           order_index: values.order_index ?? 0,
-        }, baseId)
+        }, activeBaseId)
         message.success('目录已更新')
       }
       setDirModal({ open: false, mode: 'create' })
@@ -242,7 +243,7 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
     if (!deleteDir) return
     if (!deleteDir.reason.trim()) { message.warning('请填写删除原因'); return }
     try {
-      await knowledgeApi.deleteDirectory(sceneId, deleteDir.target.id, deleteDir.reason.trim(), baseId)
+      await knowledgeApi.deleteDirectory(sceneId, deleteDir.target.id, deleteDir.reason.trim(), activeBaseId)
       message.success('目录已删除')
       if (selectedDirId === deleteDir.target.id) setSelectedDirId('')
       setDeleteDir(null)
@@ -274,7 +275,7 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
   async function linkAsset() {
     if (!detail || !linkDirId) return
     try {
-      await knowledgeApi.linkDirectoryAsset(sceneId, linkDirId, detail.id, baseId)
+      await knowledgeApi.linkDirectoryAsset(sceneId, linkDirId, detail.id, activeBaseId)
       message.success('已加入目录')
       setLinkDirId('')
       await loadDetail(detail.id)
@@ -287,7 +288,7 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
   async function unlinkAsset(directoryId: string) {
     if (!detail) return
     try {
-      await knowledgeApi.unlinkDirectoryAsset(sceneId, directoryId, detail.id, baseId)
+      await knowledgeApi.unlinkDirectoryAsset(sceneId, directoryId, detail.id, activeBaseId)
       message.success('已移出目录')
       await loadDetail(detail.id)
       await refreshAll()
@@ -356,7 +357,7 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
   }
 
   const dirColumns = (record: KnowledgeDirectory) => {
-    const canEdit = canManage
+    const canEdit = canManage && Boolean(baseId)
     return (
       <Space size={4} wrap>
         {canEdit && <Button size="small" type="link" onClick={() => openDirModal('edit', record)}>编辑</Button>}
@@ -372,10 +373,10 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
     <div className="cq-ops-asset-layout">
       <Card size="small" title="当前知识库">
         <Select
-          value={baseId || undefined}
-          placeholder="选择知识库"
+          value={baseId ?? undefined}
+          placeholder="选择知识库或历史目录"
           style={{ width: '100%', maxWidth: 360 }}
-          options={bases.map((base) => ({ value: base.id, label: base.name }))}
+          options={[{ value: '', label: '历史未归属知识库的目录/资产（只读）' }, ...bases.map((base) => ({ value: base.id, label: base.name }))]}
           onChange={(value) => { setBaseId(value); setSelectedDirId('') }}
           notFoundContent="请先创建知识库"
         />
