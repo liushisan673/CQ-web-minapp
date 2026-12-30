@@ -282,6 +282,7 @@ export type RetrievalConfigResponse = {
 export type KnowledgeDirectory = {
   id: string
   scene_id: string
+  knowledge_base_id?: string
   parent_id: string
   name: string
   node_type: string
