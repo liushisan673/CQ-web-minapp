@@ -328,6 +328,7 @@ async def test_wp12_assets_and_directories_api(env):
         custom_id = created_dir.json()["data"]["id"]
         updated_dir = await client.patch(
             f"/api/ops/knowledge/scenes/{scene['id']}/directories/{custom_id}",
+            params={"knowledge_base_id": base["id"]},
             json={"name": "用户自定义目录-重命名"},
         )
         assert updated_dir.status_code == 200 and updated_dir.json()["data"]["name"] == "用户自定义目录-重命名"
@@ -375,10 +376,12 @@ async def test_wp12_assets_and_directories_api(env):
         empty_id = empty_dir.json()["data"]["id"]
         del_no_reason = await client.delete(
             f"/api/ops/knowledge/scenes/{scene['id']}/directories/{empty_id}",
+            params={"knowledge_base_id": base["id"]},
         )
         assert del_no_reason.status_code == 400
         del_ok = await client.delete(
             f"/api/ops/knowledge/scenes/{scene['id']}/directories/{empty_id}",
+            params={"knowledge_base_id": base["id"]},
             headers={"X-Ops-Reason": quote("清理临时目录")},
         )
         assert del_ok.status_code == 200, del_ok.text
