@@ -385,7 +385,7 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
         title="目录树"
         loading={dirLoading}
         extra={canManage && (
-          <Button size="small" type="primary" icon={<PlusOutlined />} onClick={() => openDirModal('create')}>新建目录</Button>
+          <Button size="small" type="primary" icon={<PlusOutlined />} disabled={!baseId} onClick={() => openDirModal('create')}>新建目录</Button>
         )}
       >
         <div className="cq-ops-stack-tight">
@@ -461,7 +461,7 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
               />
               <Button size="small" icon={<ReloadOutlined />} onClick={() => void refreshAll()}>刷新</Button>
               {canManage && (
-                <Button size="small" type="primary" icon={<PlusOutlined />} onClick={() => { assetForm.resetFields(); setAssetModalOpen(true) }}>
+                <Button size="small" type="primary" icon={<PlusOutlined />} disabled={!baseId} onClick={() => { assetForm.resetFields(); setAssetModalOpen(true) }}>
                   新建资产
                 </Button>
               )}
