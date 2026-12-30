@@ -358,7 +358,7 @@ export default function KnowledgeSceneDetailPage({ sceneId, baseId, section }: P
       {sectionKey === 'bases' && (
         <SceneBases scene={scene} bases={bases} baseId={baseId} reloadAll={refresh} reloadBases={refresh} />
       )}
-      {sectionKey === 'assets' && <SceneAssets sceneId={sceneId} />}
+      {sectionKey === 'assets' && <SceneAssets sceneId={sceneId} bases={bases} />}
       {sectionKey === 'standards' && <SceneStandards sceneId={sceneId} />}
       {sectionKey === 'textbooks' && <SceneTextbooks sceneId={sceneId} />}
       {sectionKey === 'images' && <SceneImages sceneId={sceneId} />}
