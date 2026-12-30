@@ -361,7 +361,8 @@ def classify_image_for_ocr(
     cfg = settings or parsing_settings.get_parsing_settings()
     min_w = int(cfg.get("ocr_image_min_width") or 80)
     min_h = int(cfg.get("ocr_image_min_height") or 40)
-    min_edge = float(cfg.get("ocr_image_min_edge_ratio") or 0.015)
+    min_edge_raw = cfg.get("ocr_image_min_edge_ratio", 0.0035)
+    min_edge = float(0.0035 if min_edge_raw is None else min_edge_raw)
     try:
         from PIL import Image
         import numpy as np
