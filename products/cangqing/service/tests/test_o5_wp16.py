@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.parse import quote
 
 import httpx
@@ -659,6 +660,65 @@ def test_wp16_extraction_no_fake_and_manual_lock_protection(env):
         assert {first["job_id"], second["job_id"], third["job_id"], fourth["job_id"]} <= job_ids
     finally:
         graph.unregister_graph_extractor("test-graph-provider")
+
+
+def test_wp16_default_model_graph_extractor_requires_verifiable_evidence(monkeypatch):
+    class _SourceDb:
+        def query(self, sql, params=()):
+            if "SELECT id, asset_type FROM knowledge_asset" in sql:
+                return [("asset-1", "document")]
+            if "SELECT d.id, d.file_name, d.current_version_id" in sql:
+                return [(
+                    "doc-1", "physics.md", "version-1", 0, "第一章 浮力", "p1",
+                    "浮力方向竖直向上。浮力大小等于排开液体的重力。",
+                )]
+            raise AssertionError(f"unexpected SQL: {sql}")
+
+    class _FakeModel:
+        provider = "unit-provider"
+        model = "unit-model"
+
+        async def ainvoke(self, messages, tools=None):
+            payload = json.loads(messages[1]["content"])
+            source = payload["sources"][0]
+            result = {
+                "entities": [{
+                    "name": "浮力", "entity_type": "knowledge_point",
+                    "canonical_key": "浮力", "confidence": 0.96,
+                    "evidence": {
+                        "source_asset_id": source["source_asset_id"],
+                        "source_version_id": source["source_version_id"],
+                        "quote": "浮力方向竖直向上",
+                        "chapter_path": "第一章 浮力", "locator": "p1",
+                    },
+                }],
+                "relations": [],
+            }
+            return SimpleNamespace(text=json.dumps(result, ensure_ascii=False))
+
+    from cangqing_product.runtime.kernel.llm import registry as llm_registry
+    monkeypatch.setattr(llm_registry, "get_model", lambda db=None, tenant_id="default": _FakeModel())
+    config = {
+        "provider": "", "model": "", "prompt_template": "",
+        "max_entities": 20, "max_relations": 30,
+        "entity_types": [{"value": "knowledge_point", "label": "知识点"}],
+        "relation_types": [{"value": "prerequisite_of", "label": "前置关系"}],
+    }
+    result = graph._default_graph_extractor({
+        "db": _SourceDb(), "tenant_id": TENANT, "scene_id": "scene-1",
+        "config": config, "payload": {"source_asset_ids": ["asset-1"]},
+    })
+    assert result["_model_provider"] == "unit-provider"
+    assert result["_model_name"] == "unit-model"
+    assert len(result["entities"]) == 1
+    evidence = graph._validated_candidate_evidence(result["entities"][0], result["_source_documents"])
+    assert evidence is not None
+    assert evidence["source_asset_id"] == "asset-1"
+    assert evidence["source_version_id"] == "version-1"
+    assert evidence["quote"] == "浮力方向竖直向上"
+    # 引文无法在原文中核对时，不允许作为 AI 知识候选入图。
+    bad = {"evidence": {**evidence, "quote": "不存在的虚构证据"}}
+    assert graph._validated_candidate_evidence(bad, result["_source_documents"]) is None
 
 
 @pytest.mark.asyncio
