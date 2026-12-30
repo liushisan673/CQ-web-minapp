@@ -2458,7 +2458,7 @@ def _load_graph_source_documents(
             "AND c.document_version_id = v.id "
             "WHERE a.id = ? AND a.tenant_id = ? AND a.scene_id = ? "
             "AND d.deleted_at IS NULL AND d.status = 'ready' AND v.status = 'ready' "
-            "ORDER BY c.chunk_no ASC LIMIT 80",
+            "AND a.status <> 'archived' ORDER BY c.chunk_no ASC LIMIT 80",
             (asset_id, tenant_id, scene_id),
         )
         if not rows:
