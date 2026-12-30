@@ -41,9 +41,8 @@ const REVIEW_STATUS_LABEL: Record<string, string> = {
   none: '未审核', pending: '待审核', approved: '已通过', rejected: '已驳回',
 }
 const NODE_TYPE_LABEL: Record<string, string> = {
-  stage: '学段', grade: '年级', subject: '科目', textbook: '教材版本', chapter: '章节', custom: '自定义目录',
+  stage: '学段目录', grade: '年级目录', subject: '科目目录', textbook: '教材目录', chapter: '章节目录', custom: '目录',
 }
-const NODE_TYPE_OPTIONS = Object.entries(NODE_TYPE_LABEL).map(([value, label]) => ({ value, label }))
 const RELATION_TYPE_OPTIONS = [
   { value: 'related_to', label: '相关' },
   { value: 'derived_from', label: '派生自' },
@@ -508,9 +507,9 @@ export default function SceneAssets({ sceneId }: { sceneId: string }) {
           <Form.Item name="name" label="目录名称" rules={[{ required: true, message: '请输入目录名称' }]}>
             <Input maxLength={80} placeholder="例如：人教版八年级物理" />
           </Form.Item>
-          <Form.Item name="node_type" label="目录类型" rules={[{ required: true }]}>
-            <Select options={NODE_TYPE_OPTIONS} />
-          </Form.Item>
+          <div className="cq-ops-form-hint">
+            目录仅用于组织资料，支持任意名称、层级与父子关系；无需选择固定的教育分类。
+          </div>
           <Form.Item name="parent_id" label="上级目录">
             <Select allowClear placeholder="不选=顶层目录" options={dirOptions} />
           </Form.Item>
