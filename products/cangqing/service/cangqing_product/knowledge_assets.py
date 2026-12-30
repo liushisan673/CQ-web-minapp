@@ -1145,6 +1145,18 @@ def add_asset_relation(
     if to_asset_id == from_asset_id:
         raise O5Error("KNOWLEDGE_INVALID_INPUT", "不能关联资产自身", 422)
     _require_asset(db, tenant_id, scene_id, to_asset_id)
+    owners = db.query(
+        "SELECT id, knowledge_base_id FROM knowledge_asset "
+        "WHERE tenant_id = ? AND scene_id = ? AND id IN (?, ?)",
+        (tenant_id, scene_id, from_asset_id, to_asset_id),
+    )
+    owner_map = {str(row[0]): str(row[1] or "") for row in owners}
+    if owner_map.get(from_asset_id) != owner_map.get(to_asset_id):
+        raise O5Error(
+            "KNOWLEDGE_ASSET_SCOPE_MISMATCH",
+            "资产关系两端必须属于同一个知识库",
+            409,
+        )
     relation_type = str(body.get("relation_type") or "related_to").strip()
     if relation_type not in RELATION_TYPES:
         raise O5Error("KNOWLEDGE_INVALID_INPUT", f"relation_type 仅支持 {'/'.join(RELATION_TYPES)}", 422)
