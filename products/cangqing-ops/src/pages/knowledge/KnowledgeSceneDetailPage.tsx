@@ -714,13 +714,8 @@ function BaseWorkspace({ sceneId, baseId, bases, onChanged }: {
     } catch {
       return
     }
-    let metadata: Record<string, unknown>
-    try {
-      metadata = parseJsonObject(values.metadata_text || '', 'metadata')
-    } catch (err) {
-      message.warning(err instanceof Error ? err.message : 'metadata 不合法')
-      return
-    }
+    // 文档基础上传不要求运营人员手写 JSON；业务元数据可在加工结果确认阶段补充。
+    const metadata: Record<string, unknown> = {}
     setUploading(true)
     try {
       await knowledgeApi.uploadDocument(sceneId, baseId, uploadFile, {
@@ -970,28 +965,14 @@ function BaseWorkspace({ sceneId, baseId, bases, onChanged }: {
             {uploadPreview && <div className="cq-ops-page-desc">已选择：{uploadPreview}</div>}
             <div className="cq-ops-page-desc">支持 .md/.txt/.csv/.json/.yaml/.pdf/.docx/.xlsx；扫描 PDF 自动使用 OCR（CPU 较慢，公式/复杂表格解析受限）</div>
           </Form.Item>
-          <div className="cq-ops-form-grid">
-            <Form.Item name="source" label="来源" initialValue="upload">
-              <Select options={[
-                { value: 'upload', label: 'upload（运营上传）' },
-                { value: 'import', label: 'import（导入）' },
-                { value: 'url', label: 'url（网页采集）' },
-                { value: 'api', label: 'api（外部 API）' },
-                { value: 'system', label: 'system（系统生成）' },
-              ]} />
-            </Form.Item>
-            <Form.Item name="content_type" label="内容类型（可选）">
-              <Input placeholder="例如 textbook / question" maxLength={64} />
-            </Form.Item>
+          <div className="cq-ops-form-hint">
+            文件来源将自动记录为运营上传。文档分类和业务属性可在后续加工结果中补充，无需在上传时填写技术字段。
           </div>
           <Form.Item name="duplicate_mode" label="同名文件处理" initialValue="new_version">
             <Radio.Group>
               <Radio value="new_version">创建新版本（保留历史版本）</Radio>
               <Radio value="new_document">作为新文档</Radio>
             </Radio.Group>
-          </Form.Item>
-          <Form.Item name="metadata_text" label="文档元数据（JSON，按当前 Schema 校验）">
-            <Input.TextArea rows={3} className="cq-ops-code-input" />
           </Form.Item>
         </Form>
       </Modal>
