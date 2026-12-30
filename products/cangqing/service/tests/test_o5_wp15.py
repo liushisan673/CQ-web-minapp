@@ -78,7 +78,7 @@ def test_wp15_migration_config_paper_hierarchy_crud_and_isolation(env):
     db, _tmp = env
     from cangqing_product.runtime.storage import db as db_mod
 
-    assert db_mod.CURRENT_VERSION == "091"
+    assert db_mod.CURRENT_VERSION == "092"
     assert "knowledge_exam_paper" in db_mod.TABLES
     assert "knowledge_exam_question" in db_mod.TABLES
     tables = db.table_names()
