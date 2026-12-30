@@ -142,24 +142,81 @@ function EnumListEditor({ name }: { name: string }) {
   )
 }
 
-function computeNodePositions(nodes: GraphEntitySummary[]) {
+function computeNodePositions(nodes: GraphEntitySummary[], edges: GraphRelation[]) {
   const width = 560
   const height = 380
   const cx = width / 2
   const cy = height / 2
-  const radius = Math.min(width, height) / 2 - 56
   const positions = new Map<string, { x: number; y: number }>()
   if (nodes.length === 1) {
     positions.set(nodes[0].id, { x: cx, y: cy })
     return positions
   }
-  nodes.forEach((node, index) => {
+  const nodeIds = new Set(nodes.map((node) => node.id))
+  const links = edges.filter((edge) => nodeIds.has(edge.source_entity_id) && nodeIds.has(edge.target_entity_id))
+  const state = nodes.map((node, index) => {
     const angle = (2 * Math.PI * index) / Math.max(nodes.length, 2) - Math.PI / 2
-    positions.set(node.id, {
-      x: cx + radius * Math.cos(angle),
-      y: cy + radius * Math.sin(angle),
-    })
+    return {
+      id: node.id,
+      x: cx + 125 * Math.cos(angle),
+      y: cy + 105 * Math.sin(angle),
+      vx: 0,
+      vy: 0,
+    }
   })
+  const indexById = new Map(state.map((item, index) => [item.id, index]))
+  const area = width * height
+  const repulsion = Math.sqrt(area / Math.max(state.length, 1)) * 1.35
+  const idealLength = Math.max(54, Math.min(112, 520 / Math.sqrt(Math.max(state.length, 1))))
+  // Deterministic Fruchterman-Reingold style layout: connected entities attract,
+  // unrelated entities repel, and the viewport boundary keeps the graph readable.
+  for (let iteration = 0; iteration < 90; iteration += 1) {
+    const temperature = 12 * (1 - iteration / 90) + 0.35
+    const forces = state.map(() => ({ x: 0, y: 0 }))
+    for (let i = 0; i < state.length; i += 1) {
+      for (let j = i + 1; j < state.length; j += 1) {
+        const dx = state[i].x - state[j].x
+        const dy = state[i].y - state[j].y
+        const distance = Math.max(1, Math.hypot(dx, dy))
+        const force = (repulsion * repulsion) / distance
+        const fx = (dx / distance) * force
+        const fy = (dy / distance) * force
+        forces[i].x += fx
+        forces[i].y += fy
+        forces[j].x -= fx
+        forces[j].y -= fy
+      }
+    }
+    for (const edge of links) {
+      const sourceIndex = indexById.get(edge.source_entity_id)
+      const targetIndex = indexById.get(edge.target_entity_id)
+      if (sourceIndex === undefined || targetIndex === undefined) continue
+      const source = state[sourceIndex]
+      const target = state[targetIndex]
+      const dx = target.x - source.x
+      const dy = target.y - source.y
+      const distance = Math.max(1, Math.hypot(dx, dy))
+      const force = (distance * distance) / idealLength
+      const fx = (dx / distance) * force
+      const fy = (dy / distance) * force
+      forces[sourceIndex].x += fx
+      forces[sourceIndex].y += fy
+      forces[targetIndex].x -= fx
+      forces[targetIndex].y -= fy
+    }
+    state.forEach((item, index) => {
+      const dx = cx - item.x
+      const dy = cy - item.y
+      forces[index].x += dx * 0.018
+      forces[index].y += dy * 0.018
+      const magnitude = Math.max(1, Math.hypot(forces[index].x, forces[index].y))
+      item.x += (forces[index].x / magnitude) * Math.min(magnitude, temperature)
+      item.y += (forces[index].y / magnitude) * Math.min(magnitude, temperature)
+      item.x = Math.max(34, Math.min(width - 34, item.x))
+      item.y = Math.max(34, Math.min(height - 34, item.y))
+    })
+  }
+  state.forEach((item) => positions.set(item.id, { x: item.x, y: item.y }))
   return positions
 }
 
@@ -171,7 +228,7 @@ function GraphCanvas({
   onSelect: (entityId: string) => void
 }) {
   const [zoom, setZoom] = useState(1)
-  const positions = useMemo(() => computeNodePositions(view.nodes), [view.nodes])
+  const positions = useMemo(() => computeNodePositions(view.nodes, view.edges), [view.nodes, view.edges])
   if (!view.nodes.length) {
     return <EmptyState description="暂无可展示的关系网络。可先搜索实体，或从实体列表选择一个节点展开关联知识。" />
   }
