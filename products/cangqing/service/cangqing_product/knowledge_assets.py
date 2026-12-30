@@ -650,7 +650,8 @@ def sync_document_asset(
         # 新版本完成后必须重新审核；同一已发布版本的普通列表/详情同步不得撤销发布。
         next_review_status = "none" if version_changed else old_review_status
         next_status = status
-        if not version_changed and old_status == "published" and status == "ready":
+        if not version_changed and old_status == "published" and status != "archived" and version_id:
+            # 新版本尚未切换 current_version_id 时继续服务旧的已发布版本；新版本切换后必须重新审核。
             next_status = "published"
         if (
             old_status != next_status
@@ -1094,6 +1095,11 @@ def add_asset_review(
 ) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
     asset = _require_asset(db, tenant_id, scene_id, asset_id)
+    if asset["asset_type"] == "document":
+        sync_document_asset(
+            db, tenant_id, scene_id, str(asset.get("source_ref_id") or ""), actor=actor,
+        )
+        asset = _require_asset(db, tenant_id, scene_id, asset_id)
     action = str(body.get("action") or "").strip().lower()
     if action not in REVIEW_ACTIONS:
         raise O5Error("KNOWLEDGE_INVALID_INPUT", f"action 仅支持 {'/'.join(REVIEW_ACTIONS)}", 422)
