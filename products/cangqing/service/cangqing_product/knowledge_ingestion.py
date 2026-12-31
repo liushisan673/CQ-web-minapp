@@ -874,7 +874,14 @@ def process_ingest_run(db: Any, tenant_id: str, run_id: str) -> dict[str, Any]:
         _mark_failed(db, run, code="KNOWLEDGE_INDEX_UNAVAILABLE",
                      message=f"FTS 关键词索引失败: {fts_error}", stage="fts_indexing", base=base)
         raise RuntimeError(f"FTS 关键词索引失败: {fts_error}")
-    retrieval_health = "healthy" if fts_ok else "degraded"
+    # 索引任务成功不等于知识库已经可检索：只有审核发布的资产计入运行时就绪内容。
+    # 统一复用运行时健康计算，避免把 FTS 单路成功误报成整个知识库 healthy。
+    from cangqing_product.knowledge_runtime import compute_base_health
+
+    base_health = compute_base_health(db, tenant_id, scene_id, base_id)
+    retrieval_health = str(base_health.get("retrieval_health") or "unavailable")
+    retrieval_mode = str(base_health.get("retrieval_mode") or "unavailable")
+    config_versions["retrieval_mode"] = retrieval_mode
 
     # ---------------- 发布校验与原子切换
     reporter.stage("indexing", "publishing", 96, force=True)
@@ -886,12 +893,14 @@ def process_ingest_run(db: Any, tenant_id: str, run_id: str) -> dict[str, Any]:
         "fts_indexed_count": fts_count,
         "embedding_profile": profile,
         "config_versions": config_versions,
-        "retrieval_mode": "hybrid" if fts_ok else "vector_only",
+        "retrieval_health": retrieval_health,
+        "retrieval_mode": retrieval_mode,
         "pipeline_version": PIPELINE_VERSION,
         "finished_by_stage": True,
     })
-    if not fts_ok:
+    if retrieval_health == "degraded":
         parser_state.setdefault("warnings", []).append("KNOWLEDGE_RETRIEVAL_DEGRADED")
+    if not fts_ok:
         parser_state["fts_error"] = fts_error[:300]
     now = _now()
     outbox_id = ""
