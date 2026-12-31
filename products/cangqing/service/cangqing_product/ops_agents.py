@@ -263,7 +263,13 @@ def create_ops_agents_router(
                 )
                 base_id = str(base['id'])
 
-            profile = json.dumps({'knowledge_base_ids': [base_id]}, ensure_ascii=False)
+            profile = json.dumps({
+                'knowledge_base_ids': [base_id],
+                'asset_auth': {
+                    'types': ['document', 'standard', 'image', 'question', 'exam_paper', 'knowledge_point', 'graph'],
+                    'export_enabled': True,
+                },
+            }, ensure_ascii=False)
             binding = db.query(
                 'SELECT id FROM knowledge_scene_agent_binding WHERE tenant_id=? AND scene_id=? AND employee_id=? LIMIT 1',
                 (tenant, scene_id, employee_id),
