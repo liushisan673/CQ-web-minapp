@@ -1,3 +1,4 @@
+import '../../styles/knowledge-scenes.css'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Alert, App, Button, Card, Empty, Input, Space, Statistic, Table, Tag, Tooltip } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
