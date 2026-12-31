@@ -89,7 +89,7 @@ def test_wp15_migration_config_paper_hierarchy_crud_and_isolation(env):
     assert pg_file.is_file() and sqlite_file.is_file()
     pg_count = len(list((service_root / "migrations").glob("*.sql")))
     sqlite_count = len(list((service_root / "migrations" / "sqlite").glob("*.sql")))
-    assert pg_count == sqlite_count == 91
+    assert pg_count == sqlite_count == 93
 
     # 配置默认值 + 保存校验
     config = exams.get_exam_config(db)

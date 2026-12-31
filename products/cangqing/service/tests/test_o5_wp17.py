@@ -318,7 +318,7 @@ def test_wp17_migration_unified_search_read_and_authorization(env):
     assert (service_root / "migrations" / "sqlite" / "090_o5_asset_call_log.sql").is_file()
     assert len(list((service_root / "migrations").glob("*.sql"))) == len(
         list((service_root / "migrations" / "sqlite").glob("*.sql"))
-     ) == 92
+     ) == 93
 
     scene, _base, up = _setup_scene(db, key="s-wp17-all", name="统一资产检索场景")
     assets = _setup_assets(db, scene["id"], up)

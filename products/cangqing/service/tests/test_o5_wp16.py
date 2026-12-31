@@ -77,7 +77,7 @@ def test_wp16_migration_config_entity_relation_crud_and_isolation(env):
     assert (service_root / "migrations" / "sqlite" / "089_o5_kg_graph.sql").is_file()
     pg_count = len(list((service_root / "migrations").glob("*.sql")))
     sqlite_count = len(list((service_root / "migrations" / "sqlite").glob("*.sql")))
-    assert pg_count == sqlite_count == 92
+    assert pg_count == sqlite_count == 93
 
     # 配置默认值 + 校验 + 保存
     config = graph.get_graph_config(db)
