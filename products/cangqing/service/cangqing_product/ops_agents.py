@@ -556,7 +556,7 @@ def create_ops_agents_router(
                 profile_data = {}
             if not isinstance(profile_data, dict):
                 profile_data = {}
-            if profile_data.get('pack_import_pending') or profile_data.get('pack_import_complete'):
+            if profile_data.get('pack_import_complete') or (profile_data.get('pack_import_pending') and not profile_data.get('pack_import_document_failed')):
                 return
 
             directory_rows = db.query(
