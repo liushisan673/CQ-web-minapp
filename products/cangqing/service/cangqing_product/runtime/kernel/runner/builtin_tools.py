@@ -240,6 +240,41 @@ async def _kb_offload(func: Any, *args: Any, **kwargs: Any) -> Any:
     return await asyncio.to_thread(func, *args, **kwargs)
 
 
+def _kb_scope_employee_ids(db: Database, employee_id: str) -> list[str]:
+    """Resolve the explicit O5 knowledge scope for an agent.
+
+    Agents without O5 bindings retain the legacy employee-scoped behavior.
+    Once scene bindings exist, only active scene/base bindings are considered;
+    scene mode never silently falls back to the agent's legacy collection.
+    """
+    tenant_id = resolve_tenant_id(db=db)
+    bindings = db.query(
+        "SELECT scene_id, knowledge_access_mode FROM o5_scene_agent_binding "
+        "WHERE tenant_id = ? AND employee_id = ? AND status = 'active'",
+        (tenant_id, employee_id),
+    )
+    if not bindings:
+        return [employee_id]
+    allowed: list[str] = []
+    for scene_id, mode_value in bindings:
+        mode = str(mode_value or "scene")
+        if mode in ("legacy", "hybrid"):
+            allowed.append(employee_id)
+        if mode in ("scene", "hybrid"):
+            rows = db.query(
+                "SELECT DISTINCT k.owner_employee_id "
+                "FROM o5_scene_knowledge_base x "
+                "JOIN o5_knowledge_scene s ON s.tenant_id = x.tenant_id AND s.scene_id = x.scene_id "
+                "JOIN o5_knowledge_base k ON k.tenant_id = x.tenant_id AND k.knowledge_base_id = x.knowledge_base_id "
+                "WHERE x.tenant_id = ? AND x.scene_id = ? "
+                "AND s.status = 'active' AND k.status = 'active' "
+                "AND k.storage_scope = 'employee_legacy' AND k.owner_employee_id <> ''",
+                (tenant_id, str(scene_id)),
+            )
+            allowed.extend(str(row[0]) for row in rows if row and row[0])
+    return list(dict.fromkeys(allowed))
+
+
 async def _kb_search(
     db: Database, employee_id: str, tool_call: ToolCall,
     state: dict[str, Any] | None = None,
@@ -251,17 +286,31 @@ async def _kb_search(
     top_k = max(1, min(top_k, 20))
     from cangqing_product.runtime.kernel.knowledge import KnowledgeStore
 
+    scope_ids = _kb_scope_employee_ids(db, employee_id)
+    if not scope_ids:
+        return {"error": "当前智能体未获授权访问任何已启用知识场景或知识库"}
     search_cache = state.setdefault("search_cache", {}) if state is not None else None
-    cache_key = (query, top_k)
+    cache_key = (tuple(scope_ids), query, top_k)
     hits = search_cache.get(cache_key) if search_cache is not None else None
     if hits is None:
-        hits = await _kb_offload(
-            KnowledgeStore(db).search,
-            employee_id,
-            query,
-            top_k=top_k,
-            max_chars=_kb_hit_chars(),
-        )
+        hit_groups = await asyncio.gather(*[
+            _kb_offload(
+                KnowledgeStore(db).search,
+                scope_employee_id,
+                query,
+                top_k=top_k,
+                max_chars=_kb_hit_chars(),
+            )
+            for scope_employee_id in scope_ids
+        ])
+        merged: dict[tuple[str, str, int], dict[str, Any]] = {}
+        for scope_employee_id, group in zip(scope_ids, hit_groups):
+            for hit in group:
+                item = dict(hit)
+                item["_scope_employee_id"] = scope_employee_id
+                key = (scope_employee_id, str(item.get("doc_id") or ""), int(item.get("chunk") or 0))
+                merged[key] = item
+        hits = sorted(merged.values(), key=lambda item: float(item.get("score") or 0), reverse=True)[:top_k]
         if search_cache is not None:
             search_cache[cache_key] = hits
     seen = state.setdefault("seen", set()) if state is not None else None
@@ -307,18 +356,34 @@ async def _kb_read(
     file = str(tool_call.args.get("file", "") or "").strip()
     if not doc_id and not file:
         return {"error": "需要提供 doc_id 或 file"}
+    scope_ids = _kb_scope_employee_ids(db, employee_id)
+    if not scope_ids:
+        return {"error": "当前智能体未获授权访问任何已启用知识场景或知识库"}
+    if doc_id:
+        rows = db.query(
+            "SELECT employee_id FROM knowledge_document WHERE id = ? AND tenant_id = ?",
+            (doc_id, resolve_tenant_id(db=db)),
+        )
+        owner = str(rows[0][0]) if rows else ""
+        if owner not in scope_ids:
+            return {"error": "文档不存在或当前智能体无权读取"}
+        scope_ids = [owner]
     start = int(tool_call.args.get("start", 0) or 0)
     count = int(tool_call.args.get("count", 3) or 3)
     count = max(1, min(count, 8))
-    result = await _kb_offload(
-        KnowledgeStore(db).read_chunks,
-        employee_id,
-        doc_id=doc_id,
-        file=file,
-        start=max(0, start),
-        limit=count,
-        max_chars=_kb_read_chars(),
-    )
+    result: dict[str, Any] = {"error": "指定文件不在当前知识访问范围内"}
+    for scope_employee_id in scope_ids:
+        result = await _kb_offload(
+            KnowledgeStore(db).read_chunks,
+            scope_employee_id,
+            doc_id=doc_id,
+            file=file,
+            start=max(0, start),
+            limit=count,
+            max_chars=_kb_read_chars(),
+        )
+        if "error" not in result:
+            break
     if "error" in result or state is None:
         return result
     seen = state.setdefault("seen", set())
