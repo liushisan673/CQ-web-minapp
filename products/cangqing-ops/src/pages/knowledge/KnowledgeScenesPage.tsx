@@ -331,11 +331,25 @@ export default function KnowledgeScenesPage() {
             onCancel={() => { setLegacyDetail(null); setLegacyDetailPayload(null) }}
             destroyOnHidden
           >
-            {legacyDetailLoading ? <Spin /> : (
-              <pre className="cq-ops-json-pre" style={{ maxHeight: 480, overflow: 'auto' }}>
-                {legacyDetailPayload ? JSON.stringify(legacyDetailPayload, null, 2) : '暂无详情内容'}
-              </pre>
-            )}
+            {legacyDetailLoading ? <Spin /> : legacyDetailPayload ? (
+              <>
+                <Descriptions
+                  size="small"
+                  column={2}
+                  items={[
+                    { key: 'source', label: '来源', children: String(legacyDetailPayload.source ?? '场景包') },
+                    { key: 'chunks', label: '切片数', children: String(legacyDetailPayload.chunk_count ?? '—') },
+                    { key: 'characters', label: '字符数', children: String(legacyDetailPayload.chars ?? '—') },
+                    { key: 'folder', label: '目录', children: String(legacyDetailPayload.folder_id ?? '智能体标准知识') },
+                  ]}
+                />
+                <pre className="cq-ops-json-pre" style={{ maxHeight: 480, overflow: 'auto', whiteSpace: 'pre-wrap' }}>
+                  {typeof legacyDetailPayload.content === 'string'
+                    ? legacyDetailPayload.content
+                    : JSON.stringify(legacyDetailPayload, null, 2)}
+                </pre>
+              </>
+            ) : <Empty description="暂无详情内容" />}
           </Modal>
         </>
       )}
