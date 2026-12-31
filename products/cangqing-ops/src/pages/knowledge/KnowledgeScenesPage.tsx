@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { App, Alert, Button, Card, Empty, Input, Space, Statistic, Table, Tag, Tooltip } from 'antd'
+import { Alert, Button, Card, Empty, Input, Space, Statistic, Table, Tag, Tooltip } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { BookOutlined, FileTextOutlined, ReloadOutlined, SearchOutlined, RobotOutlined } from '@ant-design/icons'
 import { errorMessage } from '../../api/client'
@@ -26,7 +26,6 @@ function healthTag(health?: string, reason?: string) {
 }
 
 export default function KnowledgeScenesPage() {
-  const { message } = App.useApp()
   const { hasPerm } = useAuth()
   const canRead = hasPerm('ops.knowledge.read')
   const canManage = hasPerm('ops.knowledge.manage')
