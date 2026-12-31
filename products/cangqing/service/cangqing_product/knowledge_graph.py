@@ -2898,6 +2898,21 @@ def enqueue_graph_extract(
                 source_asset_ids.append(text)
         if len(source_asset_ids) > 100:
             raise _invalid("source_asset_ids 项数不能超过 100", "source_asset_ids")
+    if source_asset_ids:
+        placeholders = ",".join("?" for _ in source_asset_ids)
+        source_rows = db.query(
+            "SELECT id, asset_type, status, knowledge_base_id FROM knowledge_asset "
+            "WHERE tenant_id = ? AND scene_id = ? "
+            f"AND id IN ({placeholders})",
+            (tenant_id, scene_id, *source_asset_ids),
+        )
+        source_map = {str(row[0]): (str(row[1] or ""), str(row[2] or ""), str(row[3] or "")) for row in source_rows}
+        if len(source_map) != len(set(source_asset_ids)):
+            raise O5Error("KNOWLEDGE_ASSET_NOT_FOUND", "部分图谱抽取来源文档不存在", 404)
+        if any(source_map[asset_id][0] != "document" or source_map[asset_id][1] == "archived" for asset_id in source_asset_ids):
+            raise O5Error("KNOWLEDGE_GRAPH_SOURCE_INVALID", "图谱抽取来源必须是未归档的文档资产", 422)
+        if any(source_map[asset_id][2] != base_id for asset_id in source_asset_ids):
+            raise O5Error("KNOWLEDGE_ASSET_SCOPE_MISMATCH", "图谱抽取来源文档必须属于所选知识库", 409)
     max_entities = config["max_entities"]
     if "max_entities" in payload_in:
         max_entities = _parse_non_negative_int(
