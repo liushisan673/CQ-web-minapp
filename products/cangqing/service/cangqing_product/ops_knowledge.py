@@ -259,12 +259,12 @@ def create_ops_knowledge_router() -> APIRouter:
         body = await _json_body(request)
         tenant = platform_tenant()
         with _ops_db() as db:
-            context, _reason = _auth(db, request, "ops.knowledge.manage")
-            data = scenes.create_scene(db, tenant, _actor(context), body)
-            _audit_ok(db, request, context, action="knowledge.scene.create",
-                      target_type="knowledge_scene", target_id=data["id"],
-                      after={"scene_key": data["scene_key"], "name": data["name"]})
-            return _ok(request, data)
+            _auth(db, request, "ops.knowledge.manage")
+            raise O5Error(
+                "KNOWLEDGE_FIXED_SCENE",
+                "平台只提供固定的“智能体场景”，由智能体导入/同步自动创建，不支持手动创建其他场景",
+                409,
+            )
 
     @router.get("/api/ops/knowledge/scenes")
     async def list_scenes(
