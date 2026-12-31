@@ -348,6 +348,8 @@ def test_ops_agents_real_upload_import_pack(ops_db):
             assert uploaded.status_code == 200, uploaded.text
             employee_id = uploaded.json()["employee"]["employee_id"]
             assert employee_id
+            assert uploaded.json()["knowledge_import"]["images"] == 1
+            assert uploaded.json()["knowledge_import"]["documents"] >= 1
 
             native_scene = ops_db.query(
                 "SELECT id,status FROM knowledge_scene WHERE tenant_id='default' AND scene_key='agent-knowledge'"
