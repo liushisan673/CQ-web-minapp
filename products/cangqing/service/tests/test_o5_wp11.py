@@ -9,6 +9,7 @@ import sqlite3
 import httpx
 import pytest
 
+from cangqing_product import knowledge_assets as assets
 from cangqing_product import knowledge_ingestion as ingestion
 from cangqing_product import knowledge_runtime as runtime
 from cangqing_product import knowledge_scenes as scenes
@@ -320,3 +321,30 @@ async def test_wp11_embedding_config_api_exposes_and_saves_parsing(env):
         # 持久化到 system_setting，删除环境变量后仍生效
         cfg = parsing_settings.get_parsing_settings(db)
         assert cfg["max_pdf_pages"] == 1200 and cfg["parse_concurrency"] == 3
+
+
+def test_wp11_rebuild_reports_vector_only_and_queues_fts_repair(env, monkeypatch):
+    db, _store, _tmp = env
+    scene, base = _scene_base(db)
+    uploaded = _upload(db, scene["id"], base["id"])
+    ingestion.process_ingest_run(db, TENANT, uploaded["ingest_run_id"])
+    asset = assets.sync_document_asset(db, TENANT, scene["id"], uploaded["document_id"])
+    for action in ("submit_review", "approve", "publish"):
+        assets.add_asset_review(db, TENANT, scene["id"], asset["id"], "ops-1", {
+            "action": action, "reason": f"测试 {action}",
+        })
+
+    monkeypatch.setattr(keyword_index, "index_collection", lambda *args, **kwargs: False)
+    monkeypatch.setattr(keyword_index, "status", lambda _db: {"healthy": False})
+    result = ingestion.rebuild_base_index(db, TENANT, scene["id"], base["id"])
+
+    assert result["retrieval_health"] == "degraded"
+    assert result["retrieval_mode"] == "vector_only"
+    repair_rows = db.query(
+        "SELECT status, payload FROM knowledge_index_outbox "
+        "WHERE tenant_id = ? AND scene_id = ? AND knowledge_base_id = ? "
+        "AND operation_key LIKE 'rebuild-fts:%'",
+        (TENANT, scene["id"], base["id"]),
+    )
+    assert repair_rows and repair_rows[0][0] == "pending"
+    assert json.loads(repair_rows[0][1])["target"] == "fts"
