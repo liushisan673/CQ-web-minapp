@@ -993,7 +993,7 @@ def get_asset_detail(
         "WHERE id = ? AND tenant_id = ? AND scene_id = ?",
         (asset_id, tenant_id, scene_id),
     )
-    if existing and (knowledge_base_id is None or str(existing[0][3] or "") == str(knowledge_base_id)) and str(existing[0][4] or "") == "document":
+    if existing and str(existing[0][4] or "") == "document":
         doc_id = str(existing[0][7] or "")
         if doc_id:
             sync_document_asset(db, tenant_id, scene_id, doc_id)
