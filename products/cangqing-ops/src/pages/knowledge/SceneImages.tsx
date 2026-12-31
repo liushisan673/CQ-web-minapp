@@ -170,12 +170,13 @@ export default function SceneImages({
         if (value) params[key] = value
       }
       const data = await knowledgeApi.listImages(sceneId, params)
+      if (requestId !== imageLoadRequestId.current) return
       setItems(data.items ?? [])
       setTotal(data.page?.total ?? data.items?.length ?? 0)
     } catch (err) {
-      message.error(errorMessage(err, '加载图片素材失败'))
+      if (requestId === imageLoadRequestId.current) message.error(errorMessage(err, '加载图片素材失败'))
     } finally {
-      setLoading(false)
+      if (requestId === imageLoadRequestId.current) setLoading(false)
     }
   }, [sceneId, filters, offset, activeBaseId, message])
 
