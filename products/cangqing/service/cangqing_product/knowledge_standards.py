@@ -876,9 +876,9 @@ def standard_action(
                 # 同一版本谱系下其他已发布版本自动归档，保证同时只有一个生效发布版本
                 siblings = db.query(
                     "SELECT id, asset_id FROM knowledge_standard "
-                    "WHERE tenant_id = ? AND scene_id = ? AND lineage_id = ? AND id <> ? "
-                    "AND status = 'published'",
-                    (tenant_id, scene_id, std["lineage_id"], standard_id),
+                    "WHERE tenant_id = ? AND scene_id = ? AND knowledge_base_id = ? "
+                    "AND lineage_id = ? AND id <> ? AND status = 'published'",
+                    (tenant_id, scene_id, standard_base_id, std["lineage_id"], standard_id),
                 )
                 for sib_id, sib_asset in siblings:
                     db.execute(
