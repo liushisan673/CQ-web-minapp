@@ -495,6 +495,7 @@ def create_ops_agents_router(
                         if not isinstance(profile_data, dict):
                             profile_data = {}
                         profile_data['pack_import_document_ids'] = document_ids
+                        profile_data['pack_import_method'] = 'zip'
                         profile_data['pack_import_summary'] = dict(result)
                         profile_data['pack_import_document_failed'] = result['document_failed'] > 0
                         complete = not document_ids and result['document_failed'] == 0 and result['skipped'] == 0
@@ -556,7 +557,7 @@ def create_ops_agents_router(
                 profile_data = {}
             if not isinstance(profile_data, dict):
                 profile_data = {}
-            if profile_data.get('pack_import_complete') or (profile_data.get('pack_import_pending') and not profile_data.get('pack_import_document_failed')):
+            if profile_data.get('pack_import_method') == 'zip' or profile_data.get('pack_import_complete') or (profile_data.get('pack_import_pending') and not profile_data.get('pack_import_document_failed')):
                 return
 
             directory_rows = db.query(
@@ -637,6 +638,7 @@ def create_ops_agents_router(
                 complete = len(statuses) == len(document_ids) and all(str(row[1]) == 'ready' for row in statuses)
             profile_data.update({
                 'pack_import_document_ids': document_ids,
+                'pack_import_method': 'legacy',
                 'pack_import_summary': {
                     'documents': len(document_ids), 'images': 0, 'skipped': skipped, 'failed': failed,
                     'document_failed': failed,
