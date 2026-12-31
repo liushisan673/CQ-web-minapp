@@ -772,6 +772,14 @@ def _add_relation(
 ) -> bool:
     if not from_asset_id or not to_asset_id or from_asset_id == to_asset_id:
         return False
+    owners = db.query(
+        "SELECT id, knowledge_base_id FROM knowledge_asset "
+        "WHERE tenant_id = ? AND scene_id = ? AND id IN (?, ?)",
+        (tenant_id, scene_id, from_asset_id, to_asset_id),
+    )
+    owner_map = {str(row[0]): str(row[1] or "") for row in owners}
+    if len(owner_map) != 2 or owner_map.get(from_asset_id) != owner_map.get(to_asset_id):
+        raise O5Error("KNOWLEDGE_ASSET_SCOPE_MISMATCH", "试题关联资产必须属于同一个知识库", 409)
     existing = db.query(
         "SELECT id FROM knowledge_asset_relation WHERE tenant_id = ? AND scene_id = ? "
         "AND from_asset_id = ? AND to_asset_id = ? AND relation_type = ?",
@@ -1813,15 +1821,17 @@ def _find_existing_question_for_import(
         rows = db.query(
             f"SELECT {_QUESTION_COLUMNS} FROM knowledge_exam_question "
             "WHERE tenant_id = ? AND scene_id = ? AND paper_id = ? AND question_no = ? "
+            "AND asset_id IN (SELECT id FROM knowledge_asset WHERE tenant_id = ? AND scene_id = ? AND knowledge_base_id = ?) "
             "ORDER BY created_at ASC LIMIT 1",
-            (tenant_id, scene_id, paper_id, fields["question_no"]),
+            (tenant_id, scene_id, paper_id, fields["question_no"], tenant_id, scene_id, fields["knowledge_base_id"]),
         )
     else:
         rows = db.query(
             f"SELECT {_QUESTION_COLUMNS} FROM knowledge_exam_question "
             "WHERE tenant_id = ? AND scene_id = ? AND paper_id = '' AND question_no = ? "
-            "AND stem = ? ORDER BY created_at ASC LIMIT 1",
-            (tenant_id, scene_id, fields["question_no"], fields["stem"]),
+            "AND stem = ? AND asset_id IN (SELECT id FROM knowledge_asset WHERE tenant_id = ? AND scene_id = ? AND knowledge_base_id = ?) "
+            "ORDER BY created_at ASC LIMIT 1",
+            (tenant_id, scene_id, fields["question_no"], fields["stem"], tenant_id, scene_id, fields["knowledge_base_id"]),
         )
     if not rows:
         return None
