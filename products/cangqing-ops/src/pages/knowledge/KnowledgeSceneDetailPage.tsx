@@ -176,7 +176,6 @@ type PageProps = {
 export default function KnowledgeSceneDetailPage({ sceneId, baseId, section }: PageProps) {
   const { message } = App.useApp()
   const { hasPerm } = useAuth()
-  const canManage = hasPerm('ops.knowledge.manage')
   const canRead = hasPerm('ops.knowledge.read')
   const [scene, setScene] = useState<KnowledgeScene | null>(null)
   const [health, setHealth] = useState<RetrievalHealth | null>(null)
@@ -1409,7 +1408,6 @@ function SceneRetrievalTest({ scene, bases }: { scene: KnowledgeScene; bases: Kn
 // ---------------------------------------------------------------- agents
 function SceneAgents({ sceneId }: { sceneId: string }) {
   const { message } = App.useApp()
-  const { hasPerm } = useAuth()
   const canBind = false // 智能体身份绑定由产品层自动维护；此页只读展示。
   const [items, setItems] = useState<AgentBinding[]>([])
   const [loading, setLoading] = useState(true)
