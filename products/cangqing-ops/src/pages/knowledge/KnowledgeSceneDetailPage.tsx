@@ -362,7 +362,7 @@ export default function KnowledgeSceneDetailPage({ sceneId, baseId, section }: P
       {sectionKey === 'textbooks' && <SceneTextbooks sceneId={sceneId} />}
       {sectionKey === 'images' && <SceneImages sceneId={sceneId} bases={bases} baseId={baseId} />}
       {sectionKey === 'exams' && <SceneExams sceneId={sceneId} bases={bases} />}
-      {sectionKey === 'graph' && <SceneGraph sceneId={sceneId} />}
+      {sectionKey === 'graph' && <SceneGraph sceneId={sceneId} bases={bases} />}
       {sectionKey === 'jobs' && <SceneJobs sceneId={sceneId} bases={bases} />}
       {sectionKey === 'retrieval-test' && <SceneRetrievalTest scene={scene} bases={bases} />}
       {sectionKey === 'agents' && <SceneAgents sceneId={sceneId} />}

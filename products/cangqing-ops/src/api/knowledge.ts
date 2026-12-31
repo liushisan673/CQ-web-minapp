@@ -1938,6 +1938,7 @@ export type GraphReview = {
 
 export type GraphEntitySummary = {
   id: string
+  knowledge_base_id?: string
   name: string
   entity_type: string
   canonical_key?: string
@@ -2056,6 +2057,7 @@ export type GraphExtractJob = {
     source_asset_ids?: string[]
     max_entities?: number
     max_relations?: number
+    knowledge_base_id?: string
   }
 }
 

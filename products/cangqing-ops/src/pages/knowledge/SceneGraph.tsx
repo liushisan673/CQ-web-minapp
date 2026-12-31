@@ -1342,7 +1342,7 @@ export default function SceneGraph({
               <Button icon={<ThunderboltOutlined />} onClick={openExtract}>发起抽取</Button>
             </>
           )}
-          <Button icon={<SettingOutlined />} onClick={openConfig}>图谱配置</Button>
+          {canManage && <Button icon={<SettingOutlined />} onClick={openConfig}>图谱配置</Button>}
         </Space>
       </div>
 
@@ -1786,7 +1786,7 @@ export default function SceneGraph({
             />
             <Card size="small" title="关系操作">
               <Space wrap style={{ marginBottom: 8 }}>
-                {canManage && relationDetail.status !== 'archived' && (
+                {canManageBase && relationDetail.status !== 'archived' && (
                   <Button icon={<EditOutlined />} onClick={() => openEditRelation(relationDetail)}>编辑</Button>
                 )}
                 <Button onClick={() => openEvidence({ relationId: relationDetail.id })}>追加来源证据</Button>
