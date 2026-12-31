@@ -983,14 +983,15 @@ def process_ingest_run(db: Any, tenant_id: str, run_id: str) -> dict[str, Any]:
         )
     except Exception:  # noqa: BLE001
         logger.warning("章节树物化失败 doc=%s version=%s", doc["id"], version["id"], exc_info=True)
-    try:
-        from cangqing_product import knowledge_standards as standards_mod
+    if str(scene.get("scene_type") or "education") == "education":
+        try:
+            from cangqing_product import knowledge_standards as standards_mod
 
-        standards_mod.classify_document(
-            db, tenant_id, scene_id, doc["id"], actor="system", mode="auto",
-        )
-    except Exception:  # noqa: BLE001
-        logger.warning("文档教材目录自动归类失败 doc=%s", doc["id"], exc_info=True)
+            standards_mod.classify_document(
+                db, tenant_id, scene_id, doc["id"], actor="system", mode="auto",
+            )
+        except Exception:  # noqa: BLE001
+            logger.warning("文档教材目录自动归类失败 doc=%s", doc["id"], exc_info=True)
     # 加工完成后同步统一资产状态；文档仍是 ready（待审核），不因加工成功直接发布。
     try:
         from cangqing_product import knowledge_assets as assets_mod
