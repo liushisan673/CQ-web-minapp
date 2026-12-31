@@ -215,7 +215,7 @@ export default function KnowledgeSceneDetailPage({ sceneId, baseId, section }: P
     if (scene?.scene_type === 'general' && (section === 'standards' || section === 'textbooks' || section === 'exams')) {
       navigate(`/knowledge/${encodeURIComponent(sceneId)}/assets`)
     }
-  }, [scene?.scene_type, section, sceneId])
+  }, [scene?.scene_type, section, sceneId, navigate])
 
   const refresh = () => void loadScene()
 
