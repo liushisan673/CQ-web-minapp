@@ -1604,12 +1604,7 @@ def classify_scene_documents(
 
 
 def get_textbook_tree(db: Any, tenant_id: str, scene_id: str) -> dict[str, Any]:
-    scene = require_scene(db, tenant_id, scene_id)
-    if str(scene.get("scene_type") or "education") == "education":
-        try:
-            assets_mod.ensure_default_directories(db, tenant_id, scene_id, str(scene.get("scene_type") or "education"))
-        except Exception:  # noqa: BLE001
-            pass
+    require_scene(db, tenant_id, scene_id)
     try:
         assets_mod.sync_scene_document_assets(db, tenant_id, scene_id)
     except Exception:  # noqa: BLE001
@@ -1687,6 +1682,7 @@ def get_textbook_tree(db: Any, tenant_id: str, scene_id: str) -> dict[str, Any]:
         ]
         out: dict[str, Any] = {
             "id": node["id"],
+            "knowledge_base_id": node["knowledge_base_id"],
             "name": node["name"],
             "node_type": node["node_type"],
             "parent_id": node["parent_id"],
