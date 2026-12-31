@@ -1082,6 +1082,7 @@ def rebuild_document_chapters(
 ) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
     doc = _require_scene_document(db, tenant_id, scene_id, document_id, allow_deleted=True)
+    require_writable_scope(db, tenant_id, scene_id, doc["knowledge_base_id"])
     target_version = str(version_id or doc.get("current_version_id") or "")
     if not target_version:
         latest = db.query(
@@ -1638,10 +1639,7 @@ def classify_scene_documents(
 
 def get_textbook_tree(db: Any, tenant_id: str, scene_id: str) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
-    try:
-        assets_mod.sync_scene_document_assets(db, tenant_id, scene_id)
-    except Exception:  # noqa: BLE001
-        logger.debug("同步场景文档资产失败（教材树继续）", exc_info=True)
+    # 读取教材树不再隐式补建/同步资产；写入只发生在明确的文档加工流程中。
     rows = _directory_rows(db, tenant_id, scene_id)
     base_rows = db.query(
         "SELECT id, name FROM knowledge_base WHERE tenant_id = ? AND scene_id = ?",
