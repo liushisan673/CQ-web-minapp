@@ -701,6 +701,8 @@ class KnowledgeStore:
             (employee_id, source, self.tenant_id),
         )
         old_ids = [str(r[0]) for r in old_rows]
+        object_keys = [str(row[1]) for row in old_rows if row[1]]
+        object_storage = get_knowledge_storage() if object_keys else None
         vector_ids = self._vector_ids_for_docs(old_ids)
         if old_ids:
             self._delete_chunk_rows(old_ids)
@@ -708,9 +710,7 @@ class KnowledgeStore:
             "DELETE FROM knowledge_document WHERE employee_id = ? AND source = ? AND tenant_id = ?",
             (employee_id, source, self.tenant_id),
         )
-        object_keys = [str(row[1]) for row in old_rows if row[1]]
-        if object_keys:
-            object_storage = get_knowledge_storage()
+        if object_storage is not None:
             for object_key in object_keys:
                 try:
                     object_storage.delete(object_key)
