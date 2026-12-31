@@ -188,6 +188,17 @@ def create_ops_agents_router(
             target_type="ops_agent",
         )
 
+    @router.get("/api/ops/agents/{employee_id}/knowledge-sources")
+    async def get_agent_knowledge_sources(request: Request, employee_id: str) -> Response:
+        return await _forward(
+            request,
+            "GET",
+            f"/knowledge/sources?employee_id={_quote(employee_id)}",
+            permission="ops.agent.read",
+            action="ops.agent.knowledge_sources",
+            target_id=employee_id,
+        )
+
     @router.get("/api/ops/agents/{employee_id}")
     async def get_agent(request: Request, employee_id: str) -> Response:
         return await _forward(

@@ -56,7 +56,7 @@ export const MENU_GROUPS: Array<{ key: MenuGroupKey; label: string }> = [
   { key: 'users', label: '用户管理' },
   { key: 'billing', label: '套餐设置' },
   { key: 'agents', label: '智能体管理' },
-  { key: 'knowledge', label: '知识库管理' },
+  { key: 'knowledge', label: '知识场景' },
   { key: 'models', label: '模型管理' },
   { key: 'content', label: '内容运营' },
   { key: 'files', label: '文件管理' },

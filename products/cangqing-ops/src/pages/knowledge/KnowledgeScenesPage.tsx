@@ -1,8 +1,8 @@
 import '../../styles/knowledge-scenes.css'
+import DashboardPage from '../DashboardPage'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Alert, Button, Card, Empty, Input, Space, Spin, Tag, Typography } from 'antd'
 import { ReloadOutlined, SearchOutlined, RobotOutlined, FolderOpenOutlined, BookOutlined } from '@ant-design/icons'
-import { request } from '../../api/client'
 import { opsAgentsApi, type OpsAgent } from '../../api/opsAgents'
 
 const { Title, Text } = Typography
@@ -34,7 +34,7 @@ export default function KnowledgeScenesPage() {
       const agents = result.items ?? []
       const data = await Promise.all(agents.map(async agent => {
         try {
-          const sources = await request<KnowledgeSources>(`/api/knowledge/sources?employee_id=${encodeURIComponent(agent.employee_id)}`)
+          const sources = await opsAgentsApi.knowledgeSources(agent.employee_id)
           return { agent, sources }
         } catch (err) {
           return { agent, error: err instanceof Error ? err.message : '知识来源读取失败' }

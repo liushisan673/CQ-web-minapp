@@ -117,6 +117,11 @@ export const opsAgentsApi = {
   detail: (employeeId: string, signal?: AbortSignal) =>
     request<OpsAgentDetail>(`/api/ops/agents/${enc(employeeId)}`, { signal }),
 
+  knowledgeSources: (employeeId: string, signal?: AbortSignal) =>
+    request<{ employee_id: string; library?: unknown; onboarding?: unknown }>(
+      `/api/ops/agents/${enc(employeeId)}/knowledge-sources`, { signal },
+    ),
+
   create: (payload: CreateAgentPayload, reason?: string) =>
     request<{ employee: OpsAgent; official_keys?: string[] }>('/api/ops/agents', {
       method: 'POST',
