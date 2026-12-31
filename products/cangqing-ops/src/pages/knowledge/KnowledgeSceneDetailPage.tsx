@@ -70,7 +70,7 @@ const SECTIONS: Array<{ key: SectionKey; label: string }> = [
   { key: 'graph', label: '知识图谱' },
   { key: 'jobs', label: '加工任务' },
   { key: 'retrieval-test', label: '检索测试' },
-  { key: 'agents', label: '智能体关联' },
+  { key: 'agents', label: '智能体使用概览' },
   { key: 'settings', label: '场景设置' },
   { key: 'quality', label: '质量与审计' },
 ]
@@ -266,7 +266,7 @@ export default function KnowledgeSceneDetailPage({ sceneId, baseId, section }: P
       <div className="cq-ops-page-header">
         <div className="cq-ops-page-header-left">
           <Space align="center" wrap>
-            <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/knowledge/scenes')}>返回</Button>
+            <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/knowledge')}>返回</Button>
             <h2>{scene.name}</h2>
             {sceneStatusTag(scene.status)}
             {healthTag(scene.retrieval_health)}
@@ -276,45 +276,7 @@ export default function KnowledgeSceneDetailPage({ sceneId, baseId, section }: P
         </div>
         <div className="cq-ops-page-actions">
           <Button icon={<ReloadOutlined />} onClick={refresh} loading={loading}>刷新</Button>
-          {canManage && ['draft', 'disabled'].includes(scene.status) && (
-            <SensitiveAction
-              buttonText="启用场景"
-              title={`启用场景「${scene.name}」`}
-              description={
-                bases.length === 0
-                  ? '当前场景尚无知识库：请先在「知识库」页签新建知识库、上传文档并等待加工完成后再启用。'
-                  : '启用要求至少一个 active 知识库且具备有效可检索内容；成功后可被 Agent 检索。'
-              }
-              type="primary"
-              disabled={bases.length === 0}
-              onConfirm={async (reason) => {
-                await runAction(() => knowledgeApi.activateScene(scene.id, reason), '场景已启用')
-              }}
-            />
-          )}
-          {canManage && scene.status === 'active' && (
-            <SensitiveAction
-              buttonText="停用场景"
-              title={`停用场景「${scene.name}」`}
-              description="停用后新的 Agent 检索立即被拒绝，数据和配置保留。"
-              danger
-              onConfirm={async (reason) => {
-                await runAction(() => knowledgeApi.disableScene(scene.id, reason), '场景已停用')
-              }}
-            />
-          )}
-          {canManage && scene.status === 'disabled' && (
-            <SensitiveAction
-              buttonText="归档场景"
-              title={`归档场景「${scene.name}」`}
-              description="归档后场景只读；存在活跃 Agent 绑定或运行中任务时会拒绝。"
-              requireReason={false}
-              danger
-              onConfirm={async (reason) => {
-                await runAction(() => knowledgeApi.archiveScene(scene.id, reason), '场景已归档')
-              }}
-            />
-          )}
+          <Tag color="success">平台固定场景 · 自动维护</Tag>
         </div>
       </div>
 
@@ -447,7 +409,7 @@ function SceneBases({ scene, bases, baseId, reloadAll, reloadBases }: {
 }) {
   const { message } = App.useApp()
   const { hasPerm } = useAuth()
-  const canManage = hasPerm('ops.knowledge.manage')
+  const canManage = false // 固定场景下知识库由智能体导入/同步自动创建，不允许手动新建、停用或归档。
   const canProcess = hasPerm('ops.knowledge.process')
   const [createOpen, setCreateOpen] = useState(false)
   const [creating, setCreating] = useState(false)
@@ -585,7 +547,7 @@ function SceneBases({ scene, bases, baseId, reloadAll, reloadBases }: {
   return (
     <div className="cq-ops-stack">
       <Card
-        title="场景内知识库"
+        title="智能体专属知识库（系统自动维护）"
         extra={canManage && (
           <Button type="primary" onClick={() => {
             form.setFieldsValue({ base_type: 'document' })
@@ -1448,7 +1410,7 @@ function SceneRetrievalTest({ scene, bases }: { scene: KnowledgeScene; bases: Kn
 function SceneAgents({ sceneId }: { sceneId: string }) {
   const { message } = App.useApp()
   const { hasPerm } = useAuth()
-  const canBind = hasPerm('ops.knowledge.bind_agent')
+  const canBind = false // 智能体身份绑定由产品层自动维护；此页只读展示。
   const [items, setItems] = useState<AgentBinding[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<unknown>(null)
@@ -1629,7 +1591,7 @@ function SceneAgents({ sceneId }: { sceneId: string }) {
 
   return (
     <div className="cq-ops-stack">
-      <Card title="Agent 场景授权（绑定身份，不绑定版本）">
+      <Card title="智能体知识使用概览（只读）">
         {canBind && (
           <div className="cq-ops-toolbar">
             <Input
@@ -1671,7 +1633,7 @@ function SceneAgents({ sceneId }: { sceneId: string }) {
           />
         )}
       </Card>
-      <Card title="Agent 知识访问模式">
+      <Card title="智能体知识访问状态">
         <Alert
           className="cq-ops-mb-3"
           type="info"
