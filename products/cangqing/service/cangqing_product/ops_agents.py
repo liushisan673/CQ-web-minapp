@@ -461,7 +461,7 @@ def create_ops_agents_router(
 
     @router.post("/api/ops/agents")
     async def create_agent(request: Request) -> Response:
-        return await _forward(
+        response = await _forward(
             request,
             "POST",
             "/employees",
@@ -469,6 +469,8 @@ def create_ops_agents_router(
             action="ops.agent.create",
             target_type="ops_agent",
         )
+        _ensure_agent_metadata_from_response(response)
+        return response
 
     @router.post("/api/ops/agents/import")
     async def import_agent(request: Request) -> Response:
