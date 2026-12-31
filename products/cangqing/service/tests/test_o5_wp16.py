@@ -874,7 +874,7 @@ async def test_wp16_ops_api_permissions_reason_reauth_audit(env):
         # 追加证据
         ev_resp = await client.post(
             f"/api/ops/knowledge/scenes/{scene['id']}/graph/evidence",
-            json={"entity_id": entity_a["id"], "quote": "API 证据", "page_start": 3},
+            json={"entity_id": entity_a["id"], "quote": "API 证据", "page_start": 3, "knowledge_base_id": base_id},
         )
         assert ev_resp.status_code == 200, ev_resp.text
         assert ev_resp.json()["data"]["entity_id"] == entity_a["id"]
