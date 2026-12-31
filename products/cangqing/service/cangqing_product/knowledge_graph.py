@@ -1880,7 +1880,7 @@ def query_graph(
     db: Any, tenant_id: str, scene_id: str, *,
     q: str = "", entity_type: str = "", relation_type: str = "",
     status: str = "", source_kind: str = "", only_published: bool = False,
-    limit: Any = 50,
+    knowledge_base_id: str = "", limit: Any = 50,
 ) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
     try:
@@ -1889,6 +1889,9 @@ def query_graph(
         size = 50
     where = ["tenant_id = ?", "scene_id = ?"]
     params: list[Any] = [tenant_id, scene_id]
+    if knowledge_base_id:
+        where.append("asset_id IN (SELECT id FROM knowledge_asset WHERE tenant_id = ? AND scene_id = ? AND knowledge_base_id = ?)")
+        params.extend([tenant_id, scene_id, knowledge_base_id])
     if entity_type:
         where.append("entity_type = ?")
         params.append(str(entity_type).strip())
@@ -1917,6 +1920,12 @@ def query_graph(
     if relation_type:
         rel_where = ["tenant_id = ?", "scene_id = ?", "relation_type = ?", "status <> 'archived'"]
         rel_params: list[Any] = [tenant_id, scene_id, str(relation_type).strip()]
+        if knowledge_base_id:
+            rel_where.extend([
+                "source_entity_id IN (SELECT e.id FROM kg_entity e JOIN knowledge_asset a ON a.id = e.asset_id WHERE a.knowledge_base_id = ?)",
+                "target_entity_id IN (SELECT e.id FROM kg_entity e JOIN knowledge_asset a ON a.id = e.asset_id WHERE a.knowledge_base_id = ?)",
+            ])
+            rel_params.extend([knowledge_base_id, knowledge_base_id])
         if only_published:
             rel_where.append("status = 'published'")
         rel_rows = db.query(
@@ -1938,7 +1947,11 @@ def query_graph(
         "ORDER BY updated_at DESC, id DESC LIMIT ?",
         tuple(params) + (size,),
     )
-    entities = [_entity_public(_entity_dict(r)) for r in rows]
+    entities = []
+    for row in rows:
+        entity = _entity_dict(row)
+        entity["knowledge_base_id"] = _asset_base_id(db, tenant_id, scene_id, entity["asset_id"])
+        entities.append(_entity_public(entity))
     if allowed_ids is not None:
         entities = [item for item in entities if item["id"] in allowed_ids]
     entity_ids = [item["id"] for item in entities]
@@ -1951,6 +1964,12 @@ def query_graph(
             "status <> 'archived'",
         ]
         rel_params2: list[Any] = [tenant_id, scene_id, *entity_ids, *entity_ids]
+        if knowledge_base_id:
+            rel_where.extend([
+                "source_entity_id IN (SELECT e.id FROM kg_entity e JOIN knowledge_asset a ON a.id = e.asset_id WHERE a.knowledge_base_id = ?)",
+                "target_entity_id IN (SELECT e.id FROM kg_entity e JOIN knowledge_asset a ON a.id = e.asset_id WHERE a.knowledge_base_id = ?)",
+            ])
+            rel_params2.extend([knowledge_base_id, knowledge_base_id])
         if relation_type:
             rel_where.append("relation_type = ?")
             rel_params2.append(str(relation_type).strip())
@@ -1961,9 +1980,16 @@ def query_graph(
             "ORDER BY created_at ASC LIMIT 500",
             tuple(rel_params2),
         )
-        relations = [_relation_public(_relation_dict(r)) for r in rel_rows]
+        for row in rel_rows:
+            relation = _relation_dict(row)
+            relation["knowledge_base_id"] = knowledge_base_id or _asset_base_id(
+                db, tenant_id, scene_id,
+                _require_entity(db, tenant_id, scene_id, relation["source_entity_id"])["asset_id"],
+            )
+            relations.append(_relation_public(relation))
     return {
         "scene_id": scene_id,
+        "knowledge_base_id": knowledge_base_id,
         "entities": entities,
         "relations": relations,
         "total_entities": len(entities),
