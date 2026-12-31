@@ -1,7 +1,7 @@
 import '../../styles/knowledge-scenes.css'
 import DashboardPage from '../DashboardPage'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Alert, Button, Card, Empty, Input, Modal, Space, Spin, Tag, Typography, message } from 'antd'
+import { Alert, Button, Card, Empty, Input, Modal, Select, Space, Spin, Tag, Typography, message } from 'antd'
 import { ReloadOutlined, SearchOutlined, RobotOutlined, FolderOpenOutlined, BookOutlined } from '@ant-design/icons'
 import { opsAgentsApi, o5KnowledgeApi, type OpsAgent, type O5KnowledgeScene } from '../../api/opsAgents'
 
@@ -16,6 +16,13 @@ export default function KnowledgeScenesPage() {
   const [sceneName, setSceneName] = useState('')
   const [sceneDescription, setSceneDescription] = useState('')
   const [sceneSaving, setSceneSaving] = useState(false)
+  const [detailOpen, setDetailOpen] = useState(false)
+  const [detailLoading, setDetailLoading] = useState(false)
+  const [sceneDetail, setSceneDetail] = useState<Awaited<ReturnType<typeof o5KnowledgeApi.scene>> | null>(null)
+  const [allBases, setAllBases] = useState<Array<{ knowledge_base_id: string; name: string }>>([])
+  const [selectedKbIds, setSelectedKbIds] = useState<string[]>([])
+  const [selectedAgentIds, setSelectedAgentIds] = useState<string[]>([])
+  const [bindingSaving, setBindingSaving] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [keyword, setKeyword] = useState('')
@@ -23,6 +30,27 @@ export default function KnowledgeScenesPage() {
     try { const result = await o5KnowledgeApi.scenes(); setScenes(result.items ?? []) }
     catch { setScenes([]) }
   }, [])
+  const openScene = useCallback(async (sceneId: string) => {
+    setDetailOpen(true); setDetailLoading(true)
+    try {
+      const [detail, bases] = await Promise.all([o5KnowledgeApi.scene(sceneId), o5KnowledgeApi.knowledgeBases()])
+      setSceneDetail(detail); setAllBases(bases.items ?? [])
+      setSelectedKbIds(detail.knowledge_bases.map(item => item.knowledge_base_id))
+      setSelectedAgentIds(detail.agents.map(item => item.employee_id))
+    } catch (err) { message.error(err instanceof Error ? err.message : '场景详情读取失败'); setDetailOpen(false) }
+    finally { setDetailLoading(false) }
+  }, [])
+  const saveBindings = useCallback(async () => {
+    if (!sceneDetail) return
+    setBindingSaving(true)
+    try {
+      await o5KnowledgeApi.setSceneKnowledgeBases(sceneDetail.scene.scene_id, selectedKbIds)
+      await o5KnowledgeApi.setSceneAgents(sceneDetail.scene.scene_id, selectedAgentIds.map(employee_id => ({ employee_id, knowledge_access_mode: 'scene' as const })))
+      message.success('场景知识库与智能体授权已保存')
+      const detail = await o5KnowledgeApi.scene(sceneDetail.scene.scene_id); setSceneDetail(detail); await loadScenes()
+    } catch (err) { message.error(err instanceof Error ? err.message : '保存授权失败') }
+    finally { setBindingSaving(false) }
+  }, [sceneDetail, selectedKbIds, selectedAgentIds, loadScenes])
   const createScene = useCallback(async () => {
     if (!sceneName.trim()) { message.warning('请填写知识场景名称'); return }
     setSceneSaving(true)
@@ -65,10 +93,11 @@ export default function KnowledgeScenesPage() {
     </div>
     <Alert type="info" showIcon message="知识资产统一归属知识场景" description="教材、课程标准、题库、图库素材及智能体标准知识均在知识场景体系内组织。智能体知识概览读取当前知识库目录与文档；尚未接入的管理能力不会以模拟数据呈现。" />
     <Card title="已配置知识场景" extra={<Button type="primary" onClick={() => setSceneModal(true)}>新建场景</Button>}>
-      {loading ? <Spin /> : scenes.length ? <div className="cq-knowledge-asset-grid">{scenes.map(scene => <div key={scene.scene_id}>
+      {loading ? <Spin /> : scenes.length ? <div className="cq-knowledge-asset-grid">{scenes.map(scene => <div key={scene.scene_id} role="button" tabIndex={0} onClick={() => void openScene(scene.scene_id)} onKeyDown={event => { if (event.key === 'Enter') void openScene(scene.scene_id) }} style={{cursor:'pointer'}}>
         <strong>{scene.name}</strong><Tag color={scene.status === 'active' ? 'success' : 'default'}>{scene.status === 'active' ? '已启用' : '草稿'}</Tag>
         <Text type="secondary">{scene.description || '暂无描述'}</Text>
         <Text type="secondary">知识库 {scene.knowledge_base_count} 个 · 授权智能体 {scene.agent_count} 个</Text>
+        <Text type="secondary">点击配置知识库与智能体授权</Text>
       </div>)}</div> : <Empty description="尚未创建知识场景" />}
     </Card>
     <Modal title="新建知识场景" open={sceneModal} onCancel={() => setSceneModal(false)} onOk={() => void createScene()} confirmLoading={sceneSaving} okText="创建">
@@ -76,6 +105,13 @@ export default function KnowledgeScenesPage() {
         <Input maxLength={80} placeholder="场景名称，例如：初中数学" value={sceneName} onChange={e => setSceneName(e.target.value)} />
         <Input.TextArea maxLength={500} rows={3} placeholder="场景说明（选填）" value={sceneDescription} onChange={e => setSceneDescription(e.target.value)} />
       </Space>
+    </Modal>
+    <Modal title={sceneDetail?.scene.name || '知识场景配置'} open={detailOpen} onCancel={() => setDetailOpen(false)} width={680} footer={<Button type="primary" loading={bindingSaving} onClick={() => void saveBindings()}>保存关联与授权</Button>}>
+      {detailLoading ? <Spin /> : sceneDetail ? <Space direction="vertical" style={{width:'100%'}} size="large">
+        <div><Text strong>关联知识库</Text><Select mode="multiple" style={{width:'100%',marginTop:8}} placeholder="选择场景可使用的知识库" value={selectedKbIds} onChange={setSelectedKbIds} options={allBases.map(item => ({label:item.name,value:item.knowledge_base_id}))} /></div>
+        <div><Text strong>授权智能体</Text><Select mode="multiple" style={{width:'100%',marginTop:8}} placeholder="选择允许访问该场景的智能体" value={selectedAgentIds} onChange={setSelectedAgentIds} options={rows.map(item => ({label:item.agent.display_name || item.agent.name,value:item.agent.employee_id}))} /></div>
+        <Text type="secondary">保存后按 tenant_id + employee_id 记录场景授权，访问模式设为 scene。当前已接入的旧知识文档仍保留原智能体隔离，不会被伪装成独立知识库存储。</Text>
+      </Space> : null}
     </Modal>
     <div className="cq-ops-stat-grid">
       <Card><Text type="secondary">智能体总数</Text><Title level={2}>{loading ? '—' : rows.length}</Title></Card>
