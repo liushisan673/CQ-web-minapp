@@ -287,6 +287,7 @@ export default function SceneImages({
         ocr_text: values.ocr_text || '',
         license_type: values.license_type || '',
         source_note: values.source_note || '',
+        knowledge_base_id: activeBaseId,
       })
       setDetail(updated)
       setEditOpen(false)
@@ -554,7 +555,7 @@ export default function SceneImages({
                 {canManage && (
                   <>
                     <Button icon={<SyncOutlined />} onClick={() => setExtractOpen(true)}>从文档抽取</Button>
-                    <Button icon={<PlusOutlined />} type="primary" onClick={() => { uploadForm.resetFields(); uploadForm.setFieldsValue({ image_type: 'unclassified' }); setUploadFile(null); setUploadOpen(true) }}>
+                    <Button icon={<PlusOutlined />} type="primary" disabled={!activeBaseId} onClick={() => { uploadForm.resetFields(); uploadForm.setFieldsValue({ image_type: 'unclassified' }); setUploadFile(null); setUploadOpen(true) }}>
                       上传图片
                     </Button>
                   </>

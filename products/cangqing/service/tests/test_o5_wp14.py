@@ -111,6 +111,7 @@ def test_wp14_migration_upload_dedupe_metadata_lifecycle_and_isolation(env):
         db, TENANT, scene["id"], "ops-1",
         raw=raw, file_name="fig1.png",
         body={
+            "knowledge_base_id": _base["id"],
             "title": "受力分析示意图",
             "description": "物体受力分析图",
             "image_type": "diagram",
@@ -346,7 +347,7 @@ def test_wp14_docx_image_extraction_register_and_dedupe(env, monkeypatch):
     # 同一 sha 再经人工上传：复用同一图片资产，仅追加来源
     dup = images.create_image_from_upload(
         db, TENANT, scene["id"], "ops-1",
-        raw=png1, file_name="manual-copy.png", body={"title": "重复图片"},
+        raw=png1, file_name="manual-copy.png", body={"title": "重复图片", "knowledge_base_id": base["id"]},
     )
     assert dup["deduplicated"] is True and dup["image_id"] == first["id"]
     final_detail = images.get_image_detail(db, TENANT, scene["id"], first["id"])
