@@ -212,7 +212,7 @@ export default function KnowledgeSceneDetailPage({ sceneId, baseId, section }: P
   }, [loadScene])
 
   useEffect(() => {
-    if (scene?.scene_type === 'general' && (section === 'textbooks' || section === 'exams')) {
+    if (scene?.scene_type === 'general' && (section === 'standards' || section === 'textbooks' || section === 'exams')) {
       navigate(`/knowledge/${encodeURIComponent(sceneId)}/assets`)
     }
   }, [scene?.scene_type, section, sceneId])
@@ -327,7 +327,7 @@ export default function KnowledgeSceneDetailPage({ sceneId, baseId, section }: P
             label: '知识资产',
             sections: scene.scene_type === 'education'
               ? ['assets', 'standards', 'textbooks', 'images', 'exams', 'graph']
-              : ['assets', 'standards', 'images', 'graph'],
+              : ['assets', 'images', 'graph'],
           },
           { key: 'applications', label: '知识应用', sections: ['retrieval-test', 'agents'] },
           { key: 'governance', label: '运行治理', sections: ['jobs', 'settings', 'quality'] },
@@ -370,7 +370,7 @@ export default function KnowledgeSceneDetailPage({ sceneId, baseId, section }: P
         <SceneBases scene={scene} bases={bases} baseId={baseId} reloadAll={refresh} reloadBases={refresh} />
       )}
       {sectionKey === 'assets' && <SceneAssets sceneId={sceneId} bases={bases} />}
-      {sectionKey === 'standards' && <SceneStandards sceneId={sceneId} />}
+      {sectionKey === 'standards' && scene.scene_type === 'education' && <SceneStandards sceneId={sceneId} />}
       {sectionKey === 'textbooks' && scene.scene_type === 'education' && <SceneTextbooks sceneId={sceneId} />}
       {sectionKey === 'images' && <SceneImages sceneId={sceneId} bases={bases} baseId={baseId} />}
       {sectionKey === 'exams' && scene.scene_type === 'education' && <SceneExams sceneId={sceneId} bases={bases} />}
