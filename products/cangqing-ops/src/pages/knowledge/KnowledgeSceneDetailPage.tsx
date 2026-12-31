@@ -325,7 +325,7 @@ function SceneOverview({ scene, health, bases, onGo }: {
         <Card><Statistic title="文档总数" value={scene.document_count ?? 0} /></Card>
         <Card><Statistic title="可检索文档" value={scene.ready_document_count ?? 0} /></Card>
         <Card><Statistic title="失败文档" value={scene.failed_document_count ?? 0} valueStyle={{ color: 'var(--cq-color-danger)' }} /></Card>
-        <Card><Statistic title="已授权 Agent" value={scene.active_agent_count ?? 0} /></Card>
+        <Card><Statistic title="关联智能体" value={scene.active_agent_count ?? 0} /></Card>
         <Card><Statistic title="处理中任务" value={scene.pending_job_count ?? 0} /></Card>
       </div>
       {health && (
