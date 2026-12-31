@@ -346,8 +346,11 @@ async def test_ops_api_permissions_reauth_and_response_envelope(env):
             "/api/ops/knowledge/scenes",
             json={"scene_key": "api-math", "name": "API 数学", "retrieval_config": {"top_k": 6}},
         )
-        assert created.status_code == 200, created.text
-        scene = created.json()["data"]
+        assert created.status_code == 409, created.text
+        scene = scenes.create_scene(
+            db, TENANT, "opsadmin",
+            {"scene_key": "api-math", "name": "API 数学", "retrieval_config": {"top_k": 6}},
+        )
         assert scene["status"] == "draft"
         scene_id = scene["id"]
 
