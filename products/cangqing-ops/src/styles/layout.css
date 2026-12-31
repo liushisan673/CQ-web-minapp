@@ -338,3 +338,21 @@
   .cq-ops-dashboard .cq-ops-analytics-section{padding:15px}
 }
 @media(max-width:420px){.cq-ops-dashboard .cq-ops-stat-grid{grid-template-columns:1fr}}
+
+
+/* O1 dashboard · compact date presets and a readable trend line */
+.cq-ops-dashboard-presets{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:0 0 13px}
+.cq-ops-dashboard-presets>span{margin-right:3px;font-size:10px;font-weight:650;color:var(--cq-color-text-tertiary)}
+.cq-ops-dashboard-presets .ant-btn{height:28px;padding-inline:10px;border-radius:8px;font-size:11px}
+.cq-ops-line-chart{position:relative;width:100%;padding:8px 0 24px;min-width:0}
+.cq-ops-line-chart-svg{display:block;width:100%;height:220px;overflow:visible}
+.cq-ops-line-chart-grid{stroke:var(--cq-color-border-secondary);stroke-width:1;stroke-dasharray:3 5}
+.cq-ops-line-chart-area{fill:var(--cq-chart-1);opacity:.12}
+.cq-ops-line-chart-line{fill:none;stroke:var(--cq-chart-1);stroke-width:3;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.cq-ops-line-chart-point{fill:var(--cq-color-bg-elevated);stroke:var(--cq-chart-1);stroke-width:2.5;vector-effect:non-scaling-stroke;transition:r .16s ease}
+.cq-ops-line-chart-point:hover{r:6}
+.cq-ops-line-chart-axis{position:relative;height:18px;margin-top:-1px;font-size:10px;color:var(--cq-color-text-tertiary);font-variant-numeric:tabular-nums}
+.cq-ops-line-chart-axis span{position:absolute;top:0;white-space:nowrap;transform:translateX(-50%)}
+.cq-ops-line-chart-axis span:first-child{transform:none}
+.cq-ops-line-chart-axis span:last-child{transform:translateX(-100%)}
+@media(max-width:760px){.cq-ops-dashboard-presets{gap:5px}.cq-ops-dashboard-presets>span{flex-basis:100%}.cq-ops-line-chart-svg{height:190px}}

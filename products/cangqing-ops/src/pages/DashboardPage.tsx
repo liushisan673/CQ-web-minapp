@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Alert, App, Button, DatePicker, Select, Table, Tag } from 'antd'
-import type { Dayjs } from 'dayjs'
+import dayjs, { type Dayjs } from 'dayjs'
 import type { ColumnsType } from 'antd/es/table'
 import {
   BarChartOutlined,
@@ -32,6 +32,7 @@ import {
 import { errorMessage } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import BarChart, { ChartDataTable } from '../components/analytics/BarChart'
+import TrendLineChart from '../components/analytics/TrendLineChart'
 import EmptyChart from '../components/analytics/EmptyChart'
 import MetricCardWithDefinition, { type MetricDefinition } from '../components/analytics/MetricCardWithDefinition'
 import EmptyState from '../components/common/EmptyState'
@@ -151,7 +152,8 @@ function BillingBlock({ title, data, children }: {
 export default function DashboardPage() {
   const { message } = App.useApp()
   const { user, devMode, backendUnavailable, systemStatus, hasPerm, systemStatusError } = useAuth()
-  const [range, setRange] = useState<RangeValue>(null)
+  const [range, setRange] = useState<RangeValue>(() => [dayjs().subtract(29, 'day').startOf('day'), dayjs().endOf('day')])
+  const [datePreset, setDatePreset] = useState<'7d' | '30d' | '90d' | 'latest' | 'custom'>('30d')
   const [client, setClient] = useState('all')
   const [granularity, setGranularity] = useState<Granularity>('day')
   const [trendMetric, setTrendMetric] = useState('dau')
@@ -176,6 +178,16 @@ export default function DashboardPage() {
     to: range?.[1]?.format('YYYY-MM-DD'),
     client: client === 'all' ? undefined : client,
   }), [range, client])
+
+  const applyDatePreset = (preset: '7d' | '30d' | '90d' | 'latest') => {
+    setDatePreset(preset)
+    if (preset === 'latest') {
+      setRange(null)
+      return
+    }
+    const days = Number(preset.slice(0, -1))
+    setRange([dayjs().subtract(days - 1, 'day').startOf('day'), dayjs().endOf('day')])
+  }
 
   const loadAll = useCallback(async (signal?: AbortSignal) => {
     setLoading(true)
@@ -341,13 +353,20 @@ export default function DashboardPage() {
           <div><span className="cq-ops-dashboard-filter-icon"><FilterOutlined /></span><strong>数据筛选</strong><span>调整条件后自动刷新统计结果</span></div>
           <span className="cq-ops-dashboard-filter-caption">FILTERS</span>
         </div>
+        <div className="cq-ops-dashboard-presets" role="group" aria-label="快捷日期范围">
+          <span>快捷范围</span>
+          <Button size="small" type={datePreset === '7d' ? 'primary' : 'default'} onClick={() => applyDatePreset('7d')}>近 7 天</Button>
+          <Button size="small" type={datePreset === '30d' ? 'primary' : 'default'} onClick={() => applyDatePreset('30d')}>近 30 天</Button>
+          <Button size="small" type={datePreset === '90d' ? 'primary' : 'default'} onClick={() => applyDatePreset('90d')}>近 90 天</Button>
+          <Button size="small" type={datePreset === 'latest' ? 'primary' : 'default'} onClick={() => applyDatePreset('latest')}>最新统计日</Button>
+        </div>
         <div className="cq-ops-dashboard-filter-controls">
           <div className="cq-ops-filter-item">
             <span className="cq-ops-form-hint">统计日期范围</span>
             <DatePicker.RangePicker
               format="YYYY-MM-DD"
               value={range}
-              onChange={(value) => setRange(value as RangeValue)}
+              onChange={(value) => { setRange(value as RangeValue); setDatePreset('custom') }}
             />
           </div>
           <div className="cq-ops-filter-item">
@@ -380,7 +399,7 @@ export default function DashboardPage() {
           <div className="cq-ops-filter-item">
             <span className="cq-ops-form-hint">&nbsp;</span>
             <div className="cq-ops-row">
-              <Button icon={<ReloadOutlined />} onClick={() => { void loadAll(); void loadTrends() }}>
+              <Button icon={<ReloadOutlined />} loading={loading || trendLoading} onClick={() => { void loadAll(); void loadTrends() }}>
                 刷新
               </Button>
               {canExport && (
@@ -468,7 +487,7 @@ export default function DashboardPage() {
             />
           ) : (
             <>
-              <BarChart items={trendItems} ariaLabel="指标趋势柱状图" colorIndex={1} />
+              <TrendLineChart items={trendItems} ariaLabel="指标趋势折线图" />
               <ChartDataTable
                 columns={['日期/周期', '数值']}
                 rows={trendItems.map((item) => [item.label, item.display])}
