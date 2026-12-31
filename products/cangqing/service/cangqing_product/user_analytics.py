@@ -691,7 +691,9 @@ def _apply_small_group_threshold(items: list[dict[str, Any]], key_field: str = "
     small = [item for item in items if int(item.get("users", 0)) < threshold]
     if small:
         other_users = sum(int(item.get("users", 0)) for item in small)
-        kept.append({key_field: "其他（小样本合并）", "users": other_users, "merged_groups": len(small)})
+        # 合并后的「其他」仍必须达到最小阈值，否则该分组本身也可能暴露小样本。
+        if other_users >= threshold:
+            kept.append({key_field: "其他（小样本合并）", "users": other_users, "merged_groups": len(small)})
     return kept
 
 
@@ -1065,7 +1067,7 @@ def create_user_analytics_router() -> APIRouter:
                     [{"label": str(r[0] or ""), "users": int(r[1] or 0)} for r in client_rows]
                 )
                 rows = {"grade": grades, "client": clients}
-                empty = not grade_counts and not client_rows
+                empty = not grades and not clients
                 return JSONResponse({
                     "definition": METRIC_DEFINITIONS["distribution"],
                     "from": from_date, "to": to_date, "profile_scope": "current",
@@ -1107,7 +1109,7 @@ def create_user_analytics_router() -> APIRouter:
                 return JSONResponse({
                     "definition": METRIC_DEFINITIONS["devices"],
                     "min_group_threshold": min_group_threshold(),
-                    "empty": not rows, "rows": items,
+                    "empty": not items, "rows": items,
                 })
         except Exception:  # noqa: BLE001
             return _storage_unavailable()
