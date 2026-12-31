@@ -2303,10 +2303,11 @@ def build_structure_graph(
     now = _now()
     with db.transaction():
         for row in doc_rows:
-            doc_id, file_name, version_id, asset_id = row
+            doc_id, file_name, version_id, asset_id, doc_base_id = row
             doc = {
                 "document_id": str(doc_id), "file_name": _clean_text(file_name, 300),
                 "version_id": str(version_id), "asset_id": str(asset_id or ""),
+                "knowledge_base_id": str(doc_base_id or ""),
             }
             chapters = db.query(
                 "SELECT id, parent_id, chapter_path, level, title, page_start, page_end "
