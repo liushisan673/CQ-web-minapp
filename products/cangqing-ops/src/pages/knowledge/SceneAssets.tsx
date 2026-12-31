@@ -112,6 +112,7 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
 
   const [baseId, setBaseId] = useState<string | null>(null)
   const activeBaseId = baseId ?? ''
+  const canManageBase = canManageBase && Boolean(baseId)
   const [dirs, setDirs] = useState<KnowledgeDirectory[]>([])
   const [dirLoading, setDirLoading] = useState(false)
   const [selectedDirId, setSelectedDirId] = useState('')
@@ -212,6 +213,7 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
   }
 
   async function submitDir() {
+    if (!baseId) { message.warning('历史未归属知识库的数据为只读，请先选择一个知识库'); return }
     let values
     try { values = await dirForm.validateFields() } catch { return }
     try {
@@ -241,7 +243,7 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
   }
 
   async function submitDeleteDir() {
-    if (!deleteDir) return
+    if (!baseId || !deleteDir) return
     if (!deleteDir.reason.trim()) { message.warning('请填写删除原因'); return }
     try {
       await knowledgeApi.deleteDirectory(sceneId, deleteDir.target.id, deleteDir.reason.trim(), activeBaseId)
@@ -255,6 +257,7 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
   }
 
   async function submitCreateAsset() {
+    if (!baseId) { message.warning('请先选择一个知识库'); return }
     let values
     try { values = await assetForm.validateFields() } catch { return }
     try {
@@ -274,7 +277,7 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
   }
 
   async function linkAsset() {
-    if (!detail || !linkDirId) return
+    if (!baseId || !detail || !linkDirId) return
     try {
       await knowledgeApi.linkDirectoryAsset(sceneId, linkDirId, detail.id, activeBaseId)
       message.success('已加入目录')
@@ -287,7 +290,7 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
   }
 
   async function unlinkAsset(directoryId: string) {
-    if (!detail) return
+    if (!baseId || !detail) return
     try {
       await knowledgeApi.unlinkDirectoryAsset(sceneId, directoryId, detail.id, activeBaseId)
       message.success('已移出目录')
@@ -299,7 +302,7 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
   }
 
   async function submitReview() {
-    if (!detail || !reviewModal) return
+    if (!baseId || !detail || !reviewModal) return
     if (!reviewModal.reason.trim()) { message.warning('请填写审核原因'); return }
     try {
       await knowledgeApi.reviewAsset(sceneId, detail.id, { action: reviewModal.action, reason: reviewModal.reason.trim() }, reviewModal.reason.trim())
@@ -313,7 +316,7 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
   }
 
   async function submitEdit() {
-    if (!detail) return
+    if (!baseId || !detail) return
     let values
     try { values = await editForm.validateFields() } catch { return }
     try {
@@ -328,7 +331,7 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
   }
 
   async function submitRelation() {
-    if (!detail) return
+    if (!baseId || !detail) return
     let values
     try { values = await relationForm.validateFields() } catch { return }
     try {
@@ -346,7 +349,7 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
   }
 
   async function deleteRelation(relationId: string) {
-    if (!detail) return
+    if (!baseId || !detail) return
     try {
       await knowledgeApi.deleteAssetRelation(sceneId, detail.id, relationId)
       message.success('关联已删除')
@@ -358,7 +361,7 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
   }
 
   const dirColumns = (record: KnowledgeDirectory) => {
-    const canEdit = canManage && Boolean(baseId)
+    const canEdit = canManageBase && Boolean(baseId)
     return (
       <Space size={4} wrap>
         {canEdit && <Button size="small" type="link" onClick={() => openDirModal('edit', record)}>编辑</Button>}
@@ -394,7 +397,7 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
         size="small"
         title="目录树"
         loading={dirLoading}
-        extra={canManage && (
+        extra={canManageBase && (
           <Button size="small" type="primary" icon={<PlusOutlined />} disabled={!baseId} onClick={() => openDirModal('create')}>新建目录</Button>
         )}
       >
@@ -421,7 +424,7 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
             <div className="cq-ops-page-desc">
               当前目录：{selectedDir.path || selectedDir.name} · {NODE_TYPE_LABEL[selectedDir.node_type] ?? selectedDir.node_type}
               <br />关联资产 {(selectedDir.asset_count ?? 0)} 个{unassigned > 0 ? `，未归类资产 ${unassigned} 个` : ''}
-              {canManage && <div>{dirColumns(selectedDir)}</div>}
+              {canManageBase && <div>{dirColumns(selectedDir)}</div>}
             </div>
           )}
         </div>
@@ -470,7 +473,7 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
                 style={{ width: 110 }}
               />
               <Button size="small" icon={<ReloadOutlined />} onClick={() => void refreshAll()}>刷新</Button>
-              {canManage && (
+              {canManageBase && (
                 <Button size="small" type="primary" icon={<PlusOutlined />} disabled={!baseId} onClick={() => { assetForm.resetFields(); setAssetModalOpen(true) }}>
                   新建资产
                 </Button>
@@ -593,8 +596,8 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
         title={detail?.title || '资产详情'}
         extra={detail && (
           <Space wrap>
-            {canManage && <Button size="small" onClick={() => setEditModal(true)}>编辑</Button>}
-            {canManage && detail?.status === 'ready' && detail.review_status !== 'pending' && detail.review_status !== 'approved' && (
+            {canManageBase && <Button size="small" onClick={() => setEditModal(true)}>编辑</Button>}
+            {canManageBase && detail?.status === 'ready' && detail.review_status !== 'pending' && detail.review_status !== 'approved' && (
               <Button size="small" type="primary" onClick={() => setReviewModal({ action: 'submit_review', reason: '' })}>提交审核</Button>
             )}
           </Space>
@@ -641,7 +644,7 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
             <Card
               size="small"
               title="所属目录"
-              extra={canManage && (
+              extra={canManageBase && (
                 <Space>
                   <Select
                     size="small"
@@ -658,7 +661,7 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
               {detail.directories?.length ? (
                 <Space wrap>
                   {detail.directories.map((d) => (
-                    <Tag key={d.id} closable={canManage && Boolean(baseId)} onClose={(e) => { e.preventDefault(); void unlinkAsset(d.id) }}>
+                    <Tag key={d.id} closable={canManageBase && Boolean(baseId)} onClose={(e) => { e.preventDefault(); void unlinkAsset(d.id) }}>
                       {d.path || d.name}
                     </Tag>
                   ))}
@@ -683,7 +686,7 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
               ) : <Empty description="暂无来源记录" image={Empty.PRESENTED_IMAGE_SIMPLE} />}
             </Card>
             <Card size="small" title="资产关联">
-              {canManage && (
+              {canManageBase && (
                 <Form form={relationForm} layout="inline" style={{ marginBottom: 12 }}>
                   <Form.Item name="to_asset_id" rules={[{ required: true, message: '请选择关联资产' }]}>
                     <Select
@@ -729,7 +732,7 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
                     { title: '时间', dataIndex: 'created_at', render: (v: string) => formatDateTime(v) },
                     {
                       title: '操作',
-                      render: (_v, r) => canManage && (
+                      render: (_v, r) => canManageBase && (
                         <Button size="small" type="link" danger onClick={() => void deleteRelation(r.id)}>删除</Button>
                       ),
                     },
@@ -754,7 +757,7 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
                 />
               ) : <Empty description="暂无审核记录" image={Empty.PRESENTED_IMAGE_SIMPLE} />}
             </Card>
-            {canManage && (
+            {canManageBase && (
               <Space wrap>
                 {[
                   ...(detail.status === 'ready' && !['pending', 'approved'].includes(detail.review_status)
