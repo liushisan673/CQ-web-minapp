@@ -391,17 +391,21 @@ def _place_pack_documents_in_standard_folder(store: Any, employee_id: str) -> st
         )
         employee_name = str(employee_rows[0][0]) if employee_rows else employee_id
         now = datetime.now(timezone.utc).isoformat()
-        store.db.execute(
-            "INSERT INTO o5_knowledge_base "
-            "(knowledge_base_id, tenant_id, name, description, storage_scope, "
-            "owner_employee_id, status, created_by, created_at, updated_at) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?)",
-            (
-                uuid.uuid4().hex, tenant_id, f"{employee_name}知识库",
-                "由智能体场景包自动登记，复用智能体现有隔离存储",
-                "employee_legacy", employee_id, "active", "system", now, now,
-            ),
-        )
+        try:
+            store.db.execute(
+                "INSERT INTO o5_knowledge_base "
+                "(knowledge_base_id, tenant_id, name, description, storage_scope, "
+                "owner_employee_id, status, created_by, created_at, updated_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                (
+                    uuid.uuid4().hex, tenant_id, f"{employee_name}知识库",
+                    "由智能体场景包自动登记，复用智能体现有隔离存储",
+                    "employee_legacy", employee_id, "active", "system", now, now,
+                ),
+            )
+        except Exception as exc:
+            if "unique" not in str(exc).lower() and "duplicate" not in str(exc).lower():
+                raise
     return folder_id
 
 
