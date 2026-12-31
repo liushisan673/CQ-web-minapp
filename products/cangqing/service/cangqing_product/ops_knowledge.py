@@ -837,6 +837,8 @@ def create_ops_knowledge_router() -> APIRouter:
                 db, request, "ops.knowledge.bind_agent", reauth=True, require_reason=True,
             )
             scene = scenes.require_scene(db, tenant, scene_id)
+            if scene.get("scene_key") == "agent-knowledge":
+                raise O5Error("KNOWLEDGE_FIXED_SCENE", "智能体场景的身份绑定由系统自动维护，不支持手动添加", 409)
             if scene["status"] == "archived":
                 raise O5Error("KNOWLEDGE_SCENE_INACTIVE", "已归档场景不可绑定", 409)
             emp = db.query(
@@ -891,6 +893,9 @@ def create_ops_knowledge_router() -> APIRouter:
             context, reason = _auth(
                 db, request, "ops.knowledge.bind_agent", reauth=True, require_reason=True,
             )
+            scene = scenes.require_scene(db, tenant, scene_id)
+            if scene.get("scene_key") == "agent-knowledge":
+                raise O5Error("KNOWLEDGE_FIXED_SCENE", "智能体场景的身份绑定由系统自动维护，不支持手动撤销", 409)
             rows = db.query(
                 "SELECT id, employee_id, status FROM knowledge_scene_agent_binding "
                 "WHERE id = ? AND tenant_id = ? AND scene_id = ?",
