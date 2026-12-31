@@ -770,7 +770,9 @@ def create_ops_agents_router(
                 db.execute("INSERT INTO o5_knowledge_base(knowledge_base_id,tenant_id,name,description,storage_scope,owner_employee_id,status,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)",(kb_id,tenant,name,description,scope,owner,"active",account["username"],now,now))
                 _audit(db,request,account_id=account["account_id"],account_name=account["username"],action="ops.knowledge.base_create",target_type="o5_knowledge_base",target_id=kb_id,after={"name":name,"storage_scope":scope,"owner_employee_id":owner})
             return JSONResponse({"knowledge_base_id":kb_id,"name":name,"description":description,"storage_scope":scope,"owner_employee_id":owner,"status":"active"},status_code=201)
-        except Exception:
+        except Exception as exc:
+            if "unique" in str(exc).lower() or "duplicate" in str(exc).lower():
+                return _o5_error(409,"该智能体已关联一个旧版隔离知识库；请复用现有知识库")
             return _o5_error(500,"知识库创建失败")
 
     return router
