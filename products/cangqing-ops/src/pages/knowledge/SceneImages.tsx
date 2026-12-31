@@ -112,7 +112,8 @@ export default function SceneImages({
 
   const [selectedBaseId, setSelectedBaseId] = useState<string | null>(baseId ?? null)
   const activeBaseId = baseId || (selectedBaseId === '__all__' ? '' : selectedBaseId || bases[0]?.id || '')
-  const canManageBase = canManage && Boolean(activeBaseId)
+  const activeBase = bases.find((base) => base.id === activeBaseId)
+  const canManageBase = canManage && Boolean(activeBaseId) && activeBase?.status === 'active'
   const [items, setItems] = useState<KnowledgeImageAsset[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(false)
@@ -557,7 +558,7 @@ export default function SceneImages({
                     value={selectedBaseId ?? bases[0]?.id}
                     options={[
                       { value: '__all__', label: '全部知识库（历史资产只读）' },
-                      ...bases.map((base) => ({ value: base.id, label: base.name })),
+                      ...bases.map((base) => ({ value: base.id, label: base.status === 'active' ? base.name : `${base.name}（已停用）` })),
                     ]}
                     onChange={(value) => setSelectedBaseId(value)}
                     style={{ minWidth: 190 }}
