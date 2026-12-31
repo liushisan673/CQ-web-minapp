@@ -295,7 +295,6 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
     try { values = await assetForm.validateFields() } catch { return }
     try {
       await knowledgeApi.createAsset(sceneId, {
-        knowledge_base_id: baseId || undefined,
         asset_type: values.asset_type,
         knowledge_base_id: activeBaseId,
         title: values.title,
