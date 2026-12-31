@@ -312,6 +312,7 @@ def test_wp12_manual_asset_lifecycle_relations_sources_and_scope(env):
     with pytest.raises(O5Error) as doc_manual:
         assets.create_asset_manual(db, TENANT, scene["id"], "ops-1", {
             "asset_type": "document", "title": "不允许手工创建文档资产",
+            "knowledge_base_id": base["id"],
         })
     assert doc_manual.value.code == "KNOWLEDGE_INVALID_INPUT"
     # 审核状态机
