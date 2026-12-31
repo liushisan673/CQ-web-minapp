@@ -414,6 +414,28 @@ async def test_ops_agent_knowledge_routes_forward_scoped_payloads_and_permission
         assert scene_rows == [("智能体场景",)]
         assert kb_rows == [("uploaded-agent",)]
         assert binding_rows == [("uploaded-agent",)]
+
+        native_scenes = ops_db.query(
+            "SELECT id,name,status FROM knowledge_scene WHERE tenant_id='default' AND scene_key='agent-knowledge'"
+        )
+        native_bases = ops_db.query(
+            "SELECT id,name,base_key,status FROM knowledge_base WHERE tenant_id='default' AND scene_id=?",
+            (native_scenes[0][0],),
+        )
+        native_bindings = ops_db.query(
+            "SELECT employee_id,status,retrieval_profile FROM knowledge_scene_agent_binding WHERE tenant_id='default' AND scene_id=?",
+            (native_scenes[0][0],),
+        )
+        employee_config = ops_db.query(
+            "SELECT config FROM employee WHERE tenant_id='default' AND id='uploaded-agent'"
+        )
+        assert native_scenes == [(native_scenes[0][0], "智能体场景", "active")]
+        assert len(native_bases) == 1
+        assert native_bases[0][1:] == ("测试智能体", native_bases[0][2], "active")
+        assert native_bindings[0][0:2] == ("uploaded-agent", "active")
+        assert json.loads(native_bindings[0][2])["knowledge_base_ids"] == [native_bases[0][0]]
+        assert json.loads(employee_config[0][0])["knowledge_access_mode"] == "hybrid"
+
         assert any(call["path"] == "/knowledge/folders" and call["method"] == "POST" for call in calls)
         assert any(call["path"] == "/knowledge/documents/doc1/move" for call in calls)
 
