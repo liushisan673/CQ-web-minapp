@@ -3,9 +3,8 @@
 默认离线可用：内置本地 ONNX BGE small zh v1.5（512 维）+
 Chroma 持久化向量库（``CQ_DATA_DIR/chroma``，可用 ``CQ_CHROMA_DIR`` 覆盖）；
 配置存在 ``system_setting`` 的 ``retrieval`` 键，不写入代码。
-旧配置 ``embedding.provider=hash`` / ``vector.backend=local`` 读取时自动映射为
-``local_onnx`` / ``chroma``（直到用户保存/重建）。可切换到本地 Ollama 嵌入与
-Qdrant 向量库。
+旧配置会在读取时自动归一到唯一的 BGE 模型；不提供嵌入模型切换。
+向量库可使用 Chroma 或 Qdrant。
 
 混合检索（向量 + 关键词 BM25，RRF 融合）默认开启，可选 HTTP 重排默认关闭；
 各自开关与重排参数同存 ``retrieval`` 键（重排 API Key 用 AES-GCM 加密保存）。
@@ -25,8 +24,7 @@ logger = logging.getLogger("cangqing_product.runtime.kernel.knowledge.retrieval"
 KEY = "retrieval"
 
 EMBEDDING_PROVIDERS = [
-    {"id": "local_onnx", "name": "内置本地 ONNX（BGE-small-zh-v1.5，离线）"},
-    {"id": "ollama", "name": "Ollama（本地/内网）"},
+    {"id": "local_onnx", "name": "BGE small zh v1.5（本地 ONNX，固定模型）"},
 ]
 
 VECTOR_BACKENDS = [
@@ -41,8 +39,6 @@ LEGACY_VECTOR_BACKENDS = {"local": "chroma"}
 DEFAULT_EMBEDDING = {
     "provider": "local_onnx",
     "model": "BAAI/bge-small-zh-v1.5",
-    "base_url": "http://localhost:11434",
-    "timeout": 20,
     "model_dir": "",
     "max_tokens": 512,
     "dimension": 0,
@@ -153,8 +149,6 @@ class RetrievalSettingsStore:
         return {
             "provider": provider,
             "model": model,
-            "base_url": str(item.get("base_url") or DEFAULT_EMBEDDING["base_url"]).rstrip("/"),
-            "timeout": int(item.get("timeout") or DEFAULT_EMBEDDING["timeout"]),
             "model_dir": "" if legacy_local_model else str(item.get("model_dir") or "").strip(),
             "max_tokens": max(16, min(resolved_tokens, 8192)),
             "dimension": max(0, min(resolved_dim, 16384)),
@@ -269,9 +263,7 @@ class RetrievalSettingsStore:
         model = str(embedding_model).strip()
         if provider == "local_onnx":
             model = str(DEFAULT_EMBEDDING["model"])
-        elif provider == "ollama" and not model:
-            raise ValueError("Ollama 嵌入需要填写模型名，如 nomic-embed-text")
-        if vector_value == "qdrant" and not str(vector_url).strip():
+         if vector_value == "qdrant" and not str(vector_url).strip():
             raise ValueError("Qdrant 向量库需要填写服务地址")
         if rerank_enabled and not str(rerank_api_url).strip():
             raise ValueError("重排需要填写接口地址")
@@ -293,27 +285,17 @@ class RetrievalSettingsStore:
                 preset = get_model_preset(model)
             except Exception:  # noqa: BLE001
                 preset = {}
-        resolved_max_tokens = int(preset.get("max_tokens") or DEFAULT_EMBEDDING["max_tokens"]) if provider == "local_onnx" else int(embedding_max_tokens or preset.get("max_tokens") or DEFAULT_EMBEDDING["max_tokens"])
-        resolved_dimension = int(preset.get("dimension") or 512) if provider == "local_onnx" else int(embedding_dimension or preset.get("dimension") or 0)
-        resolved_pooling = str(preset.get("pooling") or "cls") if provider == "local_onnx" else str(embedding_pooling or preset.get("pooling") or "").strip().lower()
-        resolved_prefix = (
-            str(preset.get("query_prefix") or "") if provider == "local_onnx" else (
-                str(embedding_query_prefix) if str(embedding_query_prefix or "") != ""
-                else str(preset.get("query_prefix") or "")
-            )
-        )
-        resolved_version = str(preset.get("model_version") or "") if provider == "local_onnx" else str(embedding_model_version or preset.get("model_version") or "").strip()
+        resolved_max_tokens = int(preset.get("max_tokens") or DEFAULT_EMBEDDING["max_tokens"])
+        resolved_dimension = int(preset.get("dimension") or 512)
+        resolved_pooling = str(preset.get("pooling") or "cls")
+        resolved_prefix = str(preset.get("query_prefix") or "")
+        resolved_version = str(preset.get("model_version") or "")
 
         value = {
             "embedding": {
                 "provider": provider,
                 "model": model,
-                "base_url": (
-                    str(embedding_base_url).strip().rstrip("/")
-                    or DEFAULT_EMBEDDING["base_url"]
-                ),
-                "timeout": max(3, min(int(embedding_timeout), 120)),
-                "model_dir": str(embedding_model_dir or "").strip(),
+                 "model_dir": str(embedding_model_dir or "").strip(),
                 "max_tokens": max(16, min(resolved_max_tokens, 8192)),
                 "dimension": max(0, min(resolved_dimension, 16384)),
                 "pooling": resolved_pooling,
