@@ -2928,7 +2928,7 @@ def enqueue_graph_extract(
         ) or config["max_relations"]
     from cangqing_product import background_jobs as jobs
 
-    biz_key = f"graph-extract:{scene_id}:{idempotency_key}"
+    biz_key = f"graph-extract:{scene_id}:{base_id}:{idempotency_key}"
     payload = {
         "tenant_id": tenant_id, "scene_id": scene_id, "actor": actor,
         "idempotency_key": idempotency_key, "instructions": instructions,
