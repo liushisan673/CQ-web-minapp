@@ -983,6 +983,7 @@ def list_assets(
 
 def get_asset_detail(
     db: Any, tenant_id: str, scene_id: str, asset_id: str,
+    knowledge_base_id: str | None = None,
 ) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
     existing = db.query(
@@ -990,13 +991,13 @@ def get_asset_detail(
         "WHERE id = ? AND tenant_id = ? AND scene_id = ?",
         (asset_id, tenant_id, scene_id),
     )
-    if existing and str(existing[0][3] or "") == "document":
-        doc_id = str(existing[0][6] or "")
+    if existing and (knowledge_base_id is None or str(existing[0][3] or "") == str(knowledge_base_id)) and str(existing[0][4] or "") == "document":
+        doc_id = str(existing[0][7] or "")
         if doc_id:
             sync_document_asset(db, tenant_id, scene_id, doc_id)
-    asset = _require_asset(db, tenant_id, scene_id, asset_id)
+    asset = _require_asset(db, tenant_id, scene_id, asset_id, knowledge_base_id)
     out = _asset_document_enrichment(db, tenant_id, asset)
-    all_dirs = {d["id"]: d for d in _directory_tree_rows(db, tenant_id, scene_id)}
+    all_dirs = {d["id"]: d for d in _directory_tree_rows(db, tenant_id, scene_id, asset["knowledge_base_id"])}
 
     def _dir_path(did: str) -> str:
         parts: list[str] = []
@@ -1011,9 +1012,9 @@ def get_asset_detail(
     links = db.query(
         "SELECT d.id, d.name, d.parent_id, d.node_type FROM knowledge_directory_asset da "
         "JOIN knowledge_directory d ON d.id = da.directory_id "
-        "WHERE da.tenant_id = ? AND da.scene_id = ? AND da.asset_id = ? "
+        "WHERE da.tenant_id = ? AND da.scene_id = ? AND da.asset_id = ? AND d.knowledge_base_id = ? "
         "ORDER BY d.order_index ASC, d.name ASC",
-        (tenant_id, scene_id, asset_id),
+        (tenant_id, scene_id, asset_id, asset["knowledge_base_id"]),
     )
     out["directories"] = [
         {"id": str(r[0]), "name": str(r[1]), "parent_id": str(r[2] or ""),
@@ -1060,8 +1061,10 @@ def get_asset_detail(
 
 def update_asset(
     db: Any, tenant_id: str, scene_id: str, asset_id: str, actor: str, body: dict[str, Any],
+    knowledge_base_id: str | None = None,
 ) -> dict[str, Any]:
-    asset = _require_asset(db, tenant_id, scene_id, asset_id)
+    asset = _require_asset(db, tenant_id, scene_id, asset_id, knowledge_base_id)
+    require_writable_scope(db, tenant_id, scene_id, asset["knowledge_base_id"])
     allowed = {"title", "description", "metadata", "status", "review_status"}
     unknown = set(body) - allowed
     if unknown:
@@ -1108,9 +1111,11 @@ def update_asset(
 
 def add_asset_review(
     db: Any, tenant_id: str, scene_id: str, asset_id: str, actor: str, body: dict[str, Any],
+    knowledge_base_id: str | None = None,
 ) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
-    asset = _require_asset(db, tenant_id, scene_id, asset_id)
+    asset = _require_asset(db, tenant_id, scene_id, asset_id, knowledge_base_id)
+    require_writable_scope(db, tenant_id, scene_id, asset["knowledge_base_id"])
     if asset["asset_type"] == "document":
         sync_document_asset(
             db, tenant_id, scene_id, str(asset.get("source_ref_id") or ""), actor=actor,
@@ -1186,15 +1191,19 @@ def add_asset_review(
 
 def add_asset_relation(
     db: Any, tenant_id: str, scene_id: str, from_asset_id: str, actor: str, body: dict[str, Any],
+    knowledge_base_id: str | None = None,
 ) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
-    _require_asset(db, tenant_id, scene_id, from_asset_id)
+    from_asset = _require_asset(db, tenant_id, scene_id, from_asset_id, knowledge_base_id)
+    require_writable_scope(db, tenant_id, scene_id, from_asset["knowledge_base_id"])
     to_asset_id = str(body.get("to_asset_id") or "").strip()
     if not to_asset_id:
         raise O5Error("KNOWLEDGE_INVALID_INPUT", "to_asset_id 不能为空", 422)
     if to_asset_id == from_asset_id:
         raise O5Error("KNOWLEDGE_INVALID_INPUT", "不能关联资产自身", 422)
-    _require_asset(db, tenant_id, scene_id, to_asset_id)
+    to_asset = _require_asset(db, tenant_id, scene_id, to_asset_id, from_asset["knowledge_base_id"])
+    if to_asset["knowledge_base_id"] != from_asset["knowledge_base_id"]:
+        raise O5Error("KNOWLEDGE_ASSET_SCOPE_MISMATCH", "资产关系两端必须属于同一个知识库", 409)
     owners = db.query(
         "SELECT id, knowledge_base_id FROM knowledge_asset "
         "WHERE tenant_id = ? AND scene_id = ? AND id IN (?, ?)",
@@ -1239,7 +1248,10 @@ def add_asset_relation(
 
 def delete_asset_relation(
     db: Any, tenant_id: str, scene_id: str, asset_id: str, relation_id: str,
+    knowledge_base_id: str | None = None,
 ) -> dict[str, Any]:
+    asset = _require_asset(db, tenant_id, scene_id, asset_id, knowledge_base_id)
+    require_writable_scope(db, tenant_id, scene_id, asset["knowledge_base_id"])
     rows = db.query(
         "SELECT id FROM knowledge_asset_relation WHERE id = ? AND tenant_id = ? AND scene_id = ? "
         "AND (from_asset_id = ? OR to_asset_id = ?)",
@@ -1256,9 +1268,11 @@ def delete_asset_relation(
 
 def add_asset_source(
     db: Any, tenant_id: str, scene_id: str, asset_id: str, body: dict[str, Any],
+    knowledge_base_id: str | None = None,
 ) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
-    _require_asset(db, tenant_id, scene_id, asset_id)
+    asset = _require_asset(db, tenant_id, scene_id, asset_id, knowledge_base_id)
+    require_writable_scope(db, tenant_id, scene_id, asset["knowledge_base_id"])
 
     def _int(value: Any, default: int = 0) -> int:
         try:
