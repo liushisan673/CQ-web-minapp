@@ -671,13 +671,33 @@ def create_ops_agents_router(
             ids=list(dict.fromkeys(x.strip() for x in ids))
             now=_o5_now()
             with _ops_db() as db:
-                if not db.query("SELECT 1 FROM o5_knowledge_scene WHERE tenant_id=? AND scene_id=?",(tenant,scene_id)):
+                scene_rows=db.query("SELECT status FROM o5_knowledge_scene WHERE tenant_id=? AND scene_id=?",(tenant,scene_id))
+                if not scene_rows:
                     return _o5_error(404,"知识场景不存在")
+                if str(scene_rows[0][0])=="active" and not ids:
+                    return _o5_error(409,"已启用场景不能移除全部知识库")
                 if ids:
                     marks=",".join("?" for _ in ids)
-                    found=db.query(f"SELECT knowledge_base_id FROM o5_knowledge_base WHERE tenant_id=? AND knowledge_base_id IN ({marks})",(tenant,*ids))
+                    found=db.query(
+                        f"SELECT knowledge_base_id,owner_employee_id,status,storage_scope FROM o5_knowledge_base WHERE tenant_id=? AND knowledge_base_id IN ({marks})",
+                        (tenant,*ids),
+                    )
                     if len(found)!=len(ids):
                         return _o5_error(404,"部分知识库不存在")
+                    if str(scene_rows[0][0])=="active":
+                        usable=False
+                        for _kb_id,owner,kb_status,scope in found:
+                            if str(kb_status)!="active" or str(scope)!="employee_legacy" or not owner:
+                                continue
+                            docs=db.query(
+                                "SELECT COUNT(*) FROM knowledge_document WHERE tenant_id=? AND employee_id=? AND ingest_status='ready' AND chunk_count>0",
+                                (tenant,str(owner)),
+                            )
+                            if docs and int(docs[0][0] or 0)>0:
+                                usable=True
+                                break
+                        if not usable:
+                            return _o5_error(409,"已启用场景至少需要一个包含有效索引内容的知识库")
                 db.execute("DELETE FROM o5_scene_knowledge_base WHERE tenant_id=? AND scene_id=?",(tenant,scene_id))
                 for kb_id in ids:
                     db.execute("INSERT INTO o5_scene_knowledge_base(tenant_id,scene_id,knowledge_base_id,created_at) VALUES(?,?,?,?)",(tenant,scene_id,kb_id,now))
