@@ -17,7 +17,7 @@ export default function KnowledgeScenesPage() {
   const load = useCallback(async () => {
     setLoading(true); setError('')
     try {
-      const result = await opsAgentsApi.list()
+      const result = await opsAgentsApi.knowledgeAgents()
       const agents = result.items ?? []
       const data = await Promise.all(agents.map(async agent => {
         try {

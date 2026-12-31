@@ -117,6 +117,9 @@ export const opsAgentsApi = {
   detail: (employeeId: string, signal?: AbortSignal) =>
     request<OpsAgentDetail>(`/api/ops/agents/${enc(employeeId)}`, { signal }),
 
+  knowledgeAgents: (signal?: AbortSignal) =>
+    request<OpsAgentListResponse>('/api/ops/knowledge/agents', { signal }),
+
   knowledgeOverview: (employeeId: string, signal?: AbortSignal) =>
     request<{
       folders: { items: Array<{ id: string; name: string }> }
