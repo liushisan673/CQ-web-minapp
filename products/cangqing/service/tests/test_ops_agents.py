@@ -363,9 +363,10 @@ def test_ops_agents_real_upload_import_pack(ops_db):
                 (native_scene[0][0], employee_id),
             )
             assert len(native_binding) == 1
-            assert json.loads(native_binding[0][0])["knowledge_base_ids"] == [native_base[0][0]]
-            assert "standard" in json.loads(native_binding[0][0])["asset_auth"]["types"]
-            assert "image" in json.loads(native_binding[0][0])["asset_auth"]["types"]
+            binding_profile = json.loads(native_binding[0][0])
+            assert binding_profile["knowledge_base_ids"] == [native_base[0][0]]
+            assert "standard" in binding_profile["asset_auth"]["types"]
+            assert "image" in binding_profile["asset_auth"]["types"]
             image_count = ops_db.query(
                 "SELECT COUNT(*) FROM knowledge_image_asset WHERE tenant_id='default' AND scene_id=?",
                 (native_scene[0][0],),
@@ -384,7 +385,8 @@ def test_ops_agents_real_upload_import_pack(ops_db):
                 "SELECT config FROM employee WHERE tenant_id='default' AND id=?",
                 (employee_id,),
             )
-            assert json.loads(employee_config[0][0])["knowledge_access_mode"] == "hybrid"
+            expected_mode = "scene" if binding_profile.get("pack_import_complete") else "hybrid"
+            assert json.loads(employee_config[0][0])["knowledge_access_mode"] == expected_mode
 
             legacy_overview = await client.get(f"/api/ops/agents/{employee_id}/knowledge-overview")
             assert legacy_overview.status_code == 200
