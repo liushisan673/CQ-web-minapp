@@ -175,6 +175,20 @@ def test_wp13_migration_standard_lifecycle_and_agent_visibility(env):
         "scope": {"stages": ["高中"], "grades": ["高中一年级"]},
     })
     assert created["status"] == "draft" and created["review_status"] == "none"
+    created_asset_base = db.query(
+        "SELECT knowledge_base_id FROM knowledge_asset WHERE id = ? AND tenant_id = ?",
+        (created["asset_id"], TENANT),
+    )[0][0]
+    assert created_asset_base == base["id"]
+    other_base = scenes.create_base(db, TENANT, "ops-1", scene["id"], {
+        "base_key": "kb-other-standard", "name": "其他标准知识库",
+    })
+    other_doc = _upload(db, scene["id"], other_base["id"], filename="other-standard.md")
+    with pytest.raises(O5Error) as cross_base_update:
+        standards.update_standard(db, TENANT, scene["id"], created["id"], "ops-1", {
+            "document_id": other_doc["document_id"],
+        })
+    assert cross_base_update.value.code == "KNOWLEDGE_ASSET_SCOPE_MISMATCH"
     assert created["version"] == 1 and created["is_effective"] is False
     assert created["effective_status"] == "draft"
     assert created["asset_id"]
@@ -221,6 +235,11 @@ def test_wp13_migration_standard_lifecycle_and_agent_visibility(env):
     assert new_version["id"] != created["id"]
     assert new_version["version"] == 2 and new_version["status"] == "draft"
     assert new_version["lineage_id"] == created["lineage_id"]
+    new_version_base = db.query(
+        "SELECT knowledge_base_id FROM knowledge_asset WHERE id = ? AND tenant_id = ?",
+        (new_version["asset_id"], TENANT),
+    )[0][0]
+    assert new_version_base == base["id"]
     # 旧版本仍生效可检索
     assert runtime.search_for_agent(db, TENANT, "emp-wp13", "函数单调性", top_k=5)
     standards.standard_action(db, TENANT, scene["id"], new_version["id"], "ops-1", {
