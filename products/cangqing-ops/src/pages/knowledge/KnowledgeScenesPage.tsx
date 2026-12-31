@@ -1,9 +1,9 @@
 import '../../styles/knowledge-scenes.css'
 import DashboardPage from '../DashboardPage'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Alert, Button, Card, Empty, Input, Space, Spin, Tag, Typography } from 'antd'
+import { Alert, Button, Card, Empty, Input, Modal, Space, Spin, Tag, Typography, message } from 'antd'
 import { ReloadOutlined, SearchOutlined, RobotOutlined, FolderOpenOutlined, BookOutlined } from '@ant-design/icons'
-import { opsAgentsApi, type OpsAgent } from '../../api/opsAgents'
+import { opsAgentsApi, o5KnowledgeApi, type OpsAgent, type O5KnowledgeScene } from '../../api/opsAgents'
 
 const { Title, Text } = Typography
 type KnowledgeOverview = { folders: { items: Array<{ id: string; name: string }> }; documents: { items: Array<{ id: string; filename: string; folder_id?: string }>; total: number } }
@@ -11,12 +11,29 @@ type AgentKnowledge = { agent: OpsAgent; overview?: KnowledgeOverview; error?: s
 
 export default function KnowledgeScenesPage() {
   const [rows, setRows] = useState<AgentKnowledge[]>([])
+  const [scenes, setScenes] = useState<O5KnowledgeScene[]>([])
+  const [sceneModal, setSceneModal] = useState(false)
+  const [sceneName, setSceneName] = useState('')
+  const [sceneDescription, setSceneDescription] = useState('')
+  const [sceneSaving, setSceneSaving] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [keyword, setKeyword] = useState('')
+  const loadScenes = useCallback(async () => {
+    try { const result = await o5KnowledgeApi.scenes(); setScenes(result.items ?? []) }
+    catch { setScenes([]) }
+  }, [])
+  const createScene = useCallback(async () => {
+    if (!sceneName.trim()) { message.warning('请填写知识场景名称'); return }
+    setSceneSaving(true)
+    try { await o5KnowledgeApi.createScene({ name: sceneName.trim(), description: sceneDescription.trim() }); message.success('知识场景已创建'); setSceneModal(false); setSceneName(''); setSceneDescription(''); await loadScenes() }
+    catch (err) { message.error(err instanceof Error ? err.message : '创建失败') }
+    finally { setSceneSaving(false) }
+  }, [sceneName, sceneDescription, loadScenes])
   const load = useCallback(async () => {
     setLoading(true); setError('')
     try {
+      await loadScenes()
       const result = await opsAgentsApi.knowledgeAgents()
       const agents = result.items ?? []
       const data = await Promise.all(agents.map(async agent => {
@@ -32,7 +49,7 @@ export default function KnowledgeScenesPage() {
       setRows([])
       setError(err instanceof Error ? err.message : '智能体数据加载失败')
     } finally { setLoading(false) }
-  }, [])
+  }, [loadScenes])
   useEffect(() => { void load() }, [load])
   const filtered = useMemo(() => rows.filter(row => {
     const q = keyword.trim().toLowerCase()
@@ -47,6 +64,19 @@ export default function KnowledgeScenesPage() {
       <Button icon={<ReloadOutlined />} onClick={() => void load()} loading={loading}>刷新数据</Button>
     </div>
     <Alert type="info" showIcon message="知识资产统一归属知识场景" description="教材、课程标准、题库、图库素材及智能体标准知识均在知识场景体系内组织。智能体知识概览读取当前知识库目录与文档；尚未接入的管理能力不会以模拟数据呈现。" />
+    <Card title="已配置知识场景" extra={<Button type="primary" onClick={() => setSceneModal(true)}>新建场景</Button>}>
+      {loading ? <Spin /> : scenes.length ? <div className="cq-knowledge-asset-grid">{scenes.map(scene => <div key={scene.scene_id}>
+        <strong>{scene.name}</strong><Tag color={scene.status === 'active' ? 'success' : 'default'}>{scene.status === 'active' ? '已启用' : '草稿'}</Tag>
+        <Text type="secondary">{scene.description || '暂无描述'}</Text>
+        <Text type="secondary">知识库 {scene.knowledge_base_count} 个 · 授权智能体 {scene.agent_count} 个</Text>
+      </div>)}</div> : <Empty description="尚未创建知识场景" />}
+    </Card>
+    <Modal title="新建知识场景" open={sceneModal} onCancel={() => setSceneModal(false)} onOk={() => void createScene()} confirmLoading={sceneSaving} okText="创建">
+      <Space direction="vertical" style={{width:'100%'}}>
+        <Input maxLength={80} placeholder="场景名称，例如：初中数学" value={sceneName} onChange={e => setSceneName(e.target.value)} />
+        <Input.TextArea maxLength={500} rows={3} placeholder="场景说明（选填）" value={sceneDescription} onChange={e => setSceneDescription(e.target.value)} />
+      </Space>
+    </Modal>
     <div className="cq-ops-stat-grid">
       <Card><Text type="secondary">智能体总数</Text><Title level={2}>{loading ? '—' : rows.length}</Title></Card>
       <Card><Text type="secondary">知识库数据读取成功</Text><Title level={2}>{loading ? '—' : ready}</Title></Card>

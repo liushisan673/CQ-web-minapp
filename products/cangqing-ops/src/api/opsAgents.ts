@@ -273,3 +273,27 @@ export const opsAgentsApi = {
     )
   },
 }
+
+
+export type O5KnowledgeScene = {
+  scene_id: string; name: string; description: string; status: string;
+  knowledge_base_count: number; agent_count: number;
+}
+export type O5KnowledgeBase = {
+  knowledge_base_id: string; name: string; description: string;
+  storage_scope: 'employee_legacy' | 'dedicated'; owner_employee_id: string; status: string;
+}
+export const o5KnowledgeApi = {
+  scenes: (signal?: AbortSignal) => request<{ items: O5KnowledgeScene[] }>('/api/ops/knowledge/scenes', { signal }),
+  createScene: (payload: { name: string; description?: string }) =>
+    request<O5KnowledgeScene>('/api/ops/knowledge/scenes', { method: 'POST', json: payload }),
+  scene: (sceneId: string, signal?: AbortSignal) =>
+    request<{ scene: O5KnowledgeScene; knowledge_bases: O5KnowledgeBase[]; agents: Array<{ employee_id: string; knowledge_access_mode: 'legacy' | 'scene' | 'hybrid'; status: string }> }>(`/api/ops/knowledge/scenes/${enc(sceneId)}`, { signal }),
+  knowledgeBases: (signal?: AbortSignal) => request<{ items: O5KnowledgeBase[] }>('/api/ops/knowledge/bases', { signal }),
+  createKnowledgeBase: (payload: { name: string; description?: string; storage_scope: 'employee_legacy' | 'dedicated'; owner_employee_id?: string }) =>
+    request<O5KnowledgeBase>('/api/ops/knowledge/bases', { method: 'POST', json: payload }),
+  setSceneKnowledgeBases: (sceneId: string, knowledge_base_ids: string[]) =>
+    request<{ scene_id: string; knowledge_base_ids: string[] }>(`/api/ops/knowledge/scenes/${enc(sceneId)}/knowledge-bases`, { method: 'PUT', json: { knowledge_base_ids } }),
+  setSceneAgents: (sceneId: string, agents: Array<{ employee_id: string; knowledge_access_mode: 'legacy' | 'scene' | 'hybrid' }>) =>
+    request<{ scene_id: string; agents: Array<{ employee_id: string; knowledge_access_mode: string }> }>(`/api/ops/knowledge/scenes/${enc(sceneId)}/agents`, { method: 'PUT', json: { agents } }),
+}
