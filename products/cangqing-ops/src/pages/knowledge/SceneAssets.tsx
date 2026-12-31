@@ -32,7 +32,7 @@ import { formatDateTime } from '../../utils/format'
 
 const ASSET_TYPE_LABEL: Record<string, string> = {
   document: '知识文档', standard: '标准知识', image: '图片素材', exam_paper: '试卷',
-  question: '试题', knowledge_point: '知识点', graph_entity: '图谱实体', custom: '自定义资产',
+  question: '试题', knowledge_point: '图谱知识点', graph_entity: '图谱实体', custom: '自定义资产',
 }
 const ASSET_STATUS_LABEL: Record<string, string> = {
   draft: '草稿', processing: '处理中', ready: '可用', failed: '失败',
@@ -54,7 +54,7 @@ const RELATION_TYPE_OPTIONS = [
   { value: 'part_of_paper', label: '属于试卷' },
   { value: 'illustrates', label: '配图说明' },
 ]
-const MANUAL_ASSET_TYPES = ['standard', 'image', 'exam_paper', 'question', 'knowledge_point', 'graph_entity', 'custom']
+const MANUAL_ASSET_TYPES = ['standard', 'image', 'exam_paper', 'question', 'custom']
 
 type DirTreeRow = KnowledgeDirectory & { children?: DirTreeRow[] }
 type TreeDataNode = { title: ReactNode; key: string; children?: TreeDataNode[] }
