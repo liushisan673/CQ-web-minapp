@@ -97,7 +97,7 @@ _RELATION_FIELDS = {
     "confidence", "metadata", "manual_locked", "knowledge_base_id",
 }
 _EVIDENCE_FIELDS = {
-    "entity_id", "relation_id", "source_asset_id", "source_type", "source_version_id",
+    "entity_id", "relation_id", "source_asset_id", "source_type", "source_version_id", "knowledge_base_id",
     "page_start", "page_end", "chapter_path", "locator", "bbox", "quote",
     "extractor", "extractor_version", "confidence", "metadata",
 }
@@ -794,6 +794,7 @@ def _parse_evidence_payload(body: dict[str, Any]) -> dict[str, Any]:
     return {
         "entity_id": _clean_text(body.get("entity_id"), 128),
         "relation_id": _clean_text(body.get("relation_id"), 128),
+        "knowledge_base_id": _clean_text(body.get("knowledge_base_id"), 128),
         "source_asset_id": _clean_text(body.get("source_asset_id"), 128),
         "source_type": _clean_text(body.get("source_type") or "manual", 64) or "manual",
         "source_version_id": _clean_text(body.get("source_version_id"), 128),
@@ -1215,7 +1216,9 @@ def create_relation(
         db, tenant_id, scene_id, fields["source_entity_id"], fields["target_entity_id"],
     )
     base_id = source["knowledge_base_id"]
-    if fields.get("knowledge_base_id") and fields["knowledge_base_id"] != base_id:
+    if not fields.get("knowledge_base_id"):
+        raise O5Error("KNOWLEDGE_BASE_REQUIRED", "创建图谱关系必须指定知识库", 422)
+    if fields["knowledge_base_id"] != base_id:
         raise O5Error("KNOWLEDGE_ASSET_SCOPE_MISMATCH", "关系必须归属两端实体所在知识库", 409)
     require_writable_scope(db, tenant_id, scene_id, base_id)
     fields["knowledge_base_id"] = base_id
@@ -1257,6 +1260,8 @@ def update_relation(
     body: dict[str, Any], knowledge_base_id: str | None = None,
 ) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
+    if not knowledge_base_id:
+        raise O5Error("KNOWLEDGE_BASE_REQUIRED", "编辑图谱关系必须指定知识库", 422)
     relation = _require_relation(db, tenant_id, scene_id, relation_id, knowledge_base_id)
     require_writable_scope(db, tenant_id, scene_id, relation["knowledge_base_id"])
     if relation["status"] == "archived":
@@ -1537,7 +1542,13 @@ def add_evidence(
         raise _invalid("必须指定 entity_id 或 relation_id", "entity_id")
     entity = _require_entity(db, tenant_id, scene_id, fields["entity_id"]) if fields["entity_id"] else None
     relation = _require_relation(db, tenant_id, scene_id, fields["relation_id"]) if fields["relation_id"] else None
-    base_id = entity["knowledge_base_id"] if entity else relation["knowledge_base_id"]
+    base_id = fields["knowledge_base_id"]
+    if not base_id:
+        raise O5Error("KNOWLEDGE_BASE_REQUIRED", "添加图谱证据必须指定知识库", 422)
+    if entity and entity["knowledge_base_id"] != base_id:
+        raise O5Error("KNOWLEDGE_ASSET_SCOPE_MISMATCH", "证据实体不属于所选知识库", 409)
+    if relation and relation["knowledge_base_id"] != base_id:
+        raise O5Error("KNOWLEDGE_ASSET_SCOPE_MISMATCH", "证据关系不属于所选知识库", 409)
     if entity and relation and entity["knowledge_base_id"] != relation["knowledge_base_id"]:
         raise O5Error("KNOWLEDGE_ASSET_SCOPE_MISMATCH", "证据关联的实体和关系必须属于同一个知识库", 409)
     if fields["source_asset_id"]:
@@ -1583,7 +1594,7 @@ def merge_entities(
         raise _invalid("目标实体不能同时作为被合并实体", "source_entity_ids")
     target = _require_entity(db, tenant_id, scene_id, target_id)
     require_writable_scope(db, tenant_id, scene_id, target["knowledge_base_id"])
-    if body.get("knowledge_base_id") and str(body.get("knowledge_base_id")) != target["knowledge_base_id"]:
+    if base_id != target["knowledge_base_id"]:
         raise O5Error("KNOWLEDGE_ASSET_SCOPE_MISMATCH", "合并操作必须在同一个知识库内完成", 409)
     if target["status"] in ("merged", "archived"):
         raise O5Error("KG_ENTITY_IMMUTABLE", "目标实体已合并或已归档，不可作为合并目标", 409)
@@ -1780,7 +1791,7 @@ def split_entity(
         raise _invalid("entity_id 不能为空", "entity_id")
     source = _require_entity(db, tenant_id, scene_id, source_id)
     require_writable_scope(db, tenant_id, scene_id, source["knowledge_base_id"])
-    if body.get("knowledge_base_id") and str(body.get("knowledge_base_id")) != source["knowledge_base_id"]:
+    if base_id != source["knowledge_base_id"]:
         raise O5Error("KNOWLEDGE_ASSET_SCOPE_MISMATCH", "拆分操作必须在原知识库内完成", 409)
     if source["status"] in ("merged", "archived"):
         raise O5Error("KG_ENTITY_IMMUTABLE", "已合并或已归档实体不可拆分", 409)
