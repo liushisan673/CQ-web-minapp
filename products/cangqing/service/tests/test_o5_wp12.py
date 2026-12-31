@@ -315,20 +315,20 @@ def test_wp12_manual_asset_lifecycle_relations_sources_and_scope(env):
     assert detail["sources"][0]["locator"] == "图1-1"
     assert assets.delete_asset_relation(db, TENANT, scene["id"], image["id"], rel["id"])["deleted"] is True
     # 目录关联/解除 + 场景隔离
-    tree = assets.list_directories(db, TENANT, scene["id"])
+    tree = assets.list_directories(db, TENANT, scene["id"], knowledge_base_id=base["id"])
     grade = assets.create_directory(db, TENANT, scene["id"], "ops-1", {"name": "课程标准与素材"}, knowledge_base_id=base["id"])
     linked = assets.link_asset_to_directory(db, TENANT, scene["id"], grade["id"], image["id"], "ops-1", knowledge_base_id=base["id"])
     assert linked["linked"] is True
     filtered, page = assets.list_assets(db, TENANT, scene["id"], directory_id=grade["id"], knowledge_base_id=base["id"])
     assert page["total"] == 1 and filtered[0]["id"] == image["id"]
-    dirs = assets.list_directories(db, TENANT, scene["id"])
+    dirs = assets.list_directories(db, TENANT, scene["id"], knowledge_base_id=base["id"])
     assert dirs["unassigned_assets"] == 1  # standard 未归类
     assert assets.unlink_asset_from_directory(db, TENANT, scene["id"], grade["id"], image["id"], knowledge_base_id=base["id"])["unlinked"] is True
     # 跨场景不可访问/关联
     with pytest.raises(O5Error) as not_found:
         assets.get_asset_detail(db, TENANT, scene2["id"], image["id"])
     assert not_found.value.code == "KNOWLEDGE_ASSET_NOT_FOUND"
-    scene2_tree = assets.list_directories(db, TENANT, scene2["id"])
+    scene2_tree = assets.list_directories(db, TENANT, scene2["id"], knowledge_base_id=base2["id"])
     custom2 = assets.create_directory(db, TENANT, scene2["id"], "ops-1", {"name": "自定义目录"}, knowledge_base_id=base2["id"])
     with pytest.raises(O5Error) as cross:
         assets.link_asset_to_directory(db, TENANT, scene2["id"], custom2["id"], image["id"], "ops-1", knowledge_base_id=base2["id"])
