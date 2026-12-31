@@ -15,6 +15,7 @@ import pytest
 from cangqing_product import background_jobs as jobs
 from cangqing_product import knowledge_exams as exams
 from cangqing_product import knowledge_graph as graph
+from cangqing_product import knowledge_assets as assets
 from cangqing_product import knowledge_scenes as scenes
 from cangqing_product.knowledge_scenes import O5Error
 from cangqing_product.ops import OPS_SESSION_COOKIE, create_ops_account
@@ -47,8 +48,20 @@ def _scene(db, key="s-wp16", name="知识图谱测试场景"):
     })
 
 
+def _base_id(db, scene_id):
+    rows = db.query(
+        "SELECT id FROM knowledge_base WHERE tenant_id = ? AND scene_id = ? AND base_key = ?",
+        (TENANT, scene_id, "wp16-graph-base"),
+    )
+    if rows:
+        return str(rows[0][0])
+    return scenes.create_base(db, TENANT, "ops-1", scene_id, {
+        "base_key": "wp16-graph-base", "name": "知识图谱知识库",
+    })["id"]
+
+
 def _entity(db, scene_id, name, **overrides):
-    payload = {"name": name, "entity_type": "knowledge_point"}
+    payload = {"name": name, "entity_type": "knowledge_point", "knowledge_base_id": _base_id(db, scene_id)}
     payload.update(overrides)
     return graph.create_entity(db, TENANT, scene_id, "ops-1", payload)
 
@@ -58,6 +71,7 @@ def _relation(db, scene_id, source_id, target_id, relation_type="related_to", **
         "source_entity_id": source_id,
         "target_entity_id": target_id,
         "relation_type": relation_type,
+        "knowledge_base_id": _base_id(db, scene_id),
     }
     payload.update(overrides)
     return graph.create_relation(db, TENANT, scene_id, "ops-1", payload)
@@ -212,8 +226,11 @@ def test_wp16_migration_config_entity_relation_crud_and_isolation(env):
     assert rel_updated["version"] >= 2
 
     # 追加证据（实体/关系），只增不改
+    source_asset = assets.create_asset_manual(db, TENANT, scene["id"], "ops-1", {
+        "asset_type": "document", "title": "来源教材", "knowledge_base_id": _base_id(db, scene["id"]),
+    })
     ev_entity = graph.add_evidence(db, TENANT, scene["id"], "ops-1", {
-        "entity_id": entity_id, "source_asset_id": "doc-1", "source_type": "document",
+        "entity_id": entity_id, "source_asset_id": source_asset["id"], "source_type": "document",
         "page_start": 5, "chapter_path": "第一章/浮力", "quote": "浮力来源证据",
         "extractor": "manual",
     })
@@ -509,6 +526,7 @@ def test_wp16_extraction_no_fake_and_manual_lock_protection(env):
     )
     first = graph.enqueue_graph_extract(db, TENANT, scene["id"], "ops-1", {
         "idempotency_key": "run-1", "instructions": "提取物理知识点",
+        "knowledge_base_id": _base_id(db, scene["id"]),
         "source_asset_ids": ["doc-1"],
     })
     assert first["job_id"] and first["status"] == "pending"
@@ -569,6 +587,7 @@ def test_wp16_extraction_no_fake_and_manual_lock_protection(env):
         )
         second = graph.enqueue_graph_extract(db, TENANT, scene["id"], "ops-1", {
             "idempotency_key": "run-2", "instructions": "提取物理知识点",
+            "knowledge_base_id": _base_id(db, scene["id"]),
             "source_asset_ids": ["doc-1"],
         })
         jobs.run_due_for_tenant(TENANT, db=db, limit=10)
@@ -635,7 +654,7 @@ def test_wp16_extraction_no_fake_and_manual_lock_protection(env):
 
         graph.register_graph_extractor("test-graph-provider", _fake_extractor_v2)
         third = graph.enqueue_graph_extract(db, TENANT, scene["id"], "ops-1", {
-            "idempotency_key": "run-3",
+            "idempotency_key": "run-3", "knowledge_base_id": _base_id(db, scene["id"]),
         })
         jobs.run_due_for_tenant(TENANT, db=db, limit=10)
         job3 = jobs.get_job(db, TENANT, third["job_id"])
@@ -654,7 +673,7 @@ def test_wp16_extraction_no_fake_and_manual_lock_protection(env):
                 "action": action, "reason": reason,
             })
         fourth = graph.enqueue_graph_extract(db, TENANT, scene["id"], "ops-1", {
-            "idempotency_key": "run-4",
+            "idempotency_key": "run-4", "knowledge_base_id": _base_id(db, scene["id"]),
         })
         jobs.run_due_for_tenant(TENANT, db=db, limit=10)
         job4 = jobs.get_job(db, TENANT, fourth["job_id"])
