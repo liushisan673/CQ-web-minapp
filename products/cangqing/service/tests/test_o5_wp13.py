@@ -345,6 +345,7 @@ def test_wp13_textbook_auto_classification_manual_adjust_and_chapters(env):
     ingestion.process_ingest_run(db, TENANT, up1["ingest_run_id"])
     tree = standards.get_textbook_tree(db, TENANT, scene["id"])
     assert tree["items"] and tree["items"][0]["name"] == "初中"
+    assert tree["items"][0]["knowledge_base_id"] == base["id"]
     grade = next(g for g in tree["items"][0]["children"] if g["name"] == "初中二年级")
     subject = next(s for s in grade["children"] if s["name"] == "数学")
     textbook = next(t for t in subject["children"] if t["name"] == "人教版八年级数学上册")
