@@ -856,14 +856,18 @@ def _question_image_ids(
 
 def _validate_image_refs(
     db: Any, tenant_id: str, scene_id: str, image_ids: list[str],
+    knowledge_base_id: str = "",
 ) -> None:
     for image_id in image_ids:
         rows = db.query(
-            "SELECT status FROM knowledge_image_asset WHERE id = ? AND tenant_id = ? AND scene_id = ?",
+            "SELECT status, knowledge_base_id FROM knowledge_image_asset "
+            "WHERE id = ? AND tenant_id = ? AND scene_id = ?",
             (image_id, tenant_id, scene_id),
         )
         if not rows:
             raise _invalid(f"配图不存在（需为当前场景图片资产）: {image_id}", "image_ids")
+        if knowledge_base_id and str(rows[0][1] or "") != knowledge_base_id:
+            raise _invalid(f"配图必须属于当前知识库: {image_id}", "image_ids")
         if str(rows[0][0] or "") == "archived":
             raise _invalid(f"已归档图片不可引用: {image_id}", "image_ids")
 
@@ -1485,11 +1489,11 @@ def _insert_question(
     description = fields["stem"][:500]
     db.execute(
         "INSERT INTO knowledge_asset "
-        "(id, tenant_id, scene_id, asset_type, source_type, source_ref_type, source_ref_id, "
+        "(id, tenant_id, scene_id, knowledge_base_id, asset_type, source_type, source_ref_type, source_ref_id, "
         "title, description, status, review_status, version, metadata, created_by, updated_by, "
-        "created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,'draft','none',1,?,?,?,?,?)",
+        "created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,'draft','none',1,?,?,?,?,?)",
         (
-            asset_id, tenant_id, scene_id, "question", source_type, "question", question_id,
+            asset_id, tenant_id, scene_id, fields["knowledge_base_id"], "question", source_type, "question", question_id,
             title, description, dumps(_question_asset_metadata(fields, paper_id)),
             actor[:128], actor[:128], now, now,
         ),
@@ -1578,16 +1582,28 @@ def create_question(
     require_scene(db, tenant_id, scene_id)
     payload = dict(body) if isinstance(body, dict) else {}
     paper_id = str(payload.pop("paper_id", "") or "").strip()
+    requested_base_id = str(payload.get("knowledge_base_id") or "").strip()
+    paper = None
     if paper_id:
         paper = _require_paper(db, tenant_id, scene_id, paper_id)
         if paper["status"] == "archived":
             raise O5Error("KNOWLEDGE_EXAM_IMMUTABLE", "已归档试卷不可新增试题", 409)
+        base_id = str(paper.get("knowledge_base_id") or "")
+        if requested_base_id and requested_base_id != base_id:
+            raise O5Error("KNOWLEDGE_ASSET_SCOPE_MISMATCH", "试题必须归属其试卷所在知识库", 409)
+    else:
+        base_id = requested_base_id
+    if not base_id:
+        raise O5Error("KNOWLEDGE_BASE_REQUIRED", "新建试题必须选择知识库", 422)
+    require_base(db, tenant_id, scene_id, base_id)
+    payload["knowledge_base_id"] = base_id
     config = get_exam_config(db)
     default_version = paper["source_version_id"] if paper_id else ""
     fields = _parse_question_payload(
         payload, config, paper_id=paper_id, default_source_version_id=default_version,
     )
-    _validate_image_refs(db, tenant_id, scene_id, fields["image_ids"])
+    fields["knowledge_base_id"] = base_id
+    _validate_image_refs(db, tenant_id, scene_id, fields["image_ids"], base_id)
     with db.transaction():
         question_id = _insert_question(
             db, tenant_id, scene_id, actor, fields, paper_id=paper_id,
