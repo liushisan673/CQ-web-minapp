@@ -106,7 +106,7 @@ def test_wp12_migration_notes_and_directories_are_operator_defined(env):
     scene, _base = _scene_base(db)
     assert scenes.require_scene(db, TENANT, scene["id"])["scene_type"] == "education"
     # 教育场景也不自动生成固定分类；目录由运营人员按知识库内容创建。
-    tree = assets.list_directories(db, TENANT, scene["id"])
+    tree = assets.list_directories(db, TENANT, scene["id"], knowledge_base_id=base["id"])
     assert tree["total"] == 0
     assert tree["items"] == []
     general = scenes.create_scene(db, TENANT, "ops-1", {"scene_key": "s-general-wp12", "name": "通用场景", "scene_type": "general"})
@@ -115,47 +115,47 @@ def test_wp12_migration_notes_and_directories_are_operator_defined(env):
 
 def test_wp12_directory_crud_custom_tree_constraints(env):
     db, _store, _tmp = env
-    scene, _base = _scene_base(db)
-    tree = assets.list_directories(db, TENANT, scene["id"])
+    scene, base = _scene_base(db)
+    tree = assets.list_directories(db, TENANT, scene["id"], knowledge_base_id=base["id"])
     assert tree["total"] == 0
     stage = assets.create_directory(db, TENANT, scene["id"], "ops-1", {
         "name": "初中", "node_type": "custom", "order_index": 10,
-    })
+    }, knowledge_base_id=base["id"])
     grade = assets.create_directory(db, TENANT, scene["id"], "ops-1", {
         "name": "八年级", "parent_id": stage["id"], "node_type": "custom", "order_index": 10,
-    })
+    }, knowledge_base_id=base["id"])
     junior = stage
     subject = assets.create_directory(db, TENANT, scene["id"], "ops-1", {
         "name": "数学", "parent_id": grade["id"], "node_type": "custom", "order_index": 10,
-    })
+    }, knowledge_base_id=base["id"])
     textbook = assets.create_directory(db, TENANT, scene["id"], "ops-1", {
         "name": "人教版八年级数学", "parent_id": subject["id"], "node_type": "textbook", "order_index": 10,
-    })
+    }, knowledge_base_id=base["id"])
     leaf = assets.create_directory(db, TENANT, scene["id"], "ops-1", {
         "name": "上册", "parent_id": textbook["id"], "node_type": "custom", "order_index": 10,
-    })
+    }, knowledge_base_id=base["id"])
     # 同级同名冲突
     with pytest.raises(O5Error) as ei:
         assets.create_directory(db, TENANT, scene["id"], "ops-1", {
             "name": "数学", "parent_id": grade["id"], "node_type": "subject",
-        })
+        }, knowledge_base_id=base["id"])
     assert ei.value.code == "KNOWLEDGE_DIRECTORY_NAME_CONFLICT"
     # 更新/移动 + 防环
-    renamed = assets.update_directory(db, TENANT, scene["id"], subject["id"], "ops-1", {"name": "初中数学"})
+    renamed = assets.update_directory(db, TENANT, scene["id"], subject["id"], "ops-1", {"name": "初中数学"}, knowledge_base_id=base["id"])
     assert renamed["name"] == "初中数学" and not renamed["is_system"]
     with pytest.raises(O5Error) as cycle:
-        assets.update_directory(db, TENANT, scene["id"], subject["id"], "ops-1", {"parent_id": leaf["id"]})
+        assets.update_directory(db, TENANT, scene["id"], subject["id"], "ops-1", {"parent_id": leaf["id"]}, knowledge_base_id=base["id"])
     assert cycle.value.code == "KNOWLEDGE_DIRECTORY_CYCLE"
     # 不再生成系统默认目录；有子目录的自定义目录同样不能删除。
     with pytest.raises(O5Error) as parent_err:
-        assets.delete_directory(db, TENANT, scene["id"], junior["id"])
+        assets.delete_directory(db, TENANT, scene["id"], junior["id"], knowledge_base_id=base["id"])
     assert parent_err.value.code == "KNOWLEDGE_DIRECTORY_NOT_EMPTY"
     with pytest.raises(O5Error) as nonempty:
-        assets.delete_directory(db, TENANT, scene["id"], subject["id"])
+        assets.delete_directory(db, TENANT, scene["id"], subject["id"], knowledge_base_id=base["id"])
     assert nonempty.value.code == "KNOWLEDGE_DIRECTORY_NOT_EMPTY"
     # 删除叶子目录
-    assert assets.delete_directory(db, TENANT, scene["id"], leaf["id"])["deleted"] is True
-    tree2 = assets.list_directories(db, TENANT, scene["id"])
+    assert assets.delete_directory(db, TENANT, scene["id"], leaf["id"], knowledge_base_id=base["id"])["deleted"] is True
+    tree2 = assets.list_directories(db, TENANT, scene["id"], knowledge_base_id=base["id"])
     assert tree2["total"] == 4  # 初中、八年级、数学、教材目录；叶子目录已删除
 
 
@@ -269,13 +269,14 @@ def test_wp12_document_asset_sync_review_lifecycle_and_backfill(env):
 
 def test_wp12_manual_asset_lifecycle_relations_sources_and_scope(env):
     db, _store, _tmp = env
-    scene, _base = _scene_base(db)
-    scene2, _base2 = _scene_base(db, key="s-wp12-other", name="另一场景")
+    scene, base = _scene_base(db)
+    scene2, base2 = _scene_base(db, key="s-wp12-other", name="另一场景")
     standard = assets.create_asset_manual(db, TENANT, scene["id"], "ops-1", {
         "asset_type": "standard", "title": "出题规范（示例）", "description": "测试资产",
+        "knowledge_base_id": base["id"],
     })
     image = assets.create_asset_manual(db, TENANT, scene["id"], "ops-1", {
-        "asset_type": "image", "title": "受力分析示意图",
+        "asset_type": "image", "title": "受力分析示意图", "knowledge_base_id": base["id"],
     })
     with pytest.raises(O5Error) as doc_manual:
         assets.create_asset_manual(db, TENANT, scene["id"], "ops-1", {
@@ -315,22 +316,22 @@ def test_wp12_manual_asset_lifecycle_relations_sources_and_scope(env):
     assert assets.delete_asset_relation(db, TENANT, scene["id"], image["id"], rel["id"])["deleted"] is True
     # 目录关联/解除 + 场景隔离
     tree = assets.list_directories(db, TENANT, scene["id"])
-    grade = assets.create_directory(db, TENANT, scene["id"], "ops-1", {"name": "课程标准与素材"})
-    linked = assets.link_asset_to_directory(db, TENANT, scene["id"], grade["id"], image["id"], "ops-1")
+    grade = assets.create_directory(db, TENANT, scene["id"], "ops-1", {"name": "课程标准与素材"}, knowledge_base_id=base["id"])
+    linked = assets.link_asset_to_directory(db, TENANT, scene["id"], grade["id"], image["id"], "ops-1", knowledge_base_id=base["id"])
     assert linked["linked"] is True
-    filtered, page = assets.list_assets(db, TENANT, scene["id"], directory_id=grade["id"])
+    filtered, page = assets.list_assets(db, TENANT, scene["id"], directory_id=grade["id"], knowledge_base_id=base["id"])
     assert page["total"] == 1 and filtered[0]["id"] == image["id"]
     dirs = assets.list_directories(db, TENANT, scene["id"])
     assert dirs["unassigned_assets"] == 1  # standard 未归类
-    assert assets.unlink_asset_from_directory(db, TENANT, scene["id"], grade["id"], image["id"])["unlinked"] is True
+    assert assets.unlink_asset_from_directory(db, TENANT, scene["id"], grade["id"], image["id"], knowledge_base_id=base["id"])["unlinked"] is True
     # 跨场景不可访问/关联
     with pytest.raises(O5Error) as not_found:
         assets.get_asset_detail(db, TENANT, scene2["id"], image["id"])
     assert not_found.value.code == "KNOWLEDGE_ASSET_NOT_FOUND"
     scene2_tree = assets.list_directories(db, TENANT, scene2["id"])
-    custom2 = assets.create_directory(db, TENANT, scene2["id"], "ops-1", {"name": "自定义目录"})
+    custom2 = assets.create_directory(db, TENANT, scene2["id"], "ops-1", {"name": "自定义目录"}, knowledge_base_id=base2["id"])
     with pytest.raises(O5Error) as cross:
-        assets.link_asset_to_directory(db, TENANT, scene2["id"], custom2["id"], image["id"], "ops-1")
+        assets.link_asset_to_directory(db, TENANT, scene2["id"], custom2["id"], image["id"], "ops-1", knowledge_base_id=base2["id"])
     assert cross.value.code == "KNOWLEDGE_ASSET_NOT_FOUND"
     # 未知字段/非法关系
     with pytest.raises(O5Error) as self_rel:
