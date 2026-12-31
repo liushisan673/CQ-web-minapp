@@ -478,7 +478,7 @@ def update_directory(
         if new_parent:
             if new_parent == directory_id:
                 raise O5Error("KNOWLEDGE_DIRECTORY_CYCLE", "不能将目录移动到自身", 422)
-            _require_directory(db, tenant_id, scene_id, new_parent, knowledge_base_id)
+            _require_directory(db, tenant_id, scene_id, new_parent, node["knowledge_base_id"])
             # 防环：新父级不能是当前节点的后代
             ancestor_id = new_parent
             seen: set[str] = set()
@@ -508,7 +508,7 @@ def update_directory(
         if "unique" in text or "duplicate" in text:
             raise O5Error("KNOWLEDGE_DIRECTORY_NAME_CONFLICT", "同级目录下已存在同名目录", 409) from exc
         raise
-    return _directory_public(_require_directory(db, tenant_id, scene_id, directory_id, knowledge_base_id))
+    return _directory_public(_require_directory(db, tenant_id, scene_id, directory_id, node["knowledge_base_id"]))
 
 
 def delete_directory(
@@ -575,6 +575,7 @@ def unlink_asset_from_directory(
 ) -> dict[str, Any]:
     directory = _require_directory(db, tenant_id, scene_id, directory_id, knowledge_base_id)
     require_writable_scope(db, tenant_id, scene_id, str(directory.get("knowledge_base_id") or ""))
+    _require_asset(db, tenant_id, scene_id, asset_id, directory["knowledge_base_id"])
     rows = db.query(
         "SELECT id FROM knowledge_directory_asset "
         "WHERE tenant_id = ? AND scene_id = ? AND directory_id = ? AND asset_id = ?",
