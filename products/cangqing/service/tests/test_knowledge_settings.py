@@ -11,7 +11,6 @@ from cangqing_product.runtime.kernel.knowledge.retrieval import RetrievalSetting
 from cangqing_product.runtime.kernel.llm import embeddings as embeddings_module
 from cangqing_product.runtime.kernel.llm.embeddings import (
     EmbeddingError,
-    OllamaEmbedding,
     embed_one,
     embed_texts,
     embedding_backend,
@@ -47,7 +46,7 @@ def test_default_settings_are_local_onnx_and_chroma(db) -> None:
     assert data["embedding"]["model_dir"] == ""
     assert data["embedding"]["max_tokens"] == 512
     assert data["vector"]["backend"] == "chroma"
-    assert {item["id"] for item in data["embedding"]["providers"]} == {"local_onnx", "ollama"}
+    assert {item["id"] for item in data["embedding"]["providers"]} == {"local_onnx"}
     assert {item["id"] for item in data["vector"]["backends"]} == {"chroma", "qdrant"}
     model = get_embedding_model(db)
     assert type(model).__name__ == "LocalOnnxEmbedding"
@@ -109,20 +108,23 @@ def test_legacy_hash_local_config_mapped(db) -> None:
     assert store.vector()["backend"] == "chroma"
 
 
-def test_ollama_config_and_failure_is_explicit(db, monkeypatch) -> None:
-    RetrievalSettingsStore(db).save(
-        embedding_provider="ollama", embedding_model="nomic-embed-text"
+def test_alternate_embedding_provider_is_rejected(db) -> None:
+    with pytest.raises(ValueError, match="不支持的嵌入服务"):
+        RetrievalSettingsStore(db).save(
+            embedding_provider="ollama", embedding_model="legacy-embedding-model"
+        )
+    # 旧配置即使残留其他 provider，也只能归一到唯一 BGE profile。
+    db.execute(
+        "INSERT INTO system_setting (tenant_id, key, value, updated_at) VALUES (?,?,?,?)",
+        ("default", "retrieval", json.dumps({
+            "embedding": {"provider": "ollama", "model": "legacy-embedding-model"},
+            "vector": {"backend": "chroma"},
+        }), "now"),
     )
-    assert embedding_backend(db) == "ollama:nomic-embed-text"
-
-    def boom(url, **kwargs):
-        raise RuntimeError("connection refused")
-
-    monkeypatch.setattr("httpx.post", boom)
-    with pytest.raises(EmbeddingError, match="嵌入模型调用失败"):
-        embed_texts(["付款条款"], db=db)
-    with pytest.raises(EmbeddingError):
-        embed_one("付款条款", db=db)
+    config = RetrievalSettingsStore(db).embedding()
+    assert config["provider"] == "local_onnx"
+    assert config["model"] == "BAAI/bge-small-zh-v1.5"
+    assert embedding_backend(db) == "local_onnx:BAAI/bge-small-zh-v1.5"
 
 
 def test_local_model_missing_is_explicit(tmp_path, monkeypatch) -> None:
