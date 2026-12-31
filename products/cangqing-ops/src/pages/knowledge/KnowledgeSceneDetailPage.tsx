@@ -2117,7 +2117,6 @@ function EmbeddingSettingsCard() {
     try {
       const data = await knowledgeApi.getEmbeddingConfig()
       setConfig(data)
-      const emb = data.embedding
       const parsing = data.parsing
       form.setFieldsValue({
         ...(parsing ? {
@@ -2169,7 +2168,7 @@ function EmbeddingSettingsCard() {
         embedding_model_version: 'BAAI/bge-small-zh-v1.5',
       })
       setConfig(updated)
-      message.success('Embedding/解析配置已更新；如更换模型或维度，请到各知识库执行「重建索引」（切换成功后会清理旧索引）')
+      message.success('解析与资源保护配置已更新；BGE 模型保持固定不变')
     } catch (err) {
       message.error(errorMessage(err, '保存 Embedding 配置失败'))
     } finally {
@@ -2187,8 +2186,8 @@ function EmbeddingSettingsCard() {
         <Alert
           type="warning"
           showIcon
-          title="切换 Embedding 模型或维度后必须重建索引"
-          description="系统会阻止不同模型/维度向量混入同一索引；重建时在临时 collection 构建并校验后切换，切换成功后旧索引会被清理（不再保留旧模型索引回退）。"
+          title="BGE 模型已固定，历史索引需要完成一次迁移"
+          description="新内容统一使用 BGE small zh v1.5（512 维）。旧索引必须通过知识库重建迁移到统一向量空间；新索引验证并切换成功后立即清理旧索引，不保留旧模型回退。"
         />
         {config && (
           <Descriptions
