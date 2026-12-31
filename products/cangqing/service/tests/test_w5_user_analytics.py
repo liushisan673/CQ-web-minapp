@@ -219,6 +219,21 @@ def test_o1_dashboard_date_and_client_filters_are_applied(db, monkeypatch):
     assert metrics["session_count"]["value"] == 1
     assert metrics["message_count"]["value"] == 1
 
+    # DAU 始终是所选结束日的单日活跃用户，不能把整个区间的去重人数当成 DAU。
+    yesterday_dt = now - timedelta(days=1)
+    yesterday = yesterday_dt.astimezone(ua.SHANGHAI_TZ).date().isoformat()
+    ua.record_activity_event(
+        db, "default", "user-yesterday-only", client_type="web", event_type="app_active",
+        active_seconds=30, session_id="yesterday-session", occurred_at=yesterday_dt.isoformat(),
+        idempotency_key="filter-yesterday",
+    )
+    ua.aggregate_daily(yesterday, "default", db=db)
+    range_overview = client.get("/api/ops/analytics/overview", params={
+        "from": yesterday, "to": today,
+    }).json()
+    assert range_overview["metrics"]["dau"]["value"] == 2
+    assert range_overview["metrics"]["wau"]["value"] == 3
+
     trend = client.get("/api/ops/analytics/trends", params={
         "metric": "active_seconds", "granularity": "day",
         "from": today, "to": today, "client": "web",
