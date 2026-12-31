@@ -1528,10 +1528,15 @@ def add_evidence(
     fields = _parse_evidence_payload(body)
     if not fields["entity_id"] and not fields["relation_id"]:
         raise _invalid("必须指定 entity_id 或 relation_id", "entity_id")
-    if fields["entity_id"]:
-        _require_entity(db, tenant_id, scene_id, fields["entity_id"])
-    if fields["relation_id"]:
-        _require_relation(db, tenant_id, scene_id, fields["relation_id"])
+    entity = _require_entity(db, tenant_id, scene_id, fields["entity_id"]) if fields["entity_id"] else None
+    relation = _require_relation(db, tenant_id, scene_id, fields["relation_id"]) if fields["relation_id"] else None
+    base_id = entity["knowledge_base_id"] if entity else relation["knowledge_base_id"]
+    if entity and relation and entity["knowledge_base_id"] != relation["knowledge_base_id"]:
+        raise O5Error("KNOWLEDGE_ASSET_SCOPE_MISMATCH", "证据关联的实体和关系必须属于同一个知识库", 409)
+    source_base_id = _asset_base_id(db, tenant_id, scene_id, fields["source_asset_id"])
+    if source_base_id != base_id:
+        raise O5Error("KNOWLEDGE_ASSET_SCOPE_MISMATCH", "证据来源文档必须属于目标图谱所在知识库", 409)
+    require_writable_scope(db, tenant_id, scene_id, base_id)
     evidence = _insert_evidence_row(db, tenant_id, scene_id, actor, fields)
     if fields["entity_id"]:
         _insert_review(
