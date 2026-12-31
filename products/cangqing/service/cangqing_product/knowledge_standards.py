@@ -756,6 +756,26 @@ def update_standard(
             ),
         )
         if doc_changed and std["asset_id"]:
+            # 当前标准只关联当前文档；旧来源仍保留在 source 审计记录中。
+            db.execute(
+                "DELETE FROM knowledge_asset_relation WHERE tenant_id = ? AND scene_id = ? "
+                "AND from_asset_id = ? AND relation_type = 'derived_from'",
+                (tenant_id, scene_id, std["asset_id"]),
+            )
+            doc_asset_rows = db.query(
+                "SELECT id FROM knowledge_asset WHERE tenant_id = ? AND scene_id = ? "
+                "AND knowledge_base_id = ? AND asset_type = 'document' "
+                "AND source_ref_type = 'document' AND source_ref_id = ?",
+                (tenant_id, scene_id, standard_base_id, document_id),
+            )
+            if doc_asset_rows:
+                db.execute(
+                    "INSERT INTO knowledge_asset_relation "
+                    "(id, tenant_id, scene_id, from_asset_id, to_asset_id, relation_type, metadata, "
+                    "created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?)",
+                    (new_id(), tenant_id, scene_id, std["asset_id"], str(doc_asset_rows[0][0]),
+                     "derived_from", "{}", actor[:128], now),
+                )
             db.execute(
                 "INSERT INTO knowledge_asset_source "
                 "(id, tenant_id, scene_id, asset_id, source_type, source_ref_type, source_ref_id, "
