@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Alert, App, Button, Card, Descriptions, Empty, Input, Modal, Space, Spin, Statistic, Table, Tag, Tooltip } from 'antd'
+import { Alert, App, Button, Card, Empty, Input, Space, Statistic, Table, Tag, Tooltip } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
-import { BookOutlined, DownloadOutlined, EyeOutlined, FileTextOutlined, ReloadOutlined, SearchOutlined, RobotOutlined } from '@ant-design/icons'
+import { BookOutlined, FileTextOutlined, ReloadOutlined, RobotOutlined, SearchOutlined } from '@ant-design/icons'
 import { errorMessage } from '../../api/client'
 import { knowledgeApi, type AgentBinding, type KnowledgeBase, type KnowledgeScene } from '../../api/knowledge'
-import { agentKnowledgeApi, o5KnowledgeApi, opsAgentsApi, type AgentKnowledgeDocument } from '../../api/opsAgents'
+import { o5KnowledgeApi } from '../../api/opsAgents'
 import { useAuth } from '../../auth/AuthContext'
 import ErrorState from '../../components/common/ErrorState'
 import { navigate } from '../../router/hash'
@@ -13,14 +13,12 @@ import { formatDateTime } from '../../utils/format'
 type AgentKnowledgeRow = {
   employee_id: string
   employee_name: string
-  base?: KnowledgeBase
-  binding: AgentBinding
-  packDocuments: AgentKnowledgeDocument[]
+  knowledgeBases: KnowledgeBase[]
 }
 
 function healthTag(health?: string, reason?: string) {
   const value = health || 'pending'
-  const color = value === 'healthy' ? 'green' : value === 'degraded' ? 'orange' : value === 'unavailable' ? 'red' : 'default'
+  const color = value === 'healthy' ? 'success' : value === 'degraded' ? 'warning' : value === 'unavailable' ? 'error' : 'default'
   const label = value === 'healthy' ? '健康' : value === 'degraded' ? '降级' : value === 'unavailable' ? '不可用' : '待检查'
   return <Tooltip title={reason || undefined}><Tag color={color}>{label}</Tag></Tooltip>
 }
@@ -33,28 +31,10 @@ export default function KnowledgeScenesPage() {
   const [scene, setScene] = useState<KnowledgeScene | null>(null)
   const [bases, setBases] = useState<KnowledgeBase[]>([])
   const [bindings, setBindings] = useState<AgentBinding[]>([])
-  const [packDocuments, setPackDocuments] = useState<Record<string, AgentKnowledgeDocument[]>>({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<unknown>(null)
   const [syncWarning, setSyncWarning] = useState('')
   const [keyword, setKeyword] = useState('')
-  const [legacyDetail, setLegacyDetail] = useState<{ employeeId: string; document: AgentKnowledgeDocument } | null>(null)
-  const [legacyDetailPayload, setLegacyDetailPayload] = useState<Record<string, unknown> | null>(null)
-  const [legacyDetailLoading, setLegacyDetailLoading] = useState(false)
-
-  async function openLegacyDetail(employeeId: string, document: AgentKnowledgeDocument) {
-    setLegacyDetail({ employeeId, document })
-    setLegacyDetailPayload(null)
-    setLegacyDetailLoading(true)
-    try {
-      const payload = await agentKnowledgeApi.detail(employeeId, document.id)
-      setLegacyDetailPayload(payload)
-    } catch (err) {
-      message.error(errorMessage(err, '读取场景包文件详情失败'))
-    } finally {
-      setLegacyDetailLoading(false)
-    }
-  }
 
   const load = useCallback(async (signal?: AbortSignal) => {
     if (!canRead) return
@@ -66,7 +46,7 @@ export default function KnowledgeScenesPage() {
         try {
           await o5KnowledgeApi.syncAgents()
         } catch (err) {
-          if (!signal?.aborted) setSyncWarning(errorMessage(err, '智能体知识空间同步暂不可用，已展示现有数据'))
+          if (!signal?.aborted) setSyncWarning(errorMessage(err, '智能体知识空间同步暂不可用，当前展示已有数据'))
         }
       }
       const result = await knowledgeApi.listScenes({ q: '智能体场景', limit: 20 })
@@ -80,25 +60,13 @@ export default function KnowledgeScenesPage() {
         setBindings([])
         return
       }
-      const [baseResult, bindingResult, agentResult] = await Promise.all([
+      const [baseResult, bindingResult] = await Promise.all([
         knowledgeApi.listBases(fixed.id, { limit: 200 }),
         knowledgeApi.listAgentBindings(fixed.id),
-        opsAgentsApi.knowledgeAgents(),
       ])
-      if (signal?.aborted) return
-      const agents = agentResult.items ?? []
-      const legacyDocs = await Promise.all(agents.map(async agent => {
-        try {
-          const result = await agentKnowledgeApi.documents(agent.employee_id)
-          return [agent.employee_id, result.items ?? []] as const
-        } catch {
-          return [agent.employee_id, []] as const
-        }
-      }))
       if (signal?.aborted) return
       setBases(baseResult.items ?? [])
       setBindings((bindingResult.items ?? []).filter(item => item.status === 'active'))
-      setPackDocuments(Object.fromEntries(legacyDocs))
     } catch (err) {
       if (!signal?.aborted) setError(err)
     } finally {
@@ -112,109 +80,69 @@ export default function KnowledgeScenesPage() {
     return () => controller.abort()
   }, [load])
 
-  const rows = useMemo<AgentKnowledgeRow[]>(() => {
-    const baseMap = new Map(bases.map(base => [base.id, base]))
-    return bindings.map(binding => {
-      const ids = Array.isArray(binding.retrieval_profile?.knowledge_base_ids)
-        ? binding.retrieval_profile.knowledge_base_ids.map(String)
-        : []
-      const base = ids.length ? baseMap.get(ids[0]) : undefined
-      return {
-        employee_id: binding.employee_id,
-        employee_name: binding.employee_name || binding.employee_id,
-        base,
-        binding,
-        packDocuments: packDocuments[binding.employee_id] ?? [],
-      }
-    }).filter(row => {
-      const q = keyword.trim().toLowerCase()
-      return !q || [row.employee_name, row.employee_id, row.base?.name, row.base?.base_key]
-        .some(value => String(value ?? '').toLowerCase().includes(q))
-    })
-  }, [bindings, bases, keyword, packDocuments])
+  const baseMap = useMemo(() => new Map(bases.map(base => [base.id, base])), [bases])
+  const agentRows = useMemo<AgentKnowledgeRow[]>(() => bindings.map(binding => {
+    const ids = Array.isArray(binding.retrieval_profile?.knowledge_base_ids)
+      ? binding.retrieval_profile.knowledge_base_ids.map(String)
+      : []
+    const knowledgeBases = ids.map(id => baseMap.get(id)).filter((base): base is KnowledgeBase => Boolean(base))
+    return {
+      employee_id: binding.employee_id,
+      employee_name: binding.employee_name || binding.employee_id,
+      knowledgeBases,
+    }
+  }).filter(row => {
+    const q = keyword.trim().toLowerCase()
+    return !q || [row.employee_name, ...row.knowledgeBases.map(base => base.name)]
+      .some(value => value.toLowerCase().includes(q))
+  }), [bindings, baseMap, keyword])
 
   const totalDocuments = bases.reduce((sum, base) => sum + (base.document_count ?? 0), 0)
   const readyDocuments = bases.reduce((sum, base) => sum + (base.ready_document_count ?? 0), 0)
   const failedDocuments = bases.reduce((sum, base) => sum + (base.failed_document_count ?? 0), 0)
+  const pendingJobs = bases.reduce((sum, base) => sum + (base.pending_job_count ?? 0), 0)
 
-  const packDocumentColumns = (employeeId: string): ColumnsType<AgentKnowledgeDocument> => [
-    { title: '文件名称', dataIndex: 'filename', key: 'filename', render: (value: string) => <Space><FileTextOutlined />{value}</Space> },
-    { title: '类型', dataIndex: 'content_type', key: 'content_type', width: 150, render: (value?: string) => value || '场景包附带文件' },
-    { title: '加工状态', dataIndex: 'ingest_status', key: 'ingest_status', width: 120, render: (value?: string) => <Tag color={['ready', 'completed', 'success'].includes(String(value || '').toLowerCase()) ? 'success' : ['failed', 'error'].includes(String(value || '').toLowerCase()) ? 'error' : 'processing'}>{value || '待处理'}</Tag> },
-    { title: '更新时间', dataIndex: 'updated_at', key: 'updated_at', width: 180, render: (value?: string) => value ? formatDateTime(value) : '—' },
+  const baseColumns: ColumnsType<KnowledgeBase> = [
     {
-      title: '操作',
-      key: 'actions',
-      width: 120,
-      render: (_value, document) => (
-        <Space size={4}>
-          <Button type="link" size="small" icon={<EyeOutlined />} onClick={() => void openLegacyDetail(employeeId, document)}>详情</Button>
-          <Button type="link" size="small" icon={<DownloadOutlined />} onClick={() => window.open(agentKnowledgeApi.downloadUrl(employeeId, document.id), '_blank', 'noopener,noreferrer')}>下载</Button>
+      title: '知识库名称',
+      dataIndex: 'name',
+      key: 'name',
+      render: (name: string, base) => (
+        <Space direction="vertical" size={2}>
+          <Button type="link" className="cq-ops-link-button" onClick={() => navigate(`/knowledge/${encodeURIComponent(scene!.id)}/bases/${encodeURIComponent(base.id)}`)}>{name}</Button>
+          <span className="cq-ops-code">{base.base_key}</span>
         </Space>
       ),
+    },
+    { title: '文档', key: 'documents', width: 150, render: (_value, base) => <span>{base.ready_document_count ?? 0} / {base.document_count ?? 0} 可检索</span> },
+    { title: '加工任务', dataIndex: 'pending_job_count', key: 'jobs', width: 100, render: (value?: number) => value ?? 0 },
+    { title: '检索状态', key: 'health', width: 120, render: (_value, base) => healthTag(base.retrieval_health, base.retrieval_health_reason) },
+    { title: '最近更新', dataIndex: 'updated_at', key: 'updated', width: 180, render: (value: string) => formatDateTime(value) },
+    {
+      title: '操作', key: 'actions', width: 130,
+      render: (_value, base) => <Button type="link" onClick={() => navigate(`/knowledge/${encodeURIComponent(scene!.id)}/bases/${encodeURIComponent(base.id)}`)}>管理内容</Button>,
     },
   ]
 
-  const columns: ColumnsType<AgentKnowledgeRow> = [
+  const agentColumns: ColumnsType<AgentKnowledgeRow> = [
     {
       title: '智能体',
+      dataIndex: 'employee_name',
       key: 'agent',
-      render: (_value, row) => (
-        <Space direction="vertical" size={0}>
-          <Space wrap><RobotOutlined /><strong>{row.employee_name}</strong>
-            {Boolean(row.binding.retrieval_profile.pack_import_document_failed)
-              ? <Tag color="error">场景包入库失败 · 兼容检索</Tag>
-              : Boolean(row.binding.retrieval_profile.pack_import_pending)
-                ? <Tag color="processing">场景包知识入库中</Tag>
-                : Boolean(row.binding.retrieval_profile.pack_import_complete)
-                  ? <Tag color="success">O5 检索已接管</Tag>
-                  : <Tag>兼容检索模式</Tag>}
-          </Space>
-          <span className="cq-ops-code">{row.employee_id}</span>
-        </Space>
-      ),
+      render: (name: string) => <Space><RobotOutlined /><strong>{name}</strong></Space>,
     },
     {
-      title: '专属知识库',
-      key: 'base',
-      render: (_value, row) => row.base ? (
-        <Space direction="vertical" size={0}>
-          <strong>{row.base.name}</strong>
-          <span className="cq-ops-page-desc">{row.base.base_key}</span>
-        </Space>
-      ) : <Tag color="warning">知识库待同步</Tag>,
+      title: '已绑定知识库',
+      key: 'count',
+      width: 150,
+      render: (_value, row) => <Tag color={row.knowledgeBases.length ? 'blue' : 'default'}>{row.knowledgeBases.length} 个知识库</Tag>,
     },
     {
-      title: '文档',
-      key: 'documents',
-      width: 130,
-      render: (_value, row) => row.base
-        ? <span>{row.base.ready_document_count ?? 0} / {row.base.document_count ?? 0} 可检索</span>
-        : '—',
-    },
-    {
-      title: '加工任务',
-      key: 'jobs',
-      width: 100,
-      render: (_value, row) => row.base?.pending_job_count ?? 0,
-    },
-    {
-      title: '检索健康',
-      key: 'health',
-      width: 110,
-      render: (_value, row) => row.base ? healthTag(row.base.retrieval_health, row.base.retrieval_health_reason) : <Tag>待同步</Tag>,
-    },
-    {
-      title: '操作',
-      key: 'actions',
-      width: 160,
-      fixed: 'right',
-      render: (_value, row) => (
-        <Space size={4}>
-          {row.base && <Button type="link" size="small" onClick={() => navigate(`/knowledge/${encodeURIComponent(scene!.id)}/bases/${encodeURIComponent(row.base!.id)}`)}>管理知识库</Button>}
-          <Button type="link" size="small" onClick={() => navigate(`/agents/${encodeURIComponent(row.employee_id)}`)}>智能体详情</Button>
-        </Space>
-      ),
+      title: '知识库名称',
+      key: 'names',
+      render: (_value, row) => row.knowledgeBases.length
+        ? <Space size={[4, 6]} wrap>{row.knowledgeBases.map(base => <Tag key={base.id}>{base.name}</Tag>)}</Space>
+        : <span className="cq-ops-page-desc">暂未绑定知识库</span>,
     },
   ]
 
@@ -223,11 +151,12 @@ export default function KnowledgeScenesPage() {
   }
 
   return (
-    <div className="cq-ops-page cq-ops-knowledge-page cq-knowledge-scenes">
+    <div className="cq-ops-page cq-ops-knowledge-page cq-knowledge-scenes cq-o5-overview">
       <div className="cq-ops-page-header">
         <div className="cq-ops-page-header-left">
-          <h2>智能体场景</h2>
-          <p className="cq-ops-page-desc">全平台唯一固定知识场景。每个智能体自动拥有独立知识库，场景包附带知识与新增教育内容统一纳入该智能体的知识检索范围。</p>
+          <div className="cq-o5-overview-eyebrow">O5 · KNOWLEDGE WORKSPACE</div>
+          <h2>知识场景</h2>
+          <p className="cq-ops-page-desc">统一查看教育知识资产、智能体知识库绑定与加工状态。平台固定使用「智能体场景」，知识库随智能体导入和同步自动维护。</p>
         </div>
         <div className="cq-ops-page-actions">
           <Button icon={<ReloadOutlined />} onClick={() => void load()} loading={loading}>同步并刷新</Button>
@@ -235,122 +164,81 @@ export default function KnowledgeScenesPage() {
         </div>
       </div>
 
-      {syncWarning && <Alert type="warning" showIcon message={syncWarning} style={{ marginBottom: 16 }} />}
-      {Boolean(error) && <ErrorState title="加载智能体知识场景失败" message={String(errorMessage(error, '请稍后重试'))} onRetry={() => void load()} />}
+      {syncWarning && <Alert type="warning" showIcon message={syncWarning} />}
+      {Boolean(error) && <ErrorState title="知识场景加载失败" message={errorMessage(error, '请稍后重试')} onRetry={() => void load()} />}
 
       {!error && (
         <>
-          <div className="cq-ops-stat-grid">
-            <Card><Statistic title="统一知识场景" value={scene ? 1 : loading ? '—' : 0} /></Card>
-            <Card><Statistic title="智能体专属知识库" value={loading ? '—' : bases.length} /></Card>
-            <Card><Statistic title="文档总数" value={loading ? '—' : totalDocuments} /></Card>
-            <Card><Statistic title="已完成加工" value={loading ? '—' : readyDocuments} /></Card>
-            <Card><Statistic title="加工失败" value={loading ? '—' : failedDocuments} /></Card>
-          </div>
+          <section className="cq-o5-overview-metrics">
+            <Card><Statistic title="知识场景" value={scene ? 1 : loading ? '—' : 0} suffix="个固定场景" /></Card>
+            <Card><Statistic title="智能体专属知识库" value={loading ? '—' : bases.length} suffix="个" /></Card>
+            <Card><Statistic title="知识文档" value={loading ? '—' : totalDocuments} suffix="份" /></Card>
+            <Card><Statistic title="可检索文档" value={loading ? '—' : readyDocuments} suffix="份" /></Card>
+          </section>
 
-          <Card
-            title={<Space><BookOutlined />固定场景：智能体场景<Tag color="success">系统维护</Tag></Space>}
-            extra={scene ? healthTag(scene.retrieval_health, scene.retrieval_health_reason) : null}
-            loading={loading}
-          >
-            {scene ? (
-              <Space direction="vertical" size={12} style={{ width: '100%' }}>
-                <div>{scene.description}</div>
-                <Space wrap>
-                  <Tag>教育知识场景</Tag>
-                  <Tag color="success">启用中</Tag>
-                  <span className="cq-ops-page-desc">创建于 {formatDateTime(scene.created_at)}</span>
-                  <span className="cq-ops-page-desc">最近更新 {formatDateTime(scene.updated_at)}</span>
-                </Space>
-                <Button type="primary" onClick={() => navigate(`/knowledge/${encodeURIComponent(scene.id)}/overview`)}>进入场景工作空间</Button>
-              </Space>
-            ) : (
-              <Empty description={loading ? '正在初始化固定知识场景…' : '尚未初始化智能体场景；导入智能体后刷新，系统会自动创建。'} />
-            )}
-          </Card>
+          {scene ? (
+            <>
+              <Card
+                className="cq-o5-scene-card"
+                title={<Space><BookOutlined /><span>智能体场景</span><Tag color="success">系统自动维护</Tag></Space>}
+                extra={healthTag(scene.retrieval_health, scene.retrieval_health_reason)}
+                loading={loading}
+              >
+                <div className="cq-o5-scene-summary">
+                  <div>
+                    <strong>{scene.name}</strong>
+                    <p>{scene.description || '全平台智能体统一使用的教育知识场景。'}</p>
+                    <Space wrap>
+                      <Tag>唯一固定场景</Tag>
+                      <Tag color="success">启用中</Tag>
+                      <span className="cq-ops-page-desc">最近更新：{formatDateTime(scene.updated_at)}</span>
+                    </Space>
+                  </div>
+                  <Button type="primary" onClick={() => navigate(`/knowledge/${encodeURIComponent(scene.id)}/overview`)}>打开场景工作空间</Button>
+                </div>
+              </Card>
 
-          <Card
-            title="智能体知识库"
-            extra={<Input allowClear prefix={<SearchOutlined />} placeholder="搜索智能体或知识库" value={keyword} onChange={event => setKeyword(event.target.value)} style={{ width: 260 }} />}
-          >
-            <Table<AgentKnowledgeRow>
-              rowKey="employee_id"
-              loading={loading}
-              columns={columns}
-              dataSource={rows}
-              pagination={{ pageSize: 10, showSizeChanger: true }}
-              scroll={{ x: 920 }}
-              expandable={{
-                expandedRowRender: row => {
-                  const summary = row.binding.retrieval_profile.pack_import_summary as
-                    | { documents?: number; images?: number; skipped?: number; failed?: number }
-                    | undefined
-                  return (
-                    <Card size="small" title={`场景包/旧知识空间附带文件（${row.packDocuments.length}）`}>
-                      {summary && (
-                        <Space wrap style={{ marginBottom: 10 }}>
-                          <Tag color="success">O5 文档：{summary.documents ?? 0}</Tag>
-                          <Tag color="success">O5 图片：{summary.images ?? 0}</Tag>
-                          <Tag>跳过：{summary.skipped ?? 0}</Tag>
-                          {(summary.failed ?? 0) > 0 && <Tag color="error">失败：{summary.failed}</Tag>}
-                        </Space>
-                      )}
-                      <Table<AgentKnowledgeDocument>
-                        size="small"
-                        rowKey="id"
-                        pagination={false}
-                        columns={packDocumentColumns(row.employee_id)}
-                        dataSource={row.packDocuments}
-                        locale={{ emptyText: <Empty description="该智能体暂无场景包附带文件" /> }}
-                      />
-                      <div className="cq-ops-page-desc">这些文件在导入时保留于原员工知识空间，同时复制到 O5 专属知识库；O5 加工全部成功后自动切换为 scene 检索，若加工失败则保持 hybrid，避免知识中断。</div>
-                    </Card>
-                  )
-                },
-              }}
-              locale={{ emptyText: <Empty description="当前没有已同步的智能体知识库" /> }}
-            />
-          </Card>
-          <Card title="场景包文件与知识使用方式">
-            <Descriptions
-              column={1}
-              size="small"
-              items={[
-                { key: 'library', label: '文本知识文件', children: '场景包 knowledge.library 下的 Markdown/TXT 先进入原员工知识空间，再由产品层复制到 O5 专属库；O5 加工完成后自动切换 scene 检索，失败时保留 hybrid 兼容。' },
-                { key: 'attachments', label: 'PDF / Word / Excel / 图片', children: '非文本附件由产品层导入该智能体的 O5 专属知识库，保存在“智能体标准知识”目录，经过解析加工后可检索或由 asset 工具读取。' },
-                { key: 'onboarding', label: '上岗知识', children: 'knowledge.onboarding 写入智能体 official memory，作为运行时官方记忆上下文；它不是普通文件检索条目。' },
-                { key: 'management', label: '教育内容管理', children: '标准知识、教材目录、题库/试卷、图片素材在内容管理中按目录和资产类型组织；知识点与关系在知识图谱中维护，不强制展示独立知识点菜单。' },
-              ]}
-            />
-          </Card>
-          <Modal
-            open={Boolean(legacyDetail)}
-            title={legacyDetail?.document.filename || '场景包文件详情'}
-            footer={null}
-            width={760}
-            onCancel={() => { setLegacyDetail(null); setLegacyDetailPayload(null) }}
-            destroyOnHidden
-          >
-            {legacyDetailLoading ? <Spin /> : legacyDetailPayload ? (
-              <>
-                <Descriptions
-                  size="small"
-                  column={2}
-                  items={[
-                    { key: 'source', label: '来源', children: String(legacyDetailPayload.source ?? '场景包') },
-                    { key: 'chunks', label: '切片数', children: String(legacyDetailPayload.chunk_count ?? '—') },
-                    { key: 'characters', label: '字符数', children: String(legacyDetailPayload.chars ?? '—') },
-                    { key: 'folder', label: '目录', children: String(legacyDetailPayload.folder_id ?? '智能体标准知识') },
-                  ]}
+              <section className="cq-o5-overview-section">
+                <div className="cq-o5-overview-section-head">
+                  <div><h3><FileTextOutlined /> 知识库概览</h3><p>每个智能体拥有独立知识库；标准知识、教材、题库、试卷与图片等内容在对应知识库内按目录管理。</p></div>
+                  <Button type="link" onClick={() => navigate(`/knowledge/${encodeURIComponent(scene.id)}/bases`)}>查看全部知识库</Button>
+                </div>
+                <Table<KnowledgeBase>
+                  rowKey="id"
+                  columns={baseColumns}
+                  dataSource={bases}
+                  loading={loading}
+                  pagination={{ pageSize: 6, showSizeChanger: false }}
+                  locale={{ emptyText: <Empty description="当前尚无智能体知识库；导入或同步智能体后将自动创建。" /> }}
+                  scroll={{ x: 760 }}
                 />
-                <pre className="cq-ops-json-pre" style={{ maxHeight: 480, overflow: 'auto', whiteSpace: 'pre-wrap' }}>
-                  {typeof legacyDetailPayload.content === 'string'
-                    ? legacyDetailPayload.content
-                    : JSON.stringify(legacyDetailPayload, null, 2)}
-                </pre>
-              </>
-            ) : <Empty description="暂无详情内容" />}
-          </Modal>
+              </section>
+
+              <section className="cq-o5-overview-section">
+                <div className="cq-o5-overview-section-head">
+                  <div><h3><RobotOutlined /> 智能体知识概览</h3><p>按当前有效绑定关系展示每个智能体实际可使用的知识库，不在此处重复提供授权配置。</p></div>
+                  <Input allowClear prefix={<SearchOutlined />} placeholder="搜索智能体或知识库名称" value={keyword} onChange={event => setKeyword(event.target.value)} style={{ width: 260 }} />
+                </div>
+                <Table<AgentKnowledgeRow>
+                  rowKey="employee_id"
+                  columns={agentColumns}
+                  dataSource={agentRows}
+                  loading={loading}
+                  pagination={{ pageSize: 8, showSizeChanger: false }}
+                  locale={{ emptyText: <Empty description="当前没有有效的智能体知识库绑定。" /> }}
+                />
+              </section>
+
+              <section className="cq-o5-governance-strip">
+                <div><span>待处理加工任务</span><strong>{loading ? '—' : pendingJobs}</strong></div>
+                <div><span>加工失败文档</span><strong className={failedDocuments ? 'is-warning' : ''}>{loading ? '—' : failedDocuments}</strong></div>
+                <div><span>可检索覆盖</span><strong>{loading || !totalDocuments ? '—' : `${Math.round(readyDocuments / totalDocuments * 100)}%`}</strong></div>
+                <Button onClick={() => navigate(`/knowledge/${encodeURIComponent(scene.id)}/jobs`)}>查看加工任务</Button>
+              </section>
+            </>
+          ) : (
+            <Card loading={loading}><Empty description="尚未初始化固定知识场景；导入智能体后系统会自动创建。" /></Card>
+          )}
         </>
       )}
     </div>
