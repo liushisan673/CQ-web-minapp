@@ -954,6 +954,8 @@ def update_entity(
     knowledge_base_id: str | None = None,
 ) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
+    if not knowledge_base_id:
+        raise O5Error("KNOWLEDGE_BASE_REQUIRED", "编辑图谱实体必须指定知识库", 422)
     entity = _require_entity(db, tenant_id, scene_id, entity_id, knowledge_base_id)
     require_writable_scope(db, tenant_id, scene_id, entity["knowledge_base_id"])
     if entity["status"] in ("merged", "archived"):
@@ -1155,6 +1157,8 @@ def entity_action(
     knowledge_base_id: str | None = None,
 ) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
+    if not knowledge_base_id:
+        raise O5Error("KNOWLEDGE_BASE_REQUIRED", "图谱实体操作必须指定知识库", 422)
     entity = _require_entity(db, tenant_id, scene_id, entity_id, knowledge_base_id)
     require_writable_scope(db, tenant_id, scene_id, entity["knowledge_base_id"])
     action = _validate_action(str((body or {}).get("action") or ""))
@@ -1449,6 +1453,8 @@ def relation_action(
     body: dict[str, Any], knowledge_base_id: str | None = None,
 ) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
+    if not knowledge_base_id:
+        raise O5Error("KNOWLEDGE_BASE_REQUIRED", "图谱关系操作必须指定知识库", 422)
     relation = _require_relation(db, tenant_id, scene_id, relation_id, knowledge_base_id)
     require_writable_scope(db, tenant_id, scene_id, relation["knowledge_base_id"])
     action = _validate_action(str((body or {}).get("action") or ""))
@@ -1579,6 +1585,9 @@ def merge_entities(
     unknown = set(body) - {"target_entity_id", "source_entity_ids", "reason", "metadata", "knowledge_base_id"}
     if unknown:
         raise _invalid(f"不支持字段: {', '.join(sorted(unknown))}")
+    base_id = str(body.get("knowledge_base_id") or "").strip()
+    if not base_id:
+        raise O5Error("KNOWLEDGE_BASE_REQUIRED", "合并图谱实体必须指定知识库", 422)
     target_id = str(body.get("target_entity_id") or "").strip()
     if not target_id:
         raise _invalid("target_entity_id 不能为空", "target_entity_id")
@@ -1786,6 +1795,9 @@ def split_entity(
     }
     if unknown:
         raise _invalid(f"不支持字段: {', '.join(sorted(unknown))}")
+    base_id = str(body.get("knowledge_base_id") or "").strip()
+    if not base_id:
+        raise O5Error("KNOWLEDGE_BASE_REQUIRED", "拆分图谱实体必须指定知识库", 422)
     source_id = str(body.get("entity_id") or body.get("source_entity_id") or "").strip()
     if not source_id:
         raise _invalid("entity_id 不能为空", "entity_id")
