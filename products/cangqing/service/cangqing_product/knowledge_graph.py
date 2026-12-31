@@ -2130,9 +2130,13 @@ def build_structure_graph(
     - 不做语义关系/概念抽取（由后续 Agent 抽取适配器或人工补充）。
     """
     require_scene(db, tenant_id, scene_id)
-    config = get_graph_config(db)
     body = body if isinstance(body, dict) else {}
-    allowed = {"document_ids", "max_entities"}
+    base_id = str(body.get("knowledge_base_id") or "").strip()
+    if not base_id:
+        raise O5Error("KNOWLEDGE_BASE_REQUIRED", "生成教材结构图谱必须选择知识库", 422)
+    require_writable_scope(db, tenant_id, scene_id, base_id)
+    config = get_graph_config(db)
+    allowed = {"document_ids", "max_entities", "knowledge_base_id"}
     unknown = set(body) - allowed
     if unknown:
         raise _invalid(f"不支持字段: {', '.join(sorted(unknown))}")
@@ -2157,14 +2161,18 @@ def build_structure_graph(
     if document_ids:
         doc_where.append(f"d.id IN ({','.join('?' for _ in document_ids)})")
         doc_params.extend(document_ids)
+    doc_where.extend(["a.knowledge_base_id = ?"])
+    doc_params.append(base_id)
     doc_rows = db.query(
-        "SELECT d.id, d.file_name, d.current_version_id, d.asset_id "
-        "FROM knowledge_scene_document d WHERE " + " AND ".join(doc_where) +
+        "SELECT d.id, d.file_name, d.current_version_id, d.asset_id, a.knowledge_base_id "
+        "FROM knowledge_scene_document d JOIN knowledge_asset a ON a.id = d.asset_id AND a.tenant_id = d.tenant_id "
+        "WHERE " + " AND ".join(doc_where) +
         " ORDER BY d.created_at ASC, d.id ASC",
         tuple(doc_params),
     )
     summary = {
         "scene_id": scene_id,
+        "knowledge_base_id": base_id,
         "documents": 0,
         "chapters_created": 0,
         "chapters_skipped": 0,
@@ -2197,8 +2205,8 @@ def build_structure_graph(
         existing = db.query(
             f"SELECT {_ENTITY_COLUMNS} FROM kg_entity "
             "WHERE tenant_id = ? AND scene_id = ? AND entity_type = ? AND canonical_key = ? "
-            "LIMIT 1",
-            (tenant_id, scene_id, entity_type, canonical),
+            "AND asset_id IN (SELECT id FROM knowledge_asset WHERE knowledge_base_id = ?) LIMIT 1",
+            (tenant_id, scene_id, entity_type, canonical, base_id),
         )
         if existing:
             existing_entity = _entity_dict(existing[0])
@@ -2219,6 +2227,7 @@ def build_structure_graph(
         eid = _create_entity_record(
             db, tenant_id, scene_id, actor,
             {
+                "knowledge_base_id": base_id,
                 "name": name,
                 "entity_type": entity_type,
                 "canonical_key": canonical,
