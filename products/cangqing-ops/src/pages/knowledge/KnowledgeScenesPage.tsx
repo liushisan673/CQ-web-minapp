@@ -53,7 +53,9 @@ export default function KnowledgeScenesPage() {
       }
       const result = await knowledgeApi.listScenes({ q: '智能体场景', limit: 20 })
       if (signal?.aborted) return
-      const fixed = (result.items ?? []).find(item => item.scene_key === 'agent-knowledge' || item.name === '智能体场景') ?? null
+      const fixed = (result.items ?? []).find(item => item.scene_key === 'agent-knowledge')
+        ?? (result.items ?? []).find(item => item.name === '智能体场景')
+        ?? null
       setScene(fixed)
       if (!fixed) {
         setBases([])
