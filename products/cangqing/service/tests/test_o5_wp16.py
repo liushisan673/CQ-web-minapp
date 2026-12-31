@@ -520,6 +520,10 @@ def test_wp16_extraction_no_fake_and_manual_lock_protection(env):
     assert int(db.query("SELECT COUNT(*) FROM kg_entity")[0][0] or 0) == 0
 
     # 已配置供应商但未注册适配器 → 任务失败记录 not_integrated，不伪造数据
+    source_asset = assets.create_asset_manual(db, TENANT, scene["id"], "ops-1", {
+        "asset_type": "document", "title": "图谱抽取来源",
+        "knowledge_base_id": _base_id(db, scene["id"]),
+    })
     graph.save_graph_config(
         db, {"enabled": True, "provider": "test-graph-provider", "model": "test-model"},
         actor="ops-1", reason="配置测试供应商",
@@ -527,12 +531,12 @@ def test_wp16_extraction_no_fake_and_manual_lock_protection(env):
     first = graph.enqueue_graph_extract(db, TENANT, scene["id"], "ops-1", {
         "idempotency_key": "run-1", "instructions": "提取物理知识点",
         "knowledge_base_id": _base_id(db, scene["id"]),
-        "source_asset_ids": ["doc-1"],
+        "source_asset_ids": [source_asset["id"]],
     })
     assert first["job_id"] and first["status"] == "pending"
     # 相同幂等键重复入队返回同一任务
     replay = graph.enqueue_graph_extract(db, TENANT, scene["id"], "ops-1", {
-        "idempotency_key": "run-1",
+        "idempotency_key": "run-1", "knowledge_base_id": _base_id(db, scene["id"]),
     })
     assert replay["job_id"] == first["job_id"]
     jobs.run_due_for_tenant(TENANT, db=db, limit=10)
