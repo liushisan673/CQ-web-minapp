@@ -186,7 +186,7 @@ export default function KnowledgeScenesPage() {
   }
 
   return (
-    <div className="cq-ops-page cq-ops-knowledge-page">
+    <div className="cq-ops-page cq-ops-knowledge-page cq-knowledge-scenes">
       <div className="cq-ops-page-header">
         <div className="cq-ops-page-header-left">
           <h2>智能体场景</h2>
