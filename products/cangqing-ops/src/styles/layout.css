@@ -356,3 +356,13 @@
 .cq-ops-line-chart-axis span:first-child{transform:none}
 .cq-ops-line-chart-axis span:last-child{transform:translateX(-100%)}
 @media(max-width:760px){.cq-ops-dashboard-presets{gap:5px}.cq-ops-dashboard-presets>span{flex-basis:100%}.cq-ops-line-chart-svg{height:190px}}
+
+
+/* O1 dashboard · semantic KPI icon accents */
+.cq-ops-dashboard .cq-ops-metric-icon.is-tone-1{background:color-mix(in srgb,var(--cq-chart-1) 14%,transparent);color:var(--cq-chart-1)}
+.cq-ops-dashboard .cq-ops-metric-icon.is-tone-2{background:color-mix(in srgb,var(--cq-chart-2) 16%,transparent);color:var(--cq-chart-2)}
+.cq-ops-dashboard .cq-ops-metric-icon.is-tone-3{background:color-mix(in srgb,var(--cq-chart-3) 14%,transparent);color:var(--cq-chart-3)}
+.cq-ops-dashboard .cq-ops-metric-icon.is-tone-4{background:color-mix(in srgb,var(--cq-chart-4) 18%,transparent);color:var(--cq-chart-4)}
+.cq-ops-dashboard .cq-ops-metric-icon.is-tone-5{background:color-mix(in srgb,var(--cq-chart-5) 15%,transparent);color:var(--cq-chart-5)}
+.cq-ops-dashboard .cq-ops-metric-icon.is-tone-6{background:color-mix(in srgb,var(--cq-chart-6) 15%,transparent);color:var(--cq-chart-6)}
+.cq-ops-dashboard .cq-ops-metric-card.is-unavailable .cq-ops-metric-icon{background:var(--cq-color-bg-subtle);color:var(--cq-color-text-tertiary)}
