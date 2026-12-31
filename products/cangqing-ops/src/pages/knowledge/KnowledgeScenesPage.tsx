@@ -1,7 +1,7 @@
 import '../../styles/knowledge-scenes.css'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Alert, Button, Card, Descriptions, Empty, Input, message, Modal,
+  Alert, Button, Card, Descriptions, Empty, Input, message, Modal, Select,
   Spin, Tag, Typography, Drawer, Space, Tooltip,
 } from 'antd'
 import {
@@ -141,6 +141,26 @@ export default function KnowledgeScenesPage() {
     })
   }
 
+  const moveDocument = async (employeeId: string, documentId: string, folderId?: string) => {
+    try {
+      await agentKnowledgeApi.move(employeeId, documentId, folderId)
+      message.success('文件目录已更新')
+      await refreshAgent(employeeId)
+    } catch (err) { message.error(err instanceof Error ? err.message : '移动文件失败') }
+  }
+
+  const removeFolder = (employeeId: string, folder: AgentKnowledgeFolder) => {
+    Modal.confirm({
+      title: '删除知识目录',
+      content: '确定删除目录“' + folder.name + '”吗？',
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        await agentKnowledgeApi.removeFolder(employeeId, folder.id)
+        message.success('目录已删除')
+        await refreshAgent(employeeId)
+      },
+    })
+  }
   const rebuild = async (employeeId: string) => {
     setBusyAgent(employeeId)
     try {
@@ -224,7 +244,7 @@ export default function KnowledgeScenesPage() {
                 {!sourceError && isExpanded && <div className="cq-knowledge-agent-detail">
                   <div className="cq-knowledge-folder-strip">
                     <Text strong><FolderOpenOutlined /> 知识目录</Text>
-                    {folders.length ? folders.map(folder => <Tag key={folder.id}>{folder.name}</Tag>) : <Text type="secondary">暂无目录</Text>}
+                    {folders.length ? folders.map(folder => <Space key={folder.id} size={4}><Tag>{folder.name}</Tag><Button size="small" type="link" onClick={() => { setUploadTarget({ employeeId: agent.employee_id, folderId: folder.id }); fileInput.current?.click() }}>上传到此目录</Button><Button size="small" type="text" danger icon={<DeleteOutlined />} onClick={() => removeFolder(agent.employee_id, folder)} /></Space>) : <Text type="secondary">暂无目录</Text>}
                   </div>
                   <div className="cq-knowledge-doc-head"><Text strong>文件列表</Text><Text type="secondary">显示该智能体知识空间内的文件和加工状态</Text></div>
                   {documents.length ? <div className="cq-knowledge-document-list">
@@ -236,6 +256,7 @@ export default function KnowledgeScenesPage() {
                       </div>
                       {statusLabel(doc.ingest_status)}
                       <Space size={4}>
+                        <Select size="small" allowClear value={doc.folder_id || undefined} placeholder="移动到目录" style={{ width: 132 }} options={folders.map(folder => ({ value: folder.id, label: folder.name }))} onChange={value => void moveDocument(agent.employee_id, doc.id, value || undefined)} />
                         <Tooltip title="查看详情"><Button type="text" size="small" icon={<EyeOutlined />} onClick={() => void openDetail(agent.employee_id, doc)} /></Tooltip>
                         <Tooltip title="下载原文件"><Button type="text" size="small" icon={<DownloadOutlined />} onClick={() => window.open(agentKnowledgeApi.downloadUrl(agent.employee_id, doc.id), '_blank', 'noopener,noreferrer')} /></Tooltip>
                         <Tooltip title="删除"><Button danger type="text" size="small" icon={<DeleteOutlined />} onClick={() => removeDocument(agent.employee_id, doc)} /></Tooltip>
@@ -267,7 +288,7 @@ export default function KnowledgeScenesPage() {
     </Drawer>
 
     <Drawer title="检索配置与测试" width={560} open={!!retrieval} onClose={() => { setRetrieval(null); setTestResult(null) }}>
-      {retrieval?.data ? <><Paragraph type="secondary">当前配置只读展示；检索测试调用现有知识检索测试接口。</Paragraph>
+      {retrieval?.data ? <><Paragraph type="secondary">当前底层检索配置由既有服务全局共享，并非独立知识库级配置；此处仅展示实际配置并提供连通性测试。</Paragraph>
         <Descriptions bordered column={1} size="small">
           {Object.entries(retrieval.data).map(([key, value]) => <Descriptions.Item key={key} label={key}>{typeof value === 'object' ? JSON.stringify(value) : String(value ?? '—')}</Descriptions.Item>)}
         </Descriptions>
