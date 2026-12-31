@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import uuid
@@ -197,6 +198,92 @@ def create_ops_agents_router(
                 'INSERT INTO o5_scene_agent_binding(tenant_id,scene_id,employee_id,knowledge_access_mode,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(tenant_id,scene_id,employee_id) DO NOTHING',
                 (tenant, scene_id, employee_id, 'legacy', 'active', now, now),
             )
+
+        _ensure_native_agent_knowledge_scope(employee_id, display_name)
+
+    def _ensure_native_agent_knowledge_scope(employee_id: str, display_name: str = '') -> None:
+        """在 O5 原生知识域创建固定场景、智能体专属知识库和身份绑定。
+
+        该逻辑位于产品运营层；不修改 Core/Kernel。旧员工知识库继续保留，
+        Agent 使用显式 hybrid 模式兼容既有场景包知识与新 O5 文档。
+        """
+        employee_id = str(employee_id or '').strip()
+        if not employee_id:
+            return
+        from cangqing_product import knowledge_runtime, knowledge_scenes
+
+        now = datetime.now(timezone.utc).isoformat()
+        scene_key = 'agent-knowledge'
+        with _ops_db() as db:
+            scene_rows = db.query(
+                'SELECT id FROM knowledge_scene WHERE tenant_id=? AND scene_key=? LIMIT 1',
+                (tenant, scene_key),
+            )
+            if scene_rows:
+                scene_id = str(scene_rows[0][0])
+            else:
+                scene = knowledge_scenes.create_scene(
+                    db,
+                    tenant,
+                    'system:agent-knowledge-sync',
+                    {
+                        'scene_key': scene_key,
+                        'name': '智能体场景',
+                        'description': '全平台智能体共用的固定知识场景；每个智能体自动拥有独立知识库。',
+                        'scene_type': 'education',
+                        'metadata_schema': {'fields': []},
+                        'retrieval_config': {},
+                    },
+                )
+                scene_id = str(scene['id'])
+            db.execute(
+                "UPDATE knowledge_scene SET status='active',updated_by=?,updated_at=? WHERE tenant_id=? AND id=?",
+                ('system:agent-knowledge-sync', now, tenant, scene_id),
+            )
+
+            base_key = 'agent-' + hashlib.sha256(employee_id.encode('utf-8')).hexdigest()[:24]
+            base_rows = db.query(
+                'SELECT id FROM knowledge_base WHERE tenant_id=? AND scene_id=? AND base_key=? LIMIT 1',
+                (tenant, scene_id, base_key),
+            )
+            agent_name = str(display_name or employee_id).strip()[:100]
+            if base_rows:
+                base_id = str(base_rows[0][0])
+                db.execute(
+                    'UPDATE knowledge_base SET name=?,description=?,status=\'active\',updated_by=?,updated_at=? WHERE tenant_id=? AND scene_id=? AND id=?',
+                    (agent_name, '智能体场景包知识与该智能体专属教育知识资产', 'system:agent-knowledge-sync', now, tenant, scene_id, base_id),
+                )
+            else:
+                base = knowledge_scenes.create_base(
+                    db,
+                    tenant,
+                    'system:agent-knowledge-sync',
+                    scene_id,
+                    {
+                        'base_key': base_key,
+                        'name': agent_name,
+                        'description': '智能体场景包知识与该智能体专属教育知识资产',
+                        'base_type': 'document',
+                    },
+                )
+                base_id = str(base['id'])
+
+            profile = json.dumps({'knowledge_base_ids': [base_id]}, ensure_ascii=False)
+            binding = db.query(
+                'SELECT id FROM knowledge_scene_agent_binding WHERE tenant_id=? AND scene_id=? AND employee_id=? LIMIT 1',
+                (tenant, scene_id, employee_id),
+            )
+            if binding:
+                db.execute(
+                    "UPDATE knowledge_scene_agent_binding SET status='active',access_mode='read',retrieval_profile=?,revoked_at=NULL,revoked_by=NULL WHERE tenant_id=? AND id=?",
+                    (profile, tenant, str(binding[0][0])),
+                )
+            else:
+                db.execute(
+                    'INSERT INTO knowledge_scene_agent_binding(id,tenant_id,scene_id,employee_id,access_mode,status,retrieval_profile,created_by,created_at) VALUES(?,?,?,?,?,\'active\',?,?,?)',
+                    (knowledge_scenes.new_id(), tenant, scene_id, employee_id, 'read', profile, 'system:agent-knowledge-sync', now),
+                )
+            knowledge_runtime.set_employee_access_mode(db, tenant, employee_id, 'hybrid')
 
     async def _ensure_pack_knowledge_folder(employee_id: str, actor: str) -> None:
         """在产品层把场景包来源文档归入固定的智能体标准知识目录。"""
