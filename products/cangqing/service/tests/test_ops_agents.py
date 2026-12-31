@@ -478,6 +478,11 @@ async def test_ops_agent_knowledge_routes_forward_scoped_payloads_and_permission
             json={"base_key": "manual-extra", "name": "手动额外知识库", "base_type": "document"},
         )
         assert manual_base.status_code == 409
+        manual_binding = await client.post(
+            f"/api/ops/knowledge/scenes/{native_scenes[0][0]}/agent-bindings",
+            json={"employee_id": "uploaded-agent", "access_mode": "read", "retrieval_profile": {}},
+        )
+        assert manual_binding.status_code == 409
 
         assert any(call["path"] == "/knowledge/folders" and call["method"] == "POST" for call in calls)
         assert any(call["path"] == "/knowledge/documents/doc1/move" for call in calls)
