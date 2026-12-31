@@ -49,7 +49,7 @@ def _record_db_duration(duration_ms: float) -> None:
     _metrics_module().record_db_duration(duration_ms)
 
 #: 迁移版本（与 deploy/migrations 文件名前缀对应）
-CURRENT_VERSION = "079"
+CURRENT_VERSION = "080"
 
 _DEFAULT_DATA_DIR = Path(os.environ.get("CQ_DATA_DIR", "data"))
 
@@ -201,6 +201,10 @@ TABLES = [
     "payment_reconciliation_diff",
     "billing_payment_channel",
     "user_checkin",
+    "o5_knowledge_scene",
+    "o5_knowledge_base",
+    "o5_scene_knowledge_base",
+    "o5_scene_agent_binding",
 ]
 
 

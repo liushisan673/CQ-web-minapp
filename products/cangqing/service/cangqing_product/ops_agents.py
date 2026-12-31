@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import json
 import os
+import uuid
+from datetime import datetime, timezone
 from urllib.parse import quote, unquote
 
 import httpx
@@ -586,5 +588,155 @@ def create_ops_agents_router(
             action="ops.agent.skill_market_list",
             target_type="ops_skill",
         )
+
+
+    # ------------------------------------------------------- O5 知识场景管理
+    def _o5_now() -> str:
+        return datetime.now(timezone.utc).isoformat()
+
+    def _o5_error(status: int, detail: str) -> JSONResponse:
+        return JSONResponse({"detail": detail}, status_code=status)
+
+    @router.get("/api/ops/knowledge/scenes")
+    async def list_knowledge_scenes(request: Request) -> Response:
+        account, error = _require_ops(request, "ops.knowledge.read")
+        if error is not None:
+            return error
+        try:
+            with _ops_db() as db:
+                rows = db.query(
+                    "SELECT s.scene_id,s.name,s.description,s.status,s.created_at,s.updated_at,"
+                    "(SELECT COUNT(*) FROM o5_scene_knowledge_base b WHERE b.tenant_id=s.tenant_id AND b.scene_id=s.scene_id),"
+                    "(SELECT COUNT(*) FROM o5_scene_agent_binding a WHERE a.tenant_id=s.tenant_id AND a.scene_id=s.scene_id AND a.status='active') "
+                    "FROM o5_knowledge_scene s WHERE s.tenant_id=? ORDER BY s.updated_at DESC,s.scene_id",
+                    (tenant,),
+                )
+            return JSONResponse({"items":[{"scene_id":str(r[0]),"name":str(r[1]),"description":str(r[2] or ""),"status":str(r[3]),"created_at":str(r[4]),"updated_at":str(r[5]),"knowledge_base_count":int(r[6]),"agent_count":int(r[7])} for r in rows]})
+        except Exception:
+            return _o5_error(500, "知识场景读取失败")
+
+    @router.post("/api/ops/knowledge/scenes")
+    async def create_knowledge_scene(request: Request) -> Response:
+        account, error = _require_ops(request, "ops.knowledge.manage")
+        if error is not None:
+            return error
+        try:
+            body = await request.json()
+            name = str(body.get("name") or "").strip()
+            description = str(body.get("description") or "").strip()
+            if not name or len(name) > 80 or len(description) > 500:
+                return _o5_error(422, "场景名称必填且不超过 80 字，描述不超过 500 字")
+            scene_id, now = uuid.uuid4().hex, _o5_now()
+            with _ops_db() as db:
+                db.execute("INSERT INTO o5_knowledge_scene(scene_id,tenant_id,name,description,status,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",
+                           (scene_id,tenant,name,description,"draft",account["username"],now,now))
+                _audit(db,request,account_id=account["account_id"],account_name=account["username"],action="ops.knowledge.scene_create",target_type="o5_knowledge_scene",target_id=scene_id,after={"name":name})
+            return JSONResponse({"scene_id":scene_id,"name":name,"description":description,"status":"draft"},status_code=201)
+        except Exception as exc:
+            if "unique" in str(exc).lower() or "duplicate" in str(exc).lower():
+                return _o5_error(409, "同名知识场景已存在")
+            return _o5_error(500, "知识场景创建失败")
+
+    @router.get("/api/ops/knowledge/scenes/{scene_id}")
+    async def get_knowledge_scene(request: Request, scene_id: str) -> Response:
+        account, error = _require_ops(request, "ops.knowledge.read")
+        if error is not None:
+            return error
+        with _ops_db() as db:
+            rows = db.query("SELECT scene_id,name,description,status,created_at,updated_at FROM o5_knowledge_scene WHERE tenant_id=? AND scene_id=?",(tenant,scene_id))
+            if not rows:
+                return _o5_error(404,"知识场景不存在")
+            kb = db.query("SELECT k.knowledge_base_id,k.name,k.description,k.storage_scope,k.owner_employee_id,k.status FROM o5_knowledge_base k JOIN o5_scene_knowledge_base x ON x.tenant_id=k.tenant_id AND x.knowledge_base_id=k.knowledge_base_id WHERE x.tenant_id=? AND x.scene_id=? ORDER BY k.name",(tenant,scene_id))
+            agents = db.query("SELECT employee_id,knowledge_access_mode,status FROM o5_scene_agent_binding WHERE tenant_id=? AND scene_id=? ORDER BY employee_id",(tenant,scene_id))
+        r=rows[0]
+        return JSONResponse({"scene":{"scene_id":str(r[0]),"name":str(r[1]),"description":str(r[2] or ""),"status":str(r[3]),"created_at":str(r[4]),"updated_at":str(r[5])},"knowledge_bases":[{"knowledge_base_id":str(x[0]),"name":str(x[1]),"description":str(x[2] or ""),"storage_scope":str(x[3]),"owner_employee_id":str(x[4] or ""),"status":str(x[5])} for x in kb],"agents":[{"employee_id":str(x[0]),"knowledge_access_mode":str(x[1]),"status":str(x[2])} for x in agents]})
+
+    @router.put("/api/ops/knowledge/scenes/{scene_id}/knowledge-bases")
+    async def set_scene_knowledge_bases(request: Request, scene_id: str) -> Response:
+        account, error = _require_ops(request, "ops.knowledge.manage")
+        if error is not None:
+            return error
+        try:
+            body=await request.json()
+            ids=body.get("knowledge_base_ids",[])
+            if not isinstance(ids,list) or len(ids)>100 or any(not isinstance(x,str) or not x.strip() for x in ids):
+                return _o5_error(422,"knowledge_base_ids 格式无效")
+            ids=list(dict.fromkeys(x.strip() for x in ids))
+            now=_o5_now()
+            with _ops_db() as db:
+                if not db.query("SELECT 1 FROM o5_knowledge_scene WHERE tenant_id=? AND scene_id=?",(tenant,scene_id)):
+                    return _o5_error(404,"知识场景不存在")
+                if ids:
+                    marks=",".join("?" for _ in ids)
+                    found=db.query(f"SELECT knowledge_base_id FROM o5_knowledge_base WHERE tenant_id=? AND knowledge_base_id IN ({marks})",(tenant,*ids))
+                    if len(found)!=len(ids):
+                        return _o5_error(404,"部分知识库不存在")
+                db.execute("DELETE FROM o5_scene_knowledge_base WHERE tenant_id=? AND scene_id=?",(tenant,scene_id))
+                for kb_id in ids:
+                    db.execute("INSERT INTO o5_scene_knowledge_base(tenant_id,scene_id,knowledge_base_id,created_at) VALUES(?,?,?,?)",(tenant,scene_id,kb_id,now))
+                db.execute("UPDATE o5_knowledge_scene SET updated_at=? WHERE tenant_id=? AND scene_id=?",(now,tenant,scene_id))
+                _audit(db,request,account_id=account["account_id"],account_name=account["username"],action="ops.knowledge.scene_knowledge_bases_set",target_type="o5_knowledge_scene",target_id=scene_id,after={"knowledge_base_ids":ids})
+            return JSONResponse({"scene_id":scene_id,"knowledge_base_ids":ids})
+        except Exception:
+            return _o5_error(500,"场景知识库关联失败")
+
+    @router.put("/api/ops/knowledge/scenes/{scene_id}/agents")
+    async def set_scene_agents(request: Request, scene_id: str) -> Response:
+        account, error = _require_ops(request, "ops.knowledge.manage")
+        if error is not None:
+            return error
+        try:
+            body=await request.json()
+            items=body.get("agents",[])
+            if not isinstance(items,list) or len(items)>200:
+                return _o5_error(422,"agents 格式无效")
+            clean=[]
+            for item in items:
+                if not isinstance(item,dict): return _o5_error(422,"智能体授权项格式无效")
+                employee_id=str(item.get("employee_id") or "").strip()
+                mode=str(item.get("knowledge_access_mode") or "scene")
+                if not employee_id or mode not in ("legacy","scene","hybrid"): return _o5_error(422,"智能体或知识访问模式无效")
+                clean.append((employee_id,mode))
+            clean=list({x[0]:x for x in clean}.values())
+            now=_o5_now()
+            with _ops_db() as db:
+                if not db.query("SELECT 1 FROM o5_knowledge_scene WHERE tenant_id=? AND scene_id=?",(tenant,scene_id)):
+                    return _o5_error(404,"知识场景不存在")
+                db.execute("DELETE FROM o5_scene_agent_binding WHERE tenant_id=? AND scene_id=?",(tenant,scene_id))
+                for employee_id,mode in clean:
+                    db.execute("INSERT INTO o5_scene_agent_binding(tenant_id,scene_id,employee_id,knowledge_access_mode,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?)",(tenant,scene_id,employee_id,mode,"active",now,now))
+                db.execute("UPDATE o5_knowledge_scene SET updated_at=? WHERE tenant_id=? AND scene_id=?",(now,tenant,scene_id))
+                _audit(db,request,account_id=account["account_id"],account_name=account["username"],action="ops.knowledge.scene_agents_set",target_type="o5_knowledge_scene",target_id=scene_id,after={"agents":[{"employee_id":x[0],"knowledge_access_mode":x[1]} for x in clean]})
+            return JSONResponse({"scene_id":scene_id,"agents":[{"employee_id":x[0],"knowledge_access_mode":x[1]} for x in clean]})
+        except Exception:
+            return _o5_error(500,"智能体授权更新失败")
+
+    @router.get("/api/ops/knowledge/bases")
+    async def list_knowledge_bases(request: Request) -> Response:
+        account,error=_require_ops(request,"ops.knowledge.read")
+        if error is not None: return error
+        with _ops_db() as db:
+            rows=db.query("SELECT knowledge_base_id,name,description,storage_scope,owner_employee_id,status,created_at,updated_at FROM o5_knowledge_base WHERE tenant_id=? ORDER BY updated_at DESC,name",(tenant,))
+        return JSONResponse({"items":[{"knowledge_base_id":str(r[0]),"name":str(r[1]),"description":str(r[2] or ""),"storage_scope":str(r[3]),"owner_employee_id":str(r[4] or ""),"status":str(r[5]),"created_at":str(r[6]),"updated_at":str(r[7])} for r in rows]})
+
+    @router.post("/api/ops/knowledge/bases")
+    async def create_knowledge_base(request: Request) -> Response:
+        account,error=_require_ops(request,"ops.knowledge.manage")
+        if error is not None: return error
+        try:
+            body=await request.json()
+            name=str(body.get("name") or "").strip()
+            description=str(body.get("description") or "").strip()
+            scope=str(body.get("storage_scope") or "employee_legacy")
+            owner=str(body.get("owner_employee_id") or "").strip()
+            if not name or len(name)>80 or scope not in ("employee_legacy","dedicated") or (scope=="employee_legacy" and not owner):
+                return _o5_error(422,"知识库名称、存储范围或所属智能体无效")
+            kb_id,now=uuid.uuid4().hex,_o5_now()
+            with _ops_db() as db:
+                db.execute("INSERT INTO o5_knowledge_base(knowledge_base_id,tenant_id,name,description,storage_scope,owner_employee_id,status,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)",(kb_id,tenant,name,description,scope,owner,"active",account["username"],now,now))
+                _audit(db,request,account_id=account["account_id"],account_name=account["username"],action="ops.knowledge.base_create",target_type="o5_knowledge_base",target_id=kb_id,after={"name":name,"storage_scope":scope,"owner_employee_id":owner})
+            return JSONResponse({"knowledge_base_id":kb_id,"name":name,"description":description,"storage_scope":scope,"owner_employee_id":owner,"status":"active"},status_code=201)
+        except Exception:
+            return _o5_error(500,"知识库创建失败")
 
     return router
