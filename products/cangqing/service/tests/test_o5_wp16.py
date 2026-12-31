@@ -230,7 +230,7 @@ def test_wp16_migration_config_entity_relation_crud_and_isolation(env):
         "asset_type": "document", "title": "来源教材", "knowledge_base_id": _base_id(db, scene["id"]),
     })
     ev_entity = graph.add_evidence(db, TENANT, scene["id"], "ops-1", {
-        "entity_id": entity_id, "source_asset_id": source_asset["id"], "source_type": "document",
+        "entity_id": entity_id, "source_asset_id": source_asset["id"], "source_type": "document", "knowledge_base_id": _base_id(db, scene["id"]),
         "page_start": 5, "chapter_path": "第一章/浮力", "quote": "浮力来源证据",
         "extractor": "manual",
     })
