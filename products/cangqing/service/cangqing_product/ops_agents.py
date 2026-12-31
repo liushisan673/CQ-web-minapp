@@ -191,6 +191,67 @@ def create_ops_agents_router(
                 (tenant, scene_id, employee_id, 'legacy', 'active', now, now),
             )
 
+    async def _ensure_pack_knowledge_folder(employee_id: str) -> None:
+        """在产品层把场景包来源文档归入固定的智能体标准知识目录。"""
+        employee_id = str(employee_id or '').strip()
+        if not employee_id:
+            return
+        headers = {
+            'x-cq-user': 'ops-o5-sync',
+            'x-cq-role': 'admin',
+            'x-cq-tenant-id': tenant,
+        }
+        try:
+            async with httpx.AsyncClient(
+                base_url=base_url.rstrip('/'), transport=kernel_transport,
+                timeout=60.0, trust_env=False,
+            ) as client:
+                response = await client.get(
+                    '/knowledge/documents', params={'employee_id': employee_id, 'page': 1, 'page_size': 100}, headers=headers
+                )
+                if response.status_code >= 400:
+                    return
+                payload = response.json()
+                documents = payload.get('items', []) if isinstance(payload, dict) else []
+                pack_documents = [
+                    item for item in documents
+                    if isinstance(item, dict) and str(item.get('source') or '').lower() in {'pack', 'scene_pack', 'agent_pack'}
+                ]
+                if not pack_documents:
+                    return
+                folder_response = await client.get(
+                    '/knowledge/folders', params={'employee_id': employee_id}, headers=headers
+                )
+                if folder_response.status_code >= 400:
+                    return
+                folders_payload = folder_response.json()
+                folders = folders_payload.get('items', []) if isinstance(folders_payload, dict) else []
+                folder = next((item for item in folders if isinstance(item, dict) and item.get('name') == '智能体标准知识'), None)
+                if folder is None:
+                    created = await client.post(
+                        '/knowledge/folders',
+                        json={'employee_id': employee_id, 'name': '智能体标准知识', 'parent_id': None},
+                        headers=headers,
+                    )
+                    if created.status_code >= 400:
+                        return
+                    created_payload = created.json()
+                    folder = created_payload.get('folder') if isinstance(created_payload, dict) else None
+                folder_id = str((folder or {}).get('id') or '')
+                if not folder_id:
+                    return
+                for document in pack_documents:
+                    doc_id = str(document.get('id') or '')
+                    if not doc_id or str(document.get('folder_id') or '') == folder_id:
+                        continue
+                    await client.post(
+                        f'/knowledge/documents/{_quote(doc_id)}/move',
+                        json={'employee_id': employee_id, 'folder_id': folder_id},
+                        headers=headers,
+                    )
+        except (httpx.HTTPError, ValueError, TypeError):
+            return
+
     def _ensure_agent_metadata_from_response(response: Response) -> None:
         if response.status_code >= 400:
             return
@@ -200,7 +261,8 @@ def create_ops_agents_router(
             if isinstance(items, list):
                 for item in items:
                     if isinstance(item, dict):
-                        _ensure_agent_knowledge_scope(str(item.get('employee_id') or ''), str(item.get('display_name') or item.get('name') or ''))
+                        employee_id = str(item.get('employee_id') or '')
+                        _ensure_agent_knowledge_scope(employee_id, str(item.get('display_name') or item.get('name') or ''))
                 return
             employee = payload.get('employee') if isinstance(payload, dict) else None
             if isinstance(employee, dict):
@@ -220,6 +282,13 @@ def create_ops_agents_router(
             target_type="ops_knowledge",
         )
         _ensure_agent_metadata_from_response(response)
+        try:
+            payload = json.loads(response.body or b'{}')
+            for item in payload.get('items', []) if isinstance(payload, dict) else []:
+                if isinstance(item, dict):
+                    await _ensure_pack_knowledge_folder(str(item.get('employee_id') or ''))
+        except (ValueError, TypeError):
+            pass
         return response
 
     # ------------------------------------------------------- 智能体（员工）
