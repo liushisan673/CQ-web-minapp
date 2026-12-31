@@ -497,6 +497,7 @@ export default function SceneExams({
 
   // ------------------------------------------------------------ 试卷创建/编辑
   function openCreatePaper() {
+    if (!activeBaseId) { message.warning('请先选择一个知识库'); return }
     setPaperEditing(null)
     paperForm.resetFields()
     paperForm.setFieldsValue({
@@ -596,6 +597,7 @@ export default function SceneExams({
 
   // ------------------------------------------------------------ 试题创建/编辑
   function openCreateQuestion(prefillPaperId?: string) {
+    if (!activeBaseId) { message.warning('请先选择一个知识库'); return }
     setQuestionEditing(null)
     questionForm.resetFields()
     questionForm.setFieldsValue({
@@ -738,6 +740,7 @@ export default function SceneExams({
 
   // ------------------------------------------------------------ 导入
   function openImport(paperId?: string) {
+    if (!activeBaseId) { message.warning('请先选择一个知识库'); return }
     importForm.resetFields()
     importForm.setFieldsValue({
       paper_id: paperId || undefined,
@@ -920,7 +923,7 @@ export default function SceneExams({
       render: (_v, row) => (
         <Space size={4}>
           <Button size="small" onClick={() => void loadPaperDetail(row.id)}>详情</Button>
-          {canManage && row.status === 'draft' && (
+          {canManageBase && row.status === 'draft' && (
             <Button size="small" icon={<EditOutlined />} onClick={() => openEditPaper(row)}>
               编辑
             </Button>
@@ -1015,6 +1018,31 @@ export default function SceneExams({
 
   return (
     <div className="cq-ops-stack">
+      {!baseId && (
+        <Card size="small" className="cq-ops-filter-bar">
+          <Space wrap>
+            <span className="cq-ops-muted">当前知识库</span>
+            <Select
+              value={selectedBaseId ?? bases[0]?.id ?? '__all__'}
+              style={{ minWidth: 240 }}
+              options={[
+                { value: '__all__', label: '全部知识库（只读总览）' },
+                ...bases.map((base) => ({ value: base.id, label: base.name })),
+              ]}
+              onChange={(value) => setSelectedBaseId(value)}
+            />
+            {!activeBaseId && <Tag color="warning">只读</Tag>}
+          </Space>
+        </Card>
+      )}
+      {!activeBaseId && (
+        <Alert
+          type="info"
+          showIcon
+          message="当前为跨知识库总览，仅支持查看"
+          description="选择一个具体知识库后，才能创建、编辑、导入、上传、审核和发布试卷与试题。"
+        />
+      )}
       <div className="cq-ops-stat-grid cq-ops-kpi-grid">
         {configSummary.map((item) => (
           <Card key={item.label}>
@@ -1098,7 +1126,7 @@ export default function SceneExams({
                       <Button icon={<ReloadOutlined />} onClick={() => void Promise.all([loadPapers(), loadMeta()])}>
                         刷新
                       </Button>
-                      {canManage && (
+                      {canManageBase && (
                         <Button type="primary" icon={<PlusOutlined />} onClick={openCreatePaper}>
                           新建试卷
                         </Button>
@@ -1194,7 +1222,7 @@ export default function SceneExams({
                       <Button icon={<ReloadOutlined />} onClick={() => void Promise.all([loadQuestions(), loadMeta()])}>
                         刷新
                       </Button>
-                      {canManage && (
+                      {canManageBase && (
                         <>
                           <Button icon={<UploadOutlined />} onClick={() => openImport()}>
                             批量导入
@@ -1358,7 +1386,7 @@ export default function SceneExams({
               />
               <Space style={{ marginTop: 10 }}>
                 <Button disabled>自动抽题（暂未开通）</Button>
-                {canManage && (
+                {canManageBase && (
                   <>
                     <Button icon={<UploadOutlined />} onClick={() => openImport(paperDetail.id)}>
                       导入结构化试题
@@ -1684,7 +1712,7 @@ export default function SceneExams({
               </Space>
               <QuestionActionButtons
                 question={questionDetail}
-                canManage={canManage}
+                canManage={canManageBase}
                 onAction={runQuestionAction}
               />
             </Card>
