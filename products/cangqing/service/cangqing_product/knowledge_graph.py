@@ -1261,6 +1261,8 @@ def update_relation(
         raise O5Error("KG_RELATION_IMMUTABLE", "已归档关系不可编辑", 409)
     config = get_graph_config(db)
     fields = _parse_relation_payload(body, config, current=relation)
+    if fields.get("knowledge_base_id") and fields["knowledge_base_id"] != relation["knowledge_base_id"]:
+        raise O5Error("KNOWLEDGE_ASSET_SCOPE_MISMATCH", "图谱关系不能移动到其他知识库", 409)
     source, target = _validate_relation_entities(
         db, tenant_id, scene_id, fields["source_entity_id"], fields["target_entity_id"],
     )
