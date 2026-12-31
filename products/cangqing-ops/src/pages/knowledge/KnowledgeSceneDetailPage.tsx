@@ -1742,7 +1742,6 @@ function SceneSettings({ scene, bases, reloadAll }: {
   const [baseConfig, setBaseConfig] = useState<RetrievalConfigResponse | null>(null)
   const [baseConfigText, setBaseConfigText] = useState('')
   const [loading, setLoading] = useState(false)
-  const [editForm] = Form.useForm<{ name: string; description?: string; icon?: string }>()
 
   const loadSchema = useCallback(async () => {
     setLoading(true)
@@ -1768,7 +1767,6 @@ function SceneSettings({ scene, bases, reloadAll }: {
   }, [scene.id, message])
 
   useEffect(() => {
-    editForm.setFieldsValue({ name: scene.name, description: scene.description, icon: scene.icon })
     void loadSchema()
     void loadConfig()
   }, [scene.id]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -1810,37 +1808,18 @@ function SceneSettings({ scene, bases, reloadAll }: {
 
   return (
     <div className="cq-ops-stack">
-      <Card title="场景基础信息">
-        <Form
-          form={editForm}
-          layout="vertical"
-          onFinish={async (values) => {
-            try {
-              await knowledgeApi.updateScene(scene.id, {
-                name: values.name.trim(),
-                description: values.description || '',
-                icon: values.icon || '',
-              })
-              message.success('场景基础信息已更新')
-              reloadAll()
-            } catch (err) {
-              message.error(errorMessage(err, '保存失败'))
-            }
-          }}
-        >
-          <div className="cq-ops-form-grid">
-            <Form.Item name="name" label="名称" rules={[{ required: true, message: '请输入名称' }]}>
-              <Input maxLength={100} />
-            </Form.Item>
-            <Form.Item name="icon" label="图标 key">
-              <Input maxLength={64} />
-            </Form.Item>
-          </div>
-          <Form.Item name="description" label="说明">
-            <Input.TextArea rows={2} maxLength={2000} />
-          </Form.Item>
-          <Button type="primary" htmlType="submit">保存基础信息</Button>
-        </Form>
+      <Card title="场景基础信息（系统固定）">
+        <Descriptions
+          column={2}
+          items={[
+            { key: 'name', label: '场景名称', children: scene.name },
+            { key: 'key', label: '场景标识', children: <span className="cq-ops-code">{scene.scene_key}</span> },
+            { key: 'status', label: '运行状态', children: sceneStatusTag(scene.status) },
+            { key: 'type', label: '场景类型', children: scene.scene_type === 'education' ? '教育知识场景' : scene.scene_type },
+            { key: 'description', label: '说明', span: 2, children: scene.description || '—' },
+          ]}
+        />
+        <div className="cq-ops-page-desc">固定场景由平台维护，不支持重命名、停用或归档；知识库随智能体自动创建与绑定。</div>
       </Card>
 
       <Card
