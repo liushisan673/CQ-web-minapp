@@ -384,6 +384,9 @@ export default function SceneGraph({
   const graphRequestId = useRef(0)
   const entityDetailRequestId = useRef(0)
   const relationDetailRequestId = useRef(0)
+  const entityListRequestId = useRef(0)
+  const relationListRequestId = useRef(0)
+  const extractListRequestId = useRef(0)
   const [selectedEntityId, setSelectedEntityId] = useState('')
 
   const [entityModalOpen, setEntityModalOpen] = useState(false)
@@ -447,6 +450,7 @@ export default function SceneGraph({
   }, [sceneId, activeBaseId, message])
 
   const loadEntities = useCallback(async () => {
+    const requestId = ++entityListRequestId.current
     setEntityLoading(true)
     try {
       const data = await knowledgeApi.listGraphEntities(sceneId, {
@@ -459,16 +463,18 @@ export default function SceneGraph({
         limit: pageSize,
         offset: Math.max(0, (entityPage - 1) * pageSize),
       })
+      if (requestId !== entityListRequestId.current) return
       setEntityItems(data.items ?? [])
       setEntityTotal(data.page?.total ?? data.items?.length ?? 0)
     } catch (err) {
-      message.error(errorMessage(err, '加载图谱实体失败'))
+      if (requestId === entityListRequestId.current) message.error(errorMessage(err, '加载图谱实体失败'))
     } finally {
-      setEntityLoading(false)
+      if (requestId === entityListRequestId.current) setEntityLoading(false)
     }
   }, [sceneId, activeBaseId, filters, entityPage, message])
 
   const loadRelations = useCallback(async () => {
+    const requestId = ++relationListRequestId.current
     setRelationLoading(true)
     try {
       const data = await knowledgeApi.listGraphRelations(sceneId, {
@@ -479,23 +485,27 @@ export default function SceneGraph({
         limit: pageSize,
         offset: Math.max(0, (relationPage - 1) * pageSize),
       })
+      if (requestId !== relationListRequestId.current) return
       setRelationItems(data.items ?? [])
       setRelationTotal(data.page?.total ?? data.items?.length ?? 0)
     } catch (err) {
-      message.error(errorMessage(err, '加载图谱关系失败'))
+      if (requestId === relationListRequestId.current) message.error(errorMessage(err, '加载图谱关系失败'))
     } finally {
-      setRelationLoading(false)
+      if (requestId === relationListRequestId.current) setRelationLoading(false)
     }
   }, [sceneId, activeBaseId, relationFilters, relationPage, message])
 
   const loadExtractJobs = useCallback(async () => {
+    const requestId = ++extractListRequestId.current
     setExtractLoading(true)
     try {
-      setExtractJobs(await knowledgeApi.listGraphExtracts(sceneId, 20, activeBaseId))
+      const data = await knowledgeApi.listGraphExtracts(sceneId, 20, activeBaseId)
+      if (requestId !== extractListRequestId.current) return
+      setExtractJobs(data)
     } catch (err) {
-      message.error(errorMessage(err, '加载图谱抽取任务失败'))
+      if (requestId === extractListRequestId.current) message.error(errorMessage(err, '加载图谱抽取任务失败'))
     } finally {
-      setExtractLoading(false)
+      if (requestId === extractListRequestId.current) setExtractLoading(false)
     }
   }, [sceneId, activeBaseId, message])
 
@@ -511,11 +521,17 @@ export default function SceneGraph({
     graphRequestId.current += 1
     entityDetailRequestId.current += 1
     relationDetailRequestId.current += 1
+    entityListRequestId.current += 1
+    relationListRequestId.current += 1
+    extractListRequestId.current += 1
     setGraphView({ nodes: [], edges: [] })
     setEntityItems([])
     setEntityTotal(0)
+    setEntityLoading(false)
     setRelationItems([])
     setRelationTotal(0)
+    setRelationLoading(false)
+    setExtractLoading(false)
     setEntityOptions([])
     setExtractJobs([])
     setSelectedEntityId('')
