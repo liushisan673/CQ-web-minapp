@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Alert, App, Button, Card, Empty, Input, Modal, Space, Spin, Statistic, Table, Tag, Tooltip } from 'antd'
+import { Alert, App, Button, Card, Descriptions, Empty, Input, Modal, Space, Spin, Statistic, Table, Tag, Tooltip } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { BookOutlined, DownloadOutlined, EyeOutlined, FileTextOutlined, ReloadOutlined, SearchOutlined, RobotOutlined } from '@ant-design/icons'
 import { errorMessage } from '../../api/client'
@@ -290,8 +290,17 @@ export default function KnowledgeScenesPage() {
               locale={{ emptyText: <Empty description="当前没有已同步的智能体知识库" /> }}
             />
           </Card>
-          <Card title="知识管理范围">
-            <div className="cq-ops-page-desc">知识目录、教材、课程标准、题库、图库、知识图谱、文档版本、加工任务、审核发布和检索配置均在固定场景工作空间内统一管理。试卷、题库等是可自由创建的目录与资产类型，不作为固定菜单强制展示。</div>
+          <Card title="场景包文件与知识使用方式">
+            <Descriptions
+              column={1}
+              size="small"
+              items={[
+                { key: 'library', label: '文本知识文件', children: '场景包 knowledge.library 下的 Markdown/TXT 进入原员工知识空间，归入“智能体标准知识”目录；通过 hybrid 检索兼容并在上方展开查看。' },
+                { key: 'attachments', label: 'PDF / Word / Excel / 图片', children: '非文本附件由产品层导入该智能体的 O5 专属知识库，保存在“智能体标准知识”目录，经过解析加工后可检索或由 asset 工具读取。' },
+                { key: 'onboarding', label: '上岗知识', children: 'knowledge.onboarding 写入智能体 official memory，作为运行时官方记忆上下文；它不是普通文件检索条目。' },
+                { key: 'management', label: '教育内容管理', children: '标准知识、教材目录、题库/试卷、图片素材在内容管理中按目录和资产类型组织；知识点与关系在知识图谱中维护，不强制展示独立知识点菜单。' },
+              ]}
+            />
           </Card>
           <Modal
             open={Boolean(legacyDetail)}
