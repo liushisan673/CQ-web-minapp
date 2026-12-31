@@ -1053,7 +1053,7 @@ def process_image(db: Any, tenant_id: str, image_id: str, actor: str = "system")
         "WHERE id = ? AND tenant_id = ? AND scene_id = ?",
         (new_ocr_text, dumps(metadata), actor[:128], now, image_id, tenant_id, scene_id),
     )
-    return get_image_detail(db, tenant_id, scene_id, image_id)
+    return get_image_detail(db, tenant_id, scene_id, image_id, image["knowledge_base_id"])
 
 
 def enqueue_image_process(
@@ -1435,7 +1435,7 @@ def _apply_image_action(
             db, tenant_id, scene_id, image, actor, action, new_status, reason, before,
             {"status": new_status, "review_status": new_review}, now,
         )
-    return _require_image(db, tenant_id, scene_id, image["id"])
+    return _require_image(db, tenant_id, scene_id, image["id"], image["knowledge_base_id"])
 
 
 def image_action(
