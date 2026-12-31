@@ -285,7 +285,6 @@ export default function KnowledgeScenesPage() {
         scroll={{ x: 680 }}
         dataSource={rows.map(({ agent, overview, error: rowError }) => {
           const folders = overview?.folders.items ?? []
-          const docs = overview?.documents.items ?? []
           return {
             employeeId: agent.employee_id,
             agentName: agent.display_name || agent.name,
