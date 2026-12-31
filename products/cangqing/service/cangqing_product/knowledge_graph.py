@@ -28,6 +28,7 @@ from cangqing_product.knowledge_scenes import (
     loads,
     new_id,
     require_scene,
+    require_writable_scope,
 )
 
 CONFIG_SETTING_KEY = "knowledge_graph_extract"
@@ -89,11 +90,11 @@ _REVIEW_COLUMNS = (
 
 _ENTITY_FIELDS = {
     "name", "entity_type", "canonical_key", "aliases", "properties",
-    "confidence", "metadata", "manual_locked",
+    "confidence", "metadata", "manual_locked", "knowledge_base_id",
 }
 _RELATION_FIELDS = {
     "source_entity_id", "target_entity_id", "relation_type", "properties",
-    "confidence", "metadata", "manual_locked",
+    "confidence", "metadata", "manual_locked", "knowledge_base_id",
 }
 _EVIDENCE_FIELDS = {
     "entity_id", "relation_id", "source_asset_id", "source_type", "source_version_id",
@@ -528,7 +529,21 @@ def _review_dict(row: tuple[Any, ...]) -> dict[str, Any]:
     }
 
 
-def _require_entity(db: Any, tenant_id: str, scene_id: str, entity_id: str) -> dict[str, Any]:
+def _asset_base_id(db: Any, tenant_id: str, scene_id: str, asset_id: str) -> str:
+    rows = db.query(
+        "SELECT knowledge_base_id FROM knowledge_asset "
+        "WHERE id = ? AND tenant_id = ? AND scene_id = ?",
+        (asset_id, tenant_id, scene_id),
+    )
+    if not rows:
+        raise O5Error("KNOWLEDGE_ASSET_NOT_FOUND", "知识资产不存在", 404)
+    return str(rows[0][0] or "")
+
+
+def _require_entity(
+    db: Any, tenant_id: str, scene_id: str, entity_id: str,
+    knowledge_base_id: str | None = None,
+) -> dict[str, Any]:
     rows = db.query(
         f"SELECT {_ENTITY_COLUMNS} FROM kg_entity "
         "WHERE id = ? AND tenant_id = ? AND scene_id = ?",
@@ -536,10 +551,17 @@ def _require_entity(db: Any, tenant_id: str, scene_id: str, entity_id: str) -> d
     )
     if not rows:
         raise O5Error("KG_ENTITY_NOT_FOUND", "图谱实体不存在", 404)
-    return _entity_dict(rows[0])
+    entity = _entity_dict(rows[0])
+    entity["knowledge_base_id"] = _asset_base_id(db, tenant_id, scene_id, entity["asset_id"])
+    if knowledge_base_id is not None and entity["knowledge_base_id"] != str(knowledge_base_id):
+        raise O5Error("KG_ENTITY_NOT_FOUND", "图谱实体不存在", 404)
+    return entity
 
 
-def _require_relation(db: Any, tenant_id: str, scene_id: str, relation_id: str) -> dict[str, Any]:
+def _require_relation(
+    db: Any, tenant_id: str, scene_id: str, relation_id: str,
+    knowledge_base_id: str | None = None,
+) -> dict[str, Any]:
     rows = db.query(
         f"SELECT {_RELATION_COLUMNS} FROM kg_relation "
         "WHERE id = ? AND tenant_id = ? AND scene_id = ?",
@@ -547,7 +569,15 @@ def _require_relation(db: Any, tenant_id: str, scene_id: str, relation_id: str) 
     )
     if not rows:
         raise O5Error("KG_RELATION_NOT_FOUND", "图谱关系不存在", 404)
-    return _relation_dict(rows[0])
+    relation = _relation_dict(rows[0])
+    source = _require_entity(db, tenant_id, scene_id, relation["source_entity_id"])
+    target = _require_entity(db, tenant_id, scene_id, relation["target_entity_id"])
+    if source["knowledge_base_id"] != target["knowledge_base_id"]:
+        raise O5Error("KNOWLEDGE_ASSET_SCOPE_MISMATCH", "图谱关系两端必须属于同一个知识库", 409)
+    relation["knowledge_base_id"] = source["knowledge_base_id"]
+    if knowledge_base_id is not None and relation["knowledge_base_id"] != str(knowledge_base_id):
+        raise O5Error("KG_RELATION_NOT_FOUND", "图谱关系不存在", 404)
+    return relation
 
 
 def _entity_summary(item: dict[str, Any]) -> dict[str, Any]:
@@ -657,6 +687,7 @@ def _parse_entity_payload(
     base = current or {
         "name": "", "entity_type": "", "canonical_key": "", "aliases": [],
         "properties": {}, "confidence": 1.0, "metadata": {}, "manual_locked": False,
+        "knowledge_base_id": "",
     }
     name = _clean_text(body.get("name", base.get("name")), 200)
     if not name:
@@ -695,6 +726,7 @@ def _parse_entity_payload(
         "confidence": confidence,
         "metadata": metadata,
         "manual_locked": bool(manual_locked),
+        "knowledge_base_id": str(body.get("knowledge_base_id", base.get("knowledge_base_id", "")) or "").strip(),
     }
 
 
@@ -710,6 +742,7 @@ def _parse_relation_payload(
     base = current or {
         "source_entity_id": "", "target_entity_id": "", "relation_type": "",
         "properties": {}, "confidence": 1.0, "metadata": {}, "manual_locked": False,
+        "knowledge_base_id": "",
     }
     source_id = _clean_text(body.get("source_entity_id", base.get("source_entity_id")), 128)
     target_id = _clean_text(body.get("target_entity_id", base.get("target_entity_id")), 128)
@@ -746,6 +779,7 @@ def _parse_relation_payload(
         "confidence": confidence,
         "metadata": metadata,
         "manual_locked": bool(manual_locked),
+        "knowledge_base_id": str(body.get("knowledge_base_id", base.get("knowledge_base_id", "")) or "").strip(),
     }
 
 
@@ -787,6 +821,7 @@ def _create_entity_record(
     locked = bool(fields.get("manual_locked") if manual_locked is None else manual_locked)
     entity = {
         "entity_type": fields["entity_type"],
+        "knowledge_base_id": fields["knowledge_base_id"],
         "name": fields["name"],
         "canonical_key": fields["canonical_key"],
         "aliases": fields.get("aliases") or [],
@@ -800,11 +835,11 @@ def _create_entity_record(
     }
     db.execute(
         "INSERT INTO knowledge_asset "
-        "(id, tenant_id, scene_id, asset_type, source_type, source_ref_type, source_ref_id, "
+        "(id, tenant_id, scene_id, knowledge_base_id, asset_type, source_type, source_ref_type, source_ref_id, "
         "title, description, status, review_status, version, metadata, created_by, updated_by, "
-        "created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (
-            asset_id, tenant_id, scene_id, _entity_asset_type(entity["entity_type"]),
+            asset_id, tenant_id, scene_id, entity["knowledge_base_id"], _entity_asset_type(entity["entity_type"]),
             source_kind, "kg_entity", entity_id, entity["name"][:200], "",
             _asset_status(status), review_status, 1, dumps(_entity_asset_metadata(entity)),
             actor[:128], actor[:128], now, now,
@@ -861,13 +896,14 @@ def _insert_evidence_row(
 
 def _check_entity_duplicate(
     db: Any, tenant_id: str, scene_id: str, entity_type: str, canonical_key: str,
-    *, exclude_id: str = "",
+    *, knowledge_base_id: str, exclude_id: str = "",
 ) -> None:
     sql = (
         "SELECT id FROM kg_entity WHERE tenant_id = ? AND scene_id = ? "
-        "AND entity_type = ? AND canonical_key = ? AND status <> 'merged'"
+        "AND entity_type = ? AND canonical_key = ? AND status <> 'merged' "
+        "AND asset_id IN (SELECT id FROM knowledge_asset WHERE tenant_id = ? AND scene_id = ? AND knowledge_base_id = ?)"
     )
-    params: list[Any] = [tenant_id, scene_id, entity_type, canonical_key]
+    params: list[Any] = [tenant_id, scene_id, entity_type, canonical_key, tenant_id, scene_id, knowledge_base_id]
     if exclude_id:
         sql += " AND id <> ?"
         params.append(exclude_id)
@@ -885,8 +921,14 @@ def create_entity(
     require_scene(db, tenant_id, scene_id)
     config = get_graph_config(db)
     fields = _parse_entity_payload(body, config, allow_evidence=True)
+    base_id = str(fields.get("knowledge_base_id") or "").strip()
+    if not base_id:
+        raise O5Error("KNOWLEDGE_BASE_REQUIRED", "新建图谱实体必须选择知识库", 422)
+    require_writable_scope(db, tenant_id, scene_id, base_id)
+    fields["knowledge_base_id"] = base_id
     _check_entity_duplicate(
         db, tenant_id, scene_id, fields["entity_type"], fields["canonical_key"],
+        knowledge_base_id=base_id,
     )
     evidence_items = body.get("evidence") if isinstance(body, dict) else None
     if evidence_items is not None and not isinstance(evidence_items, list):
@@ -910,13 +952,17 @@ def update_entity(
 ) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
     entity = _require_entity(db, tenant_id, scene_id, entity_id)
+    require_writable_scope(db, tenant_id, scene_id, entity["knowledge_base_id"])
     if entity["status"] in ("merged", "archived"):
         raise O5Error("KG_ENTITY_IMMUTABLE", "已合并或已归档实体不可编辑", 409)
     config = get_graph_config(db)
     fields = _parse_entity_payload(body, config, current=entity)
+    if fields["knowledge_base_id"] and fields["knowledge_base_id"] != entity["knowledge_base_id"]:
+        raise O5Error("KNOWLEDGE_ASSET_SCOPE_MISMATCH", "图谱实体不能移动到其他知识库", 409)
+    fields["knowledge_base_id"] = entity["knowledge_base_id"]
     _check_entity_duplicate(
         db, tenant_id, scene_id, fields["entity_type"], fields["canonical_key"],
-        exclude_id=entity_id,
+        knowledge_base_id=entity["knowledge_base_id"], exclude_id=entity_id,
     )
     if "manual_locked" not in body:
         fields["manual_locked"] = True  # 人工编辑自动锁定，防止自动抽取覆盖
