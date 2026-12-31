@@ -161,7 +161,13 @@ export default function KnowledgeScenesPage() {
       key: 'agent',
       render: (_value, row) => (
         <Space direction="vertical" size={0}>
-          <Space><RobotOutlined /><strong>{row.employee_name}</strong></Space>
+          <Space wrap><RobotOutlined /><strong>{row.employee_name}</strong>
+            {row.binding.retrieval_profile.pack_import_pending
+              ? <Tag color="processing">场景包知识入库中</Tag>
+              : row.binding.retrieval_profile.pack_import_complete
+                ? <Tag color="success">O5 检索已接管</Tag>
+                : <Tag>兼容检索模式</Tag>}
+          </Space>
           <span className="cq-ops-code">{row.employee_id}</span>
         </Space>
       ),
