@@ -523,6 +523,7 @@ export default function SceneGraph({
         q: filters.q || undefined,
         entity_type: filters.entity_type || undefined,
         only_published: graphOnlyPublished,
+        knowledge_base_id: activeBaseId || undefined,
         limit: 100,
         knowledge_base_id: activeBaseId || undefined,
       })
@@ -539,7 +540,7 @@ export default function SceneGraph({
     setGraphLoading(true)
     try {
       const data: GraphNeighborhood = await knowledgeApi.getGraphNeighborhood(sceneId, entityId, {
-        depth: graphDepth, only_published: graphOnlyPublished, limit: 200, knowledge_base_id: activeBaseId || undefined,
+        depth: graphDepth, only_published: graphOnlyPublished, limit: 200, knowledge_base_id: activeBaseId || undefined, knowledge_base_id: activeBaseId || undefined,
       })
       setGraphView({ nodes: data.nodes ?? [], edges: data.edges ?? [] })
     } catch (err) {
@@ -640,13 +641,14 @@ export default function SceneGraph({
       confidence: values.confidence === undefined || values.confidence === null
         ? 1 : Number(values.confidence),
       manual_locked: Boolean(values.manual_locked),
+      knowledge_base_id: activeBaseId,
       reason: entityEditing ? '人工编辑图谱实体' : undefined,
     }
     setEntitySaving(true)
     try {
       let saved: GraphEntityDetail
       if (entityEditing) {
-        saved = await knowledgeApi.updateGraphEntity(sceneId, entityEditing.id, payload)
+        saved = await knowledgeApi.updateGraphEntity(sceneId, entityEditing.id, payload, activeBaseId)
         message.success('实体已更新（已人工锁定，防止自动抽取覆盖）')
       } else {
         saved = await knowledgeApi.createGraphEntity(sceneId, payload)
@@ -665,7 +667,7 @@ export default function SceneGraph({
 
   async function runEntityAction(entityId: string, action: string, okText: string, reason: string) {
     try {
-      const updated = await knowledgeApi.graphEntityAction(sceneId, entityId, { action }, reason || okText)
+      const updated = await knowledgeApi.graphEntityAction(sceneId, entityId, { action }, reason || okText, activeBaseId)
       message.success(okText)
       await Promise.all([loadEntities(), loadMeta()])
       if (entityDetailOpen && entityDetail?.id === entityId) setEntityDetail(updated)
@@ -723,6 +725,7 @@ export default function SceneGraph({
     const payload: Record<string, unknown> = {
       source_entity_id: values.source_entity_id,
       target_entity_id: values.target_entity_id,
+      knowledge_base_id: activeBaseId,
       relation_type: values.relation_type,
       confidence: values.confidence === undefined || values.confidence === null
         ? 1 : Number(values.confidence),
@@ -743,7 +746,7 @@ export default function SceneGraph({
     try {
       let saved: GraphRelationDetail
       if (relationEditing) {
-        saved = await knowledgeApi.updateGraphRelation(sceneId, relationEditing.id, payload)
+        saved = await knowledgeApi.updateGraphRelation(sceneId, relationEditing.id, payload, activeBaseId)
         message.success('关系已更新（已人工锁定）')
       } else {
         saved = await knowledgeApi.createGraphRelation(sceneId, payload)
@@ -762,7 +765,7 @@ export default function SceneGraph({
 
   async function runRelationAction(relationId: string, action: string, okText: string, reason: string) {
     try {
-      const updated = await knowledgeApi.graphRelationAction(sceneId, relationId, { action }, reason || okText)
+      const updated = await knowledgeApi.graphRelationAction(sceneId, relationId, { action }, reason || okText, activeBaseId)
       message.success(okText)
       await Promise.all([loadRelations(), loadMeta()])
       if (relationDetailOpen && relationDetail?.id === relationId) setRelationDetail(updated)
@@ -777,7 +780,7 @@ export default function SceneGraph({
   async function buildStructureCandidates() {
     setBuildingStructure(true)
     try {
-      const result = await knowledgeApi.buildGraphStructure(sceneId, {})
+      const result = await knowledgeApi.buildGraphStructure(sceneId, { knowledge_base_id: activeBaseId })
       message.success(
         `已从教材目录生成候选：章节 ${result.chapters_created}、知识点 ${result.knowledge_points_created}、关系 ${result.relations_created}（跳过已有实体 ${result.entities_skipped}、关系 ${result.relations_skipped}）；候选为草稿，审核发布后生效`,
       )
@@ -794,7 +797,7 @@ export default function SceneGraph({
   async function publishImportedCandidates(reason: string) {
     try {
       const result = await knowledgeApi.batchGraphAction(sceneId, {
-        kind: 'all', action: 'approve_publish', filter: { source_kind: 'import' },
+        kind: 'all', action: 'approve_publish', filter: { source_kind: 'import' }, knowledge_base_id: activeBaseId,
       }, reason)
       message.success(
         `批量审核发布完成：成功 ${result.succeeded}，跳过 ${result.skipped}，失败 ${result.failed}`,
@@ -833,6 +836,7 @@ export default function SceneGraph({
       const result = await knowledgeApi.mergeGraphEntities(sceneId, {
         target_entity_id: values.target_entity_id,
         source_entity_ids: values.source_entity_ids || [],
+        knowledge_base_id: activeBaseId,
       }, reason)
       message.success(
         `合并完成：迁移关系 ${result.merge_summary.relations_moved}，归档重复关系 ${result.merge_summary.relations_archived}，更新试题 ${result.merge_summary.questions_updated}`,
@@ -882,6 +886,7 @@ export default function SceneGraph({
     try {
       const result = await knowledgeApi.splitGraphEntity(sceneId, {
         entity_id: entityDetail.id,
+        knowledge_base_id: activeBaseId,
         name: values.name,
         entity_type: values.entity_type,
         aliases: splitList(values.aliases || ''),
@@ -1033,6 +1038,7 @@ export default function SceneGraph({
     setExtracting(true)
     try {
       const payload: Record<string, unknown> = {
+        knowledge_base_id: activeBaseId,
         instructions: values.instructions || '',
         source_asset_ids: splitList(values.source_asset_ids || ''),
       }
@@ -1111,7 +1117,7 @@ export default function SceneGraph({
       render: (_v, row) => (
         <Space size={4}>
           <Button size="small" onClick={() => void selectEntity(row.id, true)}>详情</Button>
-          {canManage && !['merged', 'archived'].includes(row.status) && (
+          {canManageBase && !['merged', 'archived'].includes(row.status) && (
             <Button size="small" icon={<EditOutlined />} onClick={() => openEditEntity(row)}>编辑</Button>
           )}
         </Space>
@@ -1171,7 +1177,7 @@ export default function SceneGraph({
       render: (_v, row) => (
         <Space size={4}>
           <Button size="small" onClick={() => void loadRelationDetail(row.id)}>详情</Button>
-          {canManage && row.status !== 'archived' && (
+          {canManageBase && row.status !== 'archived' && (
             <Button size="small" icon={<EditOutlined />} onClick={() => openEditRelation(row)}>编辑</Button>
           )}
         </Space>
@@ -1220,6 +1226,32 @@ export default function SceneGraph({
 
   return (
     <div className="cq-ops-stack">
+      <Card size="small" className="cq-ops-filter-bar">
+        <Space wrap>
+          <span className="cq-ops-muted">当前知识库</span>
+          <Select
+            value={selectedBaseId ?? bases[0]?.id ?? '__all__'}
+            style={{ minWidth: 240 }}
+            options={[
+              { value: '__all__', label: '全部知识库（只读总览）' },
+              ...bases.map((base) => ({ value: base.id, label: base.status === 'active' ? base.name : `${base.name}（已停用）` })),
+            ]}
+            onChange={(value) => {
+              setSelectedBaseId(value)
+              setSelectedEntityId('')
+              setEntityDetailOpen(false)
+              setRelationDetailOpen(false)
+            }}
+          />
+          {!activeBaseId && <Tag color="warning">只读</Tag>}
+        </Space>
+      </Card>
+      {!activeBaseId && (
+        <Alert type="info" showIcon message="当前为跨知识库总览，仅支持查看" description="选择一个具体知识库后，才能新建、编辑、抽取、合并、拆分、审核和发布图谱资产。" />
+      )}
+      {activeBaseId && activeBase?.status !== 'active' && (
+        <Alert type="warning" showIcon message="当前知识库已停用，图谱资产仅支持查看" />
+      )}
       <div className="cq-ops-stat-grid cq-ops-kpi-grid">
         <Card><Statistic title="实体总数" value={counts.entities} /></Card>
         <Card><Statistic title="已发布实体" value={counts.publishedEntities} /></Card>
@@ -1290,7 +1322,7 @@ export default function SceneGraph({
           <Button icon={<ReloadOutlined />} onClick={() => void Promise.all([loadEntities(), loadRelations(), loadMeta(), loadExtractJobs()])}>
             刷新
           </Button>
-          {canManage && (
+          {canManageBase && (
             <>
               <Button icon={<PlusOutlined />} onClick={openCreateEntity}>新建实体</Button>
               <Button icon={<PlusOutlined />} onClick={() => openCreateRelation()}>新建关系</Button>
@@ -1579,7 +1611,7 @@ export default function SceneGraph({
             )}
             <Card size="small" title="实体操作">
               <Space wrap style={{ marginBottom: 8 }}>
-                {canManage && !['merged', 'archived'].includes(entityDetail.status) && (
+                {canManageBase && !['merged', 'archived'].includes(entityDetail.status) && (
                   <>
                     <Button icon={<EditOutlined />} onClick={() => openEditEntity(entityDetail)}>编辑</Button>
                     <Button onClick={openMerge}>合并其他实体到此</Button>
@@ -1593,7 +1625,7 @@ export default function SceneGraph({
               </Space>
               <EntityActionButtons
                 entity={entityDetail}
-                canManage={canManage}
+                canManage={canManageBase}
                 onAction={runEntityAction}
               />
             </Card>
@@ -1761,7 +1793,7 @@ export default function SceneGraph({
               </Space>
               <RelationActionButtons
                 relation={relationDetail}
-                canManage={canManage}
+                canManage={canManageBase}
                 onAction={runRelationAction}
               />
             </Card>
