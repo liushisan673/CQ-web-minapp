@@ -409,7 +409,7 @@ def create_ops_agents_router(
                             for segment in relative_path.parts[:-1]:
                                 parent_id = ensure_directory(segment, parent_id)
                             file_name = relative_path.name
-                            if suffix in ('.png', '.jpg', '.jpeg', '.webp', '.gif'):
+                            if suffix in ('.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp'):
                                 image = knowledge_images.create_image_from_upload(
                                     db, tenant, scene_id, actor,
                                     raw=raw,
