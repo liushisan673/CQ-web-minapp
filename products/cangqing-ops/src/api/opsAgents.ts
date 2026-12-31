@@ -117,9 +117,12 @@ export const opsAgentsApi = {
   detail: (employeeId: string, signal?: AbortSignal) =>
     request<OpsAgentDetail>(`/api/ops/agents/${enc(employeeId)}`, { signal }),
 
-  knowledgeSources: (employeeId: string, signal?: AbortSignal) =>
-    request<{ employee_id: string; library?: unknown; onboarding?: unknown }>(
-      `/api/ops/agents/${enc(employeeId)}/knowledge-sources`, { signal },
+  knowledgeOverview: (employeeId: string, signal?: AbortSignal) =>
+    request<{
+      folders: { items: Array<{ id: string; name: string }> }
+      documents: { items: Array<{ id: string; filename: string; folder_id?: string }>; total: number }
+    }>(
+      `/api/ops/agents/${enc(employeeId)}/knowledge-overview`, { signal },
     ),
 
   create: (payload: CreateAgentPayload, reason?: string) =>
