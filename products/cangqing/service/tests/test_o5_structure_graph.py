@@ -79,10 +79,11 @@ def _seed_document_with_chapters(db, key="s-struct", doc_file="physics.md"):
 
 def test_structure_graph_generation_idempotent_lock_and_batch_publish(env):
     db = env
-    scene, _base, doc_id, _version_id = _seed_document_with_chapters(db)
+    scene, base, doc_id, _version_id = _seed_document_with_chapters(db)
     scene_id = scene["id"]
+    base_id = base["id"]
 
-    result = graph.build_structure_graph(db, TENANT, scene_id, "ops-1", {})
+    result = graph.build_structure_graph(db, TENANT, scene_id, "ops-1", {"knowledge_base_id": base_id})
     assert result["documents"] == 1
     assert result["chapters_created"] == 1
     assert result["knowledge_points_created"] == 2
@@ -107,7 +108,7 @@ def test_structure_graph_generation_idempotent_lock_and_batch_publish(env):
     assert all(rel["status"] == "draft" and rel["source_kind"] == "import" for rel in detail["relations"])
 
     # 重复执行幂等：不新增实体/关系/证据
-    rerun = graph.build_structure_graph(db, TENANT, scene_id, "ops-1", {})
+    rerun = graph.build_structure_graph(db, TENANT, scene_id, "ops-1", {"knowledge_base_id": base_id})
     assert rerun["entities_created"] == 0 and rerun["relations_created"] == 0
     assert rerun["evidence_created"] == 0
     assert rerun["entities_skipped"] == 3 and rerun["relations_skipped"] == 4
@@ -124,7 +125,7 @@ def test_structure_graph_generation_idempotent_lock_and_batch_publish(env):
 
     # 批量审核发布（kind=all，filter=import）：逐条写审核留痕并发布
     batch = graph.batch_graph_action(db, TENANT, scene_id, "ops-1", {
-        "kind": "all", "action": "approve_publish", "filter": {"source_kind": "import"},
+        "kind": "all", "action": "approve_publish", "filter": {"source_kind": "import"}, "knowledge_base_id": base_id,
         "reason": "批量审核导入候选",
     })
     assert batch["total"] == 7 and batch["succeeded"] == 7 and batch["failed"] == 0
@@ -153,12 +154,12 @@ def test_structure_graph_generation_idempotent_lock_and_batch_publish(env):
 
     with pytest.raises(O5Error) as no_filter:
         graph.batch_graph_action(db, TENANT, scene_id, "ops-1", {
-            "kind": "all", "action": "approve_publish", "reason": "无范围",
+            "kind": "all", "action": "approve_publish", "reason": "无范围", "knowledge_base_id": base_id,
         })
     assert no_filter.value.code == "KNOWLEDGE_INVALID_INPUT"
     with pytest.raises(O5Error) as bad_filter:
         graph.batch_graph_action(db, TENANT, scene_id, "ops-1", {
-            "kind": "entity", "action": "publish", "filter": {"unknown": 1},
+            "kind": "entity", "action": "publish", "filter": {"unknown": 1}, "knowledge_base_id": base_id,
         })
     assert bad_filter.value.code == "KNOWLEDGE_INVALID_INPUT"
 
@@ -166,7 +167,8 @@ def test_structure_graph_generation_idempotent_lock_and_batch_publish(env):
     empty = scenes.create_scene(db, TENANT, "ops-1", {
         "scene_key": "s-struct-empty", "name": "无章节场景", "scene_type": "education",
     })
-    empty_result = graph.build_structure_graph(db, TENANT, empty["id"], "ops-1", {})
+    empty_base = scenes.create_base(db, TENANT, "ops-1", empty["id"], {"base_key": "kb-empty", "name": "空知识库"})
+    empty_result = graph.build_structure_graph(db, TENANT, empty["id"], "ops-1", {"knowledge_base_id": empty_base["id"]})
     assert empty_result["documents"] == 0 and empty_result["entities_created"] == 0
     assert empty_result["skipped_documents"] == []
 
