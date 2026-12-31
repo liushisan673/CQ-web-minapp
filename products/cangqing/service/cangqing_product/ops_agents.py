@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from urllib.parse import quote, unquote
 
@@ -143,6 +144,18 @@ def create_ops_agents_router(
             pass
         return response
 
+    # O5：知识场景只读智能体清单，使用知识权限，不要求拥有智能体配置权限。
+    @router.get("/api/ops/knowledge/agents")
+    async def list_knowledge_agents(request: Request) -> Response:
+        return await _forward(
+            request,
+            "GET",
+            "/employees",
+            permission="ops.knowledge.read",
+            action="ops.knowledge.agent_list",
+            target_type="ops_knowledge",
+        )
+
     # ------------------------------------------------------- 智能体（员工）
     @router.get("/api/ops/agents")
     async def list_agents(request: Request) -> Response:
@@ -187,6 +200,47 @@ def create_ops_agents_router(
             action="ops.agent.import_demo",
             target_type="ops_agent",
         )
+
+    @router.get("/api/ops/agents/{employee_id}/knowledge-sources")
+    async def get_agent_knowledge_sources(request: Request, employee_id: str) -> Response:
+        return await _forward(
+            request,
+            "GET",
+            f"/knowledge/sources?employee_id={_quote(employee_id)}",
+            permission="ops.agent.read",
+            action="ops.agent.knowledge_sources",
+            target_id=employee_id,
+        )
+
+    @router.get("/api/ops/agents/{employee_id}/knowledge-overview")
+    async def get_agent_knowledge_overview(request: Request, employee_id: str) -> Response:
+        folders_response = await _forward(
+            request,
+            "GET",
+            f"/knowledge/folders?employee_id={_quote(employee_id)}",
+            permission="ops.knowledge.read",
+            action="ops.knowledge.agent_knowledge_folders",
+            target_id=employee_id,
+        )
+        if folders_response.status_code >= 400:
+            return folders_response
+        documents_response = await _forward(
+            request,
+            "GET",
+            f"/knowledge/documents?employee_id={_quote(employee_id)}&page=1&page_size=100",
+            permission="ops.knowledge.read",
+            action="ops.knowledge.agent_knowledge_documents",
+            target_id=employee_id,
+        )
+        if documents_response.status_code >= 400:
+            return documents_response
+        try:
+            return JSONResponse({
+                "folders": json.loads(folders_response.body or b"{}"),
+                "documents": json.loads(documents_response.body or b"{}"),
+            })
+        except (ValueError, TypeError):
+            return JSONResponse({"detail": "知识库响应格式异常"}, status_code=502)
 
     @router.get("/api/ops/agents/{employee_id}")
     async def get_agent(request: Request, employee_id: str) -> Response:

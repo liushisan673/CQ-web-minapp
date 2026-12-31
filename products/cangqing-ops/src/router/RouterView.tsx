@@ -121,6 +121,8 @@ export default function RouterView({ themeMode, onToggleTheme }: Props) {
     content = <ForbiddenPage permissions={route.permission ?? []} />
   } else if (route.kind === 'dashboard') {
     content = <DashboardPage />
+  } else if (route.kind === 'knowledge-scenes') {
+    content = <KnowledgeScenesPage />
   } else if (route.kind === 'settings') {
     content = <SettingsPage />
   } else if (route.kind === 'agents') {
@@ -197,8 +199,6 @@ export default function RouterView({ themeMode, onToggleTheme }: Props) {
     content = <FeedbackPage />
   } else if (route.kind === 'minor-mode') {
     content = <MinorModePage />
-  } else if (route.kind === 'knowledge-scenes') {
-    content = <KnowledgeScenesPage />
   } else if (route.kind === 'knowledge-scene-detail') {
     const segments = location.path.split('?')[0].split('/').filter(Boolean)
     content = (
