@@ -404,6 +404,21 @@ async def test_wp14_ops_api_upload_content_review_process_permissions(env):
         assert listed.json()["data"][0]["content_url"]
         facets = await client.get(f"/api/ops/knowledge/scenes/{scene['id']}/images/facets", params={"knowledge_base_id": base["id"]})
         assert facets.status_code == 200 and facets.json()["data"]["totals"]["images"] == 1
+        # 图片必须归属唯一知识库；跨库列表不可见，详情不能借 scene_id 横向读取。
+        other_base = scenes.create_base(
+            db, TENANT, "ops-1", scene["id"],
+            {"base_key": "kb-other", "name": "另一个知识库"},
+        )
+        hidden_list = await client.get(
+            f"/api/ops/knowledge/scenes/{scene['id']}/images",
+            params={"knowledge_base_id": other_base["id"]},
+        )
+        assert hidden_list.status_code == 200 and hidden_list.json()["page"]["total"] == 0
+        cross_base_detail = await client.get(
+            f"/api/ops/knowledge/scenes/{scene['id']}/images/{image_id}",
+            params={"knowledge_base_id": other_base["id"]},
+        )
+        assert cross_base_detail.status_code == 404
         content = await client.get(data["content_url"])
         assert content.status_code == 200, content.text
         assert content.headers["content-type"].startswith("image/png")
