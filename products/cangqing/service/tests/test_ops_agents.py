@@ -89,7 +89,18 @@ def _kernel_app() -> tuple[FastAPI, list[dict]]:
     @app.get("/knowledge/documents")
     async def list_knowledge_documents(employee_id: str, page: int = 1, page_size: int = 100):
         calls.append({"method": "GET", "path": "/knowledge/documents", "employee_id": employee_id})
-        return {"items": [{"id": "doc1", "filename": "课程标准.md", "ingest_status": "ready"}], "total": 1}
+        return {"items": [{"id": "doc1", "filename": "课程标准.md", "source": "pack", "folder_id": "", "ingest_status": "ready"}], "total": 1}
+
+    @app.get("/knowledge/folders")
+    async def list_knowledge_folders(employee_id: str):
+        calls.append({"method": "GET", "path": "/knowledge/folders", "employee_id": employee_id})
+        return {"items": [], "total": 0}
+
+    @app.post("/knowledge/documents/{doc_id}/move")
+    async def move_knowledge_document(doc_id: str, request: Request):
+        payload = json.loads(await request.body() or b"{}")
+        calls.append({"method": "POST", "path": f"/knowledge/documents/{doc_id}/move", "payload": payload})
+        return {"detail": "ok"}
 
     @app.post("/knowledge/folders")
     async def create_knowledge_folder(request: Request):
@@ -400,6 +411,8 @@ async def test_ops_agent_knowledge_routes_forward_scoped_payloads_and_permission
         assert scene_rows == [("智能体场景",)]
         assert kb_rows == [("e1",)]
         assert binding_rows == [("e1",)]
+        assert any(call["path"] == "/knowledge/folders" and call["method"] == "POST" for call in calls)
+        assert any(call["path"] == "/knowledge/documents/doc1/move" for call in calls)
 
         listed = await client.get("/api/ops/agents/e1/knowledge/documents?page=1&page_size=100")
         assert listed.status_code == 200
