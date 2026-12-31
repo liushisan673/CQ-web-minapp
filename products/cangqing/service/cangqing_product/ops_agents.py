@@ -479,6 +479,7 @@ def create_ops_agents_router(
                         if not isinstance(profile_data, dict):
                             profile_data = {}
                         profile_data['pack_import_document_ids'] = document_ids
+                        profile_data['pack_import_summary'] = dict(result)
                         complete = not document_ids and result['failed'] == 0 and result['skipped'] == 0
                         if document_ids and result['failed'] == 0:
                             placeholders = ','.join('?' for _ in document_ids)
@@ -679,7 +680,11 @@ def create_ops_agents_router(
                 employee_id = str(employee.get('employee_id') or '')
                 await _ensure_pack_knowledge_folder(employee_id, actor)
                 if uploaded_pack and employee_id:
-                    _ingest_pack_attachments_to_o5(employee_id, uploaded_pack[0], uploaded_pack[1], actor)
+                    summary = _ingest_pack_attachments_to_o5(employee_id, uploaded_pack[0], uploaded_pack[1], actor)
+                    payload = json.loads(response.body or b'{}')
+                    if isinstance(payload, dict):
+                        payload['knowledge_import'] = summary
+                        response = JSONResponse(payload, status_code=response.status_code)
             except (ValueError, TypeError):
                 pass
         return response
