@@ -397,8 +397,11 @@ async def test_ops_agent_knowledge_routes_forward_scoped_payloads_and_permission
         )
         assert login.status_code == 200
 
-        knowledge_agents = await client.get("/api/ops/knowledge/agents")
-        assert knowledge_agents.status_code == 200
+        imported = await client.post(
+            "/api/ops/agents/import",
+            files={"file": ("pack.zip", b"PK-test", "application/zip")},
+        )
+        assert imported.status_code == 200
         scene_rows = ops_db.query(
             "SELECT name FROM o5_knowledge_scene WHERE tenant_id='default'"
         )
@@ -409,10 +412,14 @@ async def test_ops_agent_knowledge_routes_forward_scoped_payloads_and_permission
             "SELECT employee_id FROM o5_scene_agent_binding WHERE tenant_id='default'"
         )
         assert scene_rows == [("智能体场景",)]
-        assert kb_rows == [("e1",)]
-        assert binding_rows == [("e1",)]
+        assert kb_rows == [("uploaded-agent",)]
+        assert binding_rows == [("uploaded-agent",)]
         assert any(call["path"] == "/knowledge/folders" and call["method"] == "POST" for call in calls)
         assert any(call["path"] == "/knowledge/documents/doc1/move" for call in calls)
+
+        knowledge_agents = await client.get("/api/ops/knowledge/agents")
+        assert knowledge_agents.status_code == 200
+        assert len(ops_db.query("SELECT scene_id FROM o5_knowledge_scene WHERE tenant_id='default'")) == 1
 
         listed = await client.get("/api/ops/agents/e1/knowledge/documents?page=1&page_size=100")
         assert listed.status_code == 200
