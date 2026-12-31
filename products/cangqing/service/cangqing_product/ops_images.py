@@ -39,7 +39,8 @@ def _parse_json_object(raw: Any, field: str) -> dict[str, Any]:
 
 def _with_content_url(scene_id: str, item: dict[str, Any]) -> dict[str, Any]:
     out = dict(item)
-    out["content_url"] = f"/api/ops/knowledge/scenes/{scene_id}/images/{item['id']}/content"
+    base_id = str(item.get("knowledge_base_id") or "")
+    out["content_url"] = f"/api/ops/knowledge/scenes/{scene_id}/images/{item['id']}/content?knowledge_base_id={quote(base_id)}"
     return out
 
 
@@ -177,6 +178,7 @@ def create_ops_images_router() -> APIRouter:
             image_ids = body.get("image_ids") if isinstance(body.get("image_ids"), list) else []
             data = images_mod.batch_image_action(
                 db, tenant, scene_id, image_ids, _actor(context), body,
+                knowledge_base_id=str(body.get("knowledge_base_id") or ""),
             )
             _audit_ok(
                 db, request, context, action="knowledge.image.batch_review",
@@ -203,20 +205,20 @@ def create_ops_images_router() -> APIRouter:
                                  "status": job.get("status", "pending")})
 
     @router.get("/api/ops/knowledge/scenes/{scene_id}/images/{image_id}")
-    async def get_image(scene_id: str, image_id: str, request: Request) -> JSONResponse:
+    async def get_image(scene_id: str, image_id: str, request: Request, knowledge_base_id: str = "") -> JSONResponse:
         tenant = platform_tenant()
         with _ops_db() as db:
             _auth(db, request, "ops.knowledge.read")
-            data = images_mod.get_image_detail(db, tenant, scene_id, image_id)
+            data = images_mod.get_image_detail(db, tenant, scene_id, image_id, knowledge_base_id)
             return _ok(request, _with_content_url(scene_id, data))
 
     @router.get("/api/ops/knowledge/scenes/{scene_id}/images/{image_id}/content")
-    async def image_content(scene_id: str, image_id: str, request: Request) -> StreamingResponse:
+    async def image_content(scene_id: str, image_id: str, request: Request, knowledge_base_id: str = "") -> StreamingResponse:
         tenant = platform_tenant()
         with _ops_db() as db:
             _auth(db, request, "ops.knowledge.read")
             stream, file_name, mime, _size = images_mod.image_content_stream(
-                db, tenant, scene_id, image_id,
+                db, tenant, scene_id, image_id, knowledge_base_id,
             )
         encoded = quote(file_name)
         ascii_name = "".join(ch if ord(ch) < 128 and ch not in '"\\' else "_" for ch in file_name) or "image"
@@ -232,15 +234,15 @@ def create_ops_images_router() -> APIRouter:
 
     @router.patch("/api/ops/knowledge/scenes/{scene_id}/images/{image_id}")
     async def update_image(
-        scene_id: str, image_id: str, request: Request,
+        scene_id: str, image_id: str, request: Request, knowledge_base_id: str = "",
     ) -> JSONResponse:
         body = await _json_body(request)
         tenant = platform_tenant()
         with _ops_db() as db:
             context, _reason = _auth(db, request, "ops.knowledge.manage")
-            before = images_mod.get_image_detail(db, tenant, scene_id, image_id)
+            before = images_mod.get_image_detail(db, tenant, scene_id, image_id, knowledge_base_id)
             data = images_mod.update_image(
-                db, tenant, scene_id, image_id, _actor(context), body,
+                db, tenant, scene_id, image_id, _actor(context), body, knowledge_base_id,
             )
             _audit_ok(
                 db, request, context, action="knowledge.image.update",
@@ -258,7 +260,7 @@ def create_ops_images_router() -> APIRouter:
 
     @router.post("/api/ops/knowledge/scenes/{scene_id}/images/{image_id}/actions")
     async def image_action(
-        scene_id: str, image_id: str, request: Request,
+        scene_id: str, image_id: str, request: Request, knowledge_base_id: str = "",
     ) -> JSONResponse:
         body = await _json_body(request)
         action = str(body.get("action") or "").strip().lower()
@@ -271,7 +273,7 @@ def create_ops_images_router() -> APIRouter:
             if not str(body.get("reason") or "").strip():
                 body = {**body, "reason": reason}
             data = images_mod.image_action(
-                db, tenant, scene_id, image_id, _actor(context), body,
+                db, tenant, scene_id, image_id, _actor(context), body, knowledge_base_id,
             )
             _audit_ok(
                 db, request, context, action=f"knowledge.image.{action}",
@@ -282,13 +284,14 @@ def create_ops_images_router() -> APIRouter:
 
     @router.post("/api/ops/knowledge/scenes/{scene_id}/images/{image_id}/process")
     async def process_image(
-        scene_id: str, image_id: str, request: Request,
+        scene_id: str, image_id: str, request: Request, knowledge_base_id: str = "",
     ) -> JSONResponse:
         tenant = platform_tenant()
         with _ops_db() as db:
             context, _reason = _auth(db, request, "ops.knowledge.manage")
             job = images_mod.enqueue_image_process(
                 db, tenant, scene_id, image_id, actor=_actor(context),
+                knowledge_base_id=knowledge_base_id,
             )
             _audit_ok(
                 db, request, context, action="knowledge.image.process",
