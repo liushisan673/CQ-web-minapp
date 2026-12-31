@@ -42,6 +42,7 @@ import {
   type GraphRelation,
   type GraphRelationDetail,
   type GraphReview,
+  type KnowledgeBase,
 } from '../../api/knowledge'
 import { useAuth } from '../../auth/AuthContext'
 import EmptyState from '../../components/common/EmptyState'
@@ -336,10 +337,16 @@ function GraphCanvas({
   )
 }
 
-export default function SceneGraph({ sceneId }: { sceneId: string }) {
+export default function SceneGraph({
+  sceneId, bases = [],
+}: { sceneId: string; bases?: KnowledgeBase[] }) {
   const { message } = App.useApp()
   const { hasPerm } = useAuth()
   const canManage = hasPerm('ops.knowledge.manage')
+  const [selectedBaseId, setSelectedBaseId] = useState<string | null>(null)
+  const activeBaseId = selectedBaseId === '__all__' ? '' : selectedBaseId || bases[0]?.id || ''
+  const activeBase = bases.find((base) => base.id === activeBaseId)
+  const canManageBase = canManage && Boolean(activeBaseId) && activeBase?.status === 'active'
 
   const [config, setConfig] = useState<GraphConfig | null>(null)
   const [counts, setCounts] = useState({
@@ -417,11 +424,11 @@ export default function SceneGraph({ sceneId }: { sceneId: string }) {
     try {
       const [cfg, allEntities, totalEntities, pubEntities, totalRels, pubRels] = await Promise.all([
         knowledgeApi.getGraphConfig(),
-        knowledgeApi.listGraphEntities(sceneId, { limit: 200 }),
-        knowledgeApi.listGraphEntities(sceneId, { limit: 1 }),
-        knowledgeApi.listGraphEntities(sceneId, { status: 'published', limit: 1 }),
-        knowledgeApi.listGraphRelations(sceneId, { limit: 1 }),
-        knowledgeApi.listGraphRelations(sceneId, { status: 'published', limit: 1 }),
+        knowledgeApi.listGraphEntities(sceneId, { limit: 200, knowledge_base_id: activeBaseId || undefined }),
+        knowledgeApi.listGraphEntities(sceneId, { limit: 1, knowledge_base_id: activeBaseId || undefined }),
+        knowledgeApi.listGraphEntities(sceneId, { status: 'published', limit: 1, knowledge_base_id: activeBaseId || undefined }),
+        knowledgeApi.listGraphRelations(sceneId, { limit: 1, knowledge_base_id: activeBaseId || undefined }),
+        knowledgeApi.listGraphRelations(sceneId, { status: 'published', limit: 1, knowledge_base_id: activeBaseId || undefined }),
       ])
       setConfig(cfg)
       setEntityOptions(allEntities.items ?? [])
@@ -434,7 +441,7 @@ export default function SceneGraph({ sceneId }: { sceneId: string }) {
     } catch (err) {
       message.error(errorMessage(err, '加载知识图谱配置与统计失败'))
     }
-  }, [sceneId, message])
+  }, [sceneId, activeBaseId, message])
 
   const loadEntities = useCallback(async () => {
     setEntityLoading(true)
@@ -445,6 +452,7 @@ export default function SceneGraph({ sceneId }: { sceneId: string }) {
         status: filters.status || undefined,
         source_kind: filters.source_kind || undefined,
         manual_locked: filters.manual_locked || undefined,
+        knowledge_base_id: activeBaseId || undefined,
         limit: pageSize,
         offset: Math.max(0, (entityPage - 1) * pageSize),
       })
@@ -455,7 +463,7 @@ export default function SceneGraph({ sceneId }: { sceneId: string }) {
     } finally {
       setEntityLoading(false)
     }
-  }, [sceneId, filters, entityPage, message])
+  }, [sceneId, activeBaseId, filters, entityPage, message])
 
   const loadRelations = useCallback(async () => {
     setRelationLoading(true)
@@ -464,6 +472,7 @@ export default function SceneGraph({ sceneId }: { sceneId: string }) {
         relation_type: relationFilters.relation_type || undefined,
         status: relationFilters.status || undefined,
         entity_id: relationFilters.entity_id || undefined,
+        knowledge_base_id: activeBaseId || undefined,
         limit: pageSize,
         offset: Math.max(0, (relationPage - 1) * pageSize),
       })
@@ -474,18 +483,25 @@ export default function SceneGraph({ sceneId }: { sceneId: string }) {
     } finally {
       setRelationLoading(false)
     }
-  }, [sceneId, relationFilters, relationPage, message])
+  }, [sceneId, activeBaseId, relationFilters, relationPage, message])
 
   const loadExtractJobs = useCallback(async () => {
     setExtractLoading(true)
     try {
-      setExtractJobs(await knowledgeApi.listGraphExtracts(sceneId, 20))
+      setExtractJobs(await knowledgeApi.listGraphExtracts(sceneId, 20, activeBaseId))
     } catch (err) {
       message.error(errorMessage(err, '加载图谱抽取任务失败'))
     } finally {
       setExtractLoading(false)
     }
-  }, [sceneId, message])
+  }, [sceneId, activeBaseId, message])
+
+  useEffect(() => {
+    if (selectedBaseId === null && bases.length) setSelectedBaseId(bases[0].id)
+    else if (selectedBaseId && selectedBaseId !== '__all__' && !bases.some((base) => base.id === selectedBaseId)) {
+      setSelectedBaseId(bases[0]?.id ?? '__all__')
+    }
+  }, [bases, selectedBaseId])
 
   useEffect(() => { void loadMeta() }, [loadMeta])
   useEffect(() => { void loadEntities() }, [loadEntities])
@@ -508,6 +524,7 @@ export default function SceneGraph({ sceneId }: { sceneId: string }) {
         entity_type: filters.entity_type || undefined,
         only_published: graphOnlyPublished,
         limit: 100,
+        knowledge_base_id: activeBaseId || undefined,
       })
       setGraphView({ nodes: data.entities as GraphEntitySummary[], edges: data.relations })
     } catch (err) {
@@ -515,14 +532,14 @@ export default function SceneGraph({ sceneId }: { sceneId: string }) {
     } finally {
       setGraphLoading(false)
     }
-  }, [sceneId, filters, graphOnlyPublished, message])
+  }, [sceneId, activeBaseId, filters, graphOnlyPublished, message])
 
   const loadNeighborhood = useCallback(async (entityId: string) => {
     if (!entityId) return
     setGraphLoading(true)
     try {
       const data: GraphNeighborhood = await knowledgeApi.getGraphNeighborhood(sceneId, entityId, {
-        depth: graphDepth, only_published: graphOnlyPublished, limit: 200,
+        depth: graphDepth, only_published: graphOnlyPublished, limit: 200, knowledge_base_id: activeBaseId || undefined,
       })
       setGraphView({ nodes: data.nodes ?? [], edges: data.edges ?? [] })
     } catch (err) {
@@ -530,7 +547,7 @@ export default function SceneGraph({ sceneId }: { sceneId: string }) {
     } finally {
       setGraphLoading(false)
     }
-  }, [sceneId, graphDepth, graphOnlyPublished, message])
+  }, [sceneId, activeBaseId, graphDepth, graphOnlyPublished, message])
 
   useEffect(() => { void loadSubgraphFromQuery() }, []) // 首次加载子图
 
@@ -538,25 +555,25 @@ export default function SceneGraph({ sceneId }: { sceneId: string }) {
     if (open) setEntityDetailOpen(true)
     setEntityDetailLoading(true)
     try {
-      setEntityDetail(await knowledgeApi.getGraphEntity(sceneId, entityId))
+      setEntityDetail(await knowledgeApi.getGraphEntity(sceneId, entityId, activeBaseId))
     } catch (err) {
       message.error(errorMessage(err, '加载实体详情失败'))
     } finally {
       setEntityDetailLoading(false)
     }
-  }, [sceneId, message])
+  }, [sceneId, activeBaseId, message])
 
   const loadRelationDetail = useCallback(async (relationId: string, open = true) => {
     if (open) setRelationDetailOpen(true)
     setRelationDetailLoading(true)
     try {
-      setRelationDetail(await knowledgeApi.getGraphRelation(sceneId, relationId))
+      setRelationDetail(await knowledgeApi.getGraphRelation(sceneId, relationId, activeBaseId))
     } catch (err) {
       message.error(errorMessage(err, '加载关系详情失败'))
     } finally {
       setRelationDetailLoading(false)
     }
-  }, [sceneId, message])
+  }, [sceneId, activeBaseId, message])
 
   async function selectEntity(entityId: string, openDetail = false) {
     setSelectedEntityId(entityId)
