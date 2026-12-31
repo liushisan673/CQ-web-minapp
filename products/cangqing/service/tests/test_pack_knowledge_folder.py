@@ -36,6 +36,13 @@ def test_pack_documents_are_placed_in_idempotent_standard_folder(tmp_path, monke
     docs = {item["id"]: item for item in store.list_documents("agent-1")}
     assert docs[pack_doc["id"]]["folder_id"] == folder_id
     assert docs[upload_doc["id"]]["folder_id"] == ""
+    bases = db.query(
+        "SELECT knowledge_base_id, owner_employee_id FROM o5_knowledge_base "
+        "WHERE tenant_id = ? AND owner_employee_id = ?",
+        ("default", "agent-1"),
+    )
+    assert len(bases) == 1
+    assert bases[0][1] == "agent-1"
 
     second_folder_id = _place_pack_documents_in_standard_folder(store, "agent-1")
     assert second_folder_id == folder_id

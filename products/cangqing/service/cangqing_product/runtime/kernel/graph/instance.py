@@ -21,6 +21,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import uuid
 from datetime import datetime, timezone
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -374,6 +375,33 @@ def _place_pack_documents_in_standard_folder(store: Any, employee_id: str) -> st
     for document in pack_documents:
         if str(document.get("folder_id") or "") != folder_id:
             store.move_document(employee_id, str(document["id"]), folder_id)
+
+    # 场景包首次入库时同步登记 O5 知识库元数据；实际正文/索引仍复用
+    # employee-scoped KnowledgeStore，避免在没有独立存储实现前制造虚假的隔离边界。
+    tenant_id = str(store.tenant_id)
+    existing = store.db.query(
+        "SELECT knowledge_base_id FROM o5_knowledge_base "
+        "WHERE tenant_id = ? AND owner_employee_id = ? AND storage_scope = 'employee_legacy' "
+        "LIMIT 1",
+        (tenant_id, employee_id),
+    )
+    if not existing:
+        employee_rows = store.db.query(
+            "SELECT name FROM employee WHERE id = ? LIMIT 1", (employee_id,)
+        )
+        employee_name = str(employee_rows[0][0]) if employee_rows else employee_id
+        now = datetime.now(timezone.utc).isoformat()
+        store.db.execute(
+            "INSERT INTO o5_knowledge_base "
+            "(knowledge_base_id, tenant_id, name, description, storage_scope, "
+            "owner_employee_id, status, created_by, created_at, updated_at) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?)",
+            (
+                uuid.uuid4().hex, tenant_id, f"{employee_name}知识库",
+                "由智能体场景包自动登记，复用智能体现有隔离存储",
+                "employee_legacy", employee_id, "active", "system", now, now,
+            ),
+        )
     return folder_id
 
 
