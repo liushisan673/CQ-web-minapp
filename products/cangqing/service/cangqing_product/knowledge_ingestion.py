@@ -1021,6 +1021,7 @@ def process_ingest_run(db: Any, tenant_id: str, run_id: str) -> dict[str, Any]:
                 db, tenant_id, scene_id, "system:knowledge_ingestion",
                 {
                     "idempotency_key": f"ingest:{doc['id']}:{version['id']}",
+                    "knowledge_base_id": document_asset["knowledge_base_id"],
                     "source_asset_ids": [document_asset["id"]],
                 },
             )
