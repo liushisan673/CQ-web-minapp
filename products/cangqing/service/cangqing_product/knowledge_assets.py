@@ -25,6 +25,7 @@ from cangqing_product.knowledge_scenes import (
     new_id,
     platform_tenant,
     require_scene,
+    require_writable_scope,
 )
 
 SCENE_TYPES = ("education", "general")
@@ -52,7 +53,7 @@ _DOC_STATUS_TO_ASSET = {
 }
 
 _ASSET_COLUMNS = (
-    "id, tenant_id, scene_id, asset_type, source_type, source_ref_type, source_ref_id, "
+    "id, tenant_id, scene_id, knowledge_base_id, asset_type, source_type, source_ref_type, source_ref_id, "
     "title, description, status, review_status, version, metadata, created_by, updated_by, "
     "created_at, updated_at"
 )
@@ -88,12 +89,19 @@ def _validate_name(value: Any, *, field: str = "name", max_len: int = 120) -> st
     return text
 
 
-def _require_asset(db: Any, tenant_id: str, scene_id: str, asset_id: str) -> dict[str, Any]:
-    rows = db.query(
+def _require_asset(
+    db: Any, tenant_id: str, scene_id: str, asset_id: str,
+    knowledge_base_id: str | None = None,
+) -> dict[str, Any]:
+    sql = (
         f"SELECT {_ASSET_COLUMNS} FROM knowledge_asset "
-        "WHERE id = ? AND tenant_id = ? AND scene_id = ?",
-        (asset_id, tenant_id, scene_id),
+        "WHERE id = ? AND tenant_id = ? AND scene_id = ?"
     )
+    params: tuple[Any, ...] = (asset_id, tenant_id, scene_id)
+    if knowledge_base_id is not None:
+        sql += " AND knowledge_base_id = ?"
+        params += (str(knowledge_base_id),)
+    rows = db.query(sql, params)
     if not rows:
         raise O5Error("KNOWLEDGE_ASSET_NOT_FOUND", "资产不存在", 404)
     return _asset_dict(rows[0])
@@ -101,7 +109,7 @@ def _require_asset(db: Any, tenant_id: str, scene_id: str, asset_id: str) -> dic
 
 def _asset_dict(row: tuple[Any, ...]) -> dict[str, Any]:
     (
-        aid, tenant_id, scene_id, asset_type, source_type, source_ref_type, source_ref_id,
+        aid, tenant_id, scene_id, knowledge_base_id, asset_type, source_type, source_ref_type, source_ref_id,
         title, description, status, review_status, version, metadata,
         created_by, updated_by, created_at, updated_at,
     ) = row
@@ -110,6 +118,7 @@ def _asset_dict(row: tuple[Any, ...]) -> dict[str, Any]:
         "asset_id": str(aid),
         "tenant_id": str(tenant_id),
         "scene_id": str(scene_id),
+        "knowledge_base_id": str(knowledge_base_id or ""),
         "asset_type": str(asset_type),
         "source_type": str(source_type or "manual"),
         "source_ref_type": str(source_ref_type or ""),
@@ -797,9 +806,9 @@ def create_asset_manual(
     asset_id = new_id()
     now = _now()
     knowledge_base_id = str(body.get("knowledge_base_id") or "").strip()
-    if knowledge_base_id:
-        from cangqing_product.knowledge_scenes import require_base
-        require_base(db, tenant_id, scene_id, knowledge_base_id)
+    if not knowledge_base_id:
+        raise O5Error("KNOWLEDGE_BASE_REQUIRED", "新建知识资产必须选择知识库", 422)
+    require_writable_scope(db, tenant_id, scene_id, knowledge_base_id)
     db.execute(
         "INSERT INTO knowledge_asset "
         "(id, tenant_id, scene_id, knowledge_base_id, asset_type, source_type, source_ref_type, source_ref_id, "
@@ -914,7 +923,7 @@ def list_assets(
         f"SELECT COUNT(*) FROM knowledge_asset a WHERE {clause}", tuple(params)
     )[0][0] or 0)
     rows = db.query(
-        f"SELECT a.id, a.tenant_id, a.scene_id, a.asset_type, a.source_type, a.source_ref_type, "
+        f"SELECT a.id, a.tenant_id, a.scene_id, a.knowledge_base_id, a.asset_type, a.source_type, a.source_ref_type, "
         f"a.source_ref_id, a.title, a.description, a.status, a.review_status, a.version, a.metadata, "
         f"a.created_by, a.updated_by, a.created_at, a.updated_at FROM knowledge_asset a "
         f"WHERE {clause} ORDER BY a.updated_at DESC, a.id DESC LIMIT ? OFFSET ?",
