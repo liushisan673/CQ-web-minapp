@@ -540,7 +540,7 @@ export default function SceneGraph({
     setGraphLoading(true)
     try {
       const data: GraphNeighborhood = await knowledgeApi.getGraphNeighborhood(sceneId, entityId, {
-        depth: graphDepth, only_published: graphOnlyPublished, limit: 200, knowledge_base_id: activeBaseId || undefined, knowledge_base_id: activeBaseId || undefined,
+        depth: graphDepth, only_published: graphOnlyPublished, limit: 200, knowledge_base_id: activeBaseId || undefined,
       })
       setGraphView({ nodes: data.nodes ?? [], edges: data.edges ?? [] })
     } catch (err) {
