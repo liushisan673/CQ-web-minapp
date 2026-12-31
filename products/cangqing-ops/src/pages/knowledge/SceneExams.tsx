@@ -992,7 +992,7 @@ export default function SceneExams({
       render: (_v, row) => (
         <Space size={4}>
           <Button size="small" onClick={() => void loadQuestionDetail(row.id)}>详情</Button>
-          {canManage && row.status === 'draft' && (
+          {canManageBase && row.status === 'draft' && (
             <Button size="small" icon={<EditOutlined />} onClick={() => void openEditQuestion(row)}>
               编辑
             </Button>
@@ -1359,7 +1359,7 @@ export default function SceneExams({
                 ) : (
                   <span className="cq-ops-muted">尚未上传原始试卷文件（数据库仅保存来源引用，不保存文件二进制）</span>
                 )}
-                {canManage && paperDetail.status === 'draft' && (
+                {canManageBase && paperDetail.status === 'draft' && (
                   <Upload
                     accept={config?.import.allowed_extensions?.join(',')}
                     showUploadList={false}
@@ -1704,7 +1704,7 @@ export default function SceneExams({
 
             <Card size="small" title="试题操作">
               <Space wrap style={{ marginBottom: 8 }}>
-                {canManage && questionDetail.status === 'draft' && (
+                {canManageBase && questionDetail.status === 'draft' && (
                   <Button icon={<EditOutlined />} onClick={() => void openEditQuestion(questionDetail)}>
                     编辑草稿
                   </Button>
