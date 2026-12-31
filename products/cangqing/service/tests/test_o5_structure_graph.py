@@ -231,7 +231,7 @@ async def test_structure_graph_ops_api_permissions_reason_reauth_audit(env):
         assert no_reauth.json()["error"]["code"] == "KNOWLEDGE_REAUTH_REQUIRED"
         published = await client.post(
             batch_url, json={
-                "kind": "all", "action": "approve_publish", "filter": {"source_kind": "import"},
+                "kind": "all", "action": "approve_publish", "filter": {"source_kind": "import"}, "knowledge_base_id": base_id,
             },
             headers={"X-Ops-Reason": quote("批量审核发布候选"), "X-Ops-Reauth": await _reauth(client)},
         )
