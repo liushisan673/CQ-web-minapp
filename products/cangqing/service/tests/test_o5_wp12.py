@@ -428,10 +428,11 @@ async def test_wp12_assets_and_directories_api(env):
         )
         assert filtered.status_code == 200 and filtered.json()["page"]["total"] == 1
         # 详情 + 审核需 reason（无 header 400，有 header 200）
-        detail_resp = await client.get(f"/api/ops/knowledge/scenes/{scene['id']}/assets/{asset_id}")
+        detail_resp = await client.get(f"/api/ops/knowledge/scenes/{scene['id']}/assets/{asset_id}", params={"knowledge_base_id": base["id"]})
         assert detail_resp.status_code == 200 and detail_resp.json()["data"]["directories"][0]["id"] == custom_id
         review_no_reason = await client.post(
             f"/api/ops/knowledge/scenes/{scene['id']}/assets/{asset_id}/reviews",
+            params={"knowledge_base_id": base["id"]},
             json={"action": "approve"},
         )
         assert review_no_reason.status_code == 400
@@ -440,6 +441,7 @@ async def test_wp12_assets_and_directories_api(env):
 
         review_ok = await client.post(
             f"/api/ops/knowledge/scenes/{scene['id']}/assets/{asset_id}/reviews",
+            params={"knowledge_base_id": base["id"]},
             json={"action": "approve", "reason": "抽检通过"},
             headers={"X-Ops-Reason": quote("抽检通过")},
         )
@@ -470,6 +472,7 @@ async def test_wp12_assets_and_directories_api(env):
         new_id = new_asset.json()["data"]["id"]
         rel = await client.post(
             f"/api/ops/knowledge/scenes/{scene['id']}/assets/{new_id}/relations",
+            params={"knowledge_base_id": base["id"]},
             json={"to_asset_id": asset_id, "relation_type": "related_to"},
         )
         assert rel.status_code == 200, rel.text
