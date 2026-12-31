@@ -263,7 +263,7 @@ def _directory_counts(db: Any, tenant_id: str, scene_id: str) -> dict[str, int]:
 def list_directories(
     db: Any, tenant_id: str, scene_id: str, *, knowledge_base_id: str = "",
 ) -> dict[str, Any]:
-    require_scene(db, tenant_id, scene_id)
+    scene = require_scene(db, tenant_id, scene_id)
     base_id = str(knowledge_base_id or "").strip()
     if not base_id:
         raise O5Error("KNOWLEDGE_BASE_REQUIRED", "查询目录必须指定知识库", 422)
