@@ -256,7 +256,6 @@ def create_ops_knowledge_router() -> APIRouter:
     # ============================================================ Scenes
     @router.post("/api/ops/knowledge/scenes")
     async def create_scene(request: Request) -> JSONResponse:
-        body = await _json_body(request)
         tenant = platform_tenant()
         with _ops_db() as db:
             _auth(db, request, "ops.knowledge.manage")
