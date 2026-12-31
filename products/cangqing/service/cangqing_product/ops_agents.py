@@ -13,9 +13,14 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import os
 import uuid
+import zipfile
+from email.parser import BytesParser
+from email.policy import default as email_policy
+from pathlib import PurePosixPath
 from datetime import datetime, timezone
 from urllib.parse import quote, unquote
 
@@ -280,6 +285,176 @@ def create_ops_agents_router(
             if employee_exists:
                 knowledge_runtime.set_employee_access_mode(db, tenant, employee_id, 'hybrid')
 
+    def _extract_uploaded_pack(content_type: str, body: bytes) -> tuple[str, bytes] | None:
+        """从运营上传的 multipart 请求体中提取场景包原始 ZIP，不消费转发请求体。"""
+        if not body or 'multipart/form-data' not in str(content_type or '').lower():
+            return None
+        try:
+            message = BytesParser(policy=email_policy).parsebytes(
+                f"Content-Type: {content_type}\\r\\nMIME-Version: 1.0\\r\\n\\r\\n".encode('latin-1') + body
+            )
+            for part in message.iter_parts():
+                if part.get_content_disposition() != 'form-data':
+                    continue
+                if part.get_param('name', header='content-disposition') != 'file':
+                    continue
+                raw = part.get_payload(decode=True) or b''
+                return str(part.get_filename() or 'agent-pack.zip'), raw
+        except (ValueError, TypeError, UnicodeError):
+            return None
+        return None
+
+    def _ingest_pack_attachments_to_o5(
+        employee_id: str, archive_name: str, archive_bytes: bytes, actor: str,
+    ) -> dict[str, int]:
+        """把场景包 library 中非文本附件导入该智能体 O5 专属库；md/txt 仍由既有 Kernel 入库。"""
+        result = {'documents': 0, 'images': 0, 'skipped': 0, 'failed': 0}
+        if not archive_bytes or not zipfile.is_zipfile(io.BytesIO(archive_bytes)):
+            return result
+        from cangqing_product import knowledge_assets, knowledge_images, knowledge_scene_documents
+
+        try:
+            with zipfile.ZipFile(io.BytesIO(archive_bytes)) as archive:
+                entries = archive.infolist()
+                if len(entries) > 10000 or sum(max(0, int(item.file_size)) for item in entries) > 500 * 1024 * 1024:
+                    return {'documents': 0, 'images': 0, 'skipped': len(entries), 'failed': 1}
+                manifest_info = next(
+                    (item for item in entries if not item.is_dir() and PurePosixPath(item.filename.replace('\\\\', '/')).name == 'pack.yaml'),
+                    None,
+                )
+                if manifest_info is None:
+                    return result
+                import yaml
+                manifest = yaml.safe_load(archive.read(manifest_info)) or {}
+                knowledge = manifest.get('knowledge') if isinstance(manifest, dict) else {}
+                library_value = str((knowledge or {}).get('library') or '').strip()
+                if not library_value:
+                    return result
+                library_path = PurePosixPath(library_value.replace('\\\\', '/'))
+                pack_root = PurePosixPath(manifest_info.filename.replace('\\\\', '/')).parent
+                if library_path.is_absolute() or '..' in library_path.parts:
+                    return {'documents': 0, 'images': 0, 'skipped': 0, 'failed': 1}
+                prefix = (pack_root / library_path).as_posix().rstrip('/') + '/'
+                selected = []
+                for item in entries:
+                    name = PurePosixPath(item.filename.replace('\\\\', '/')).as_posix()
+                    if item.is_dir() or not name.startswith(prefix):
+                        continue
+                    relative = name[len(prefix):]
+                    relative_path = PurePosixPath(relative)
+                    if not relative or relative_path.is_absolute() or '..' in relative_path.parts:
+                        result['skipped'] += 1
+                        continue
+                    if item.file_size > 200 * 1024 * 1024:
+                        result['skipped'] += 1
+                        continue
+                    selected.append((item, relative_path))
+                if not selected:
+                    return result
+
+                now = datetime.now(timezone.utc).isoformat()
+                scene_key = 'agent-knowledge'
+                base_key = 'agent-' + hashlib.sha256(employee_id.encode('utf-8')).hexdigest()[:24]
+                with _ops_db() as db:
+                    scene_rows = db.query(
+                        'SELECT id FROM knowledge_scene WHERE tenant_id=? AND scene_key=? LIMIT 1',
+                        (tenant, scene_key),
+                    )
+                    if not scene_rows:
+                        return {'documents': 0, 'images': 0, 'skipped': len(selected), 'failed': 1}
+                    scene_id = str(scene_rows[0][0])
+                    base_rows = db.query(
+                        'SELECT id FROM knowledge_base WHERE tenant_id=? AND scene_id=? AND base_key=? LIMIT 1',
+                        (tenant, scene_id, base_key),
+                    )
+                    if not base_rows:
+                        return {'documents': 0, 'images': 0, 'skipped': len(selected), 'failed': 1}
+                    base_id = str(base_rows[0][0])
+
+                    def ensure_directory(name: str, parent_id: str = '') -> str:
+                        rows = db.query(
+                            'SELECT id FROM knowledge_directory WHERE tenant_id=? AND scene_id=? AND knowledge_base_id=? AND parent_id=? AND name=? LIMIT 1',
+                            (tenant, scene_id, base_id, parent_id, name),
+                        )
+                        if rows:
+                            return str(rows[0][0])
+                        created = knowledge_assets.create_directory(
+                            db, tenant, scene_id, actor,
+                            {'name': name, 'parent_id': parent_id, 'node_type': 'custom'},
+                            base_id,
+                        )
+                        return str(created['id'])
+
+                    root_id = ensure_directory('智能体标准知识')
+                    for item, relative_path in selected:
+                        suffix = relative_path.suffix.lower()
+                        if suffix in ('.md', '.txt'):
+                            # 既有 Kernel 已把这两类文件写入 employee-scoped KnowledgeStore；
+                            # 避免 hybrid 检索时重复返回同一内容。
+                            result['skipped'] += 1
+                            continue
+                        try:
+                            raw = archive.read(item)
+                            if not raw:
+                                result['skipped'] += 1
+                                continue
+                            parent_id = root_id
+                            for segment in relative_path.parts[:-1]:
+                                parent_id = ensure_directory(segment, parent_id)
+                            file_name = relative_path.name
+                            if suffix in ('.png', '.jpg', '.jpeg', '.webp', '.gif'):
+                                image = knowledge_images.create_image_from_upload(
+                                    db, tenant, scene_id, actor,
+                                    raw=raw,
+                                    file_name=file_name,
+                                    body={
+                                        'knowledge_base_id': base_id,
+                                        'title': PurePosixPath(file_name).stem,
+                                        'image_type': 'unclassified',
+                                        'tags': ['scenario_pack'],
+                                    },
+                                )
+                                asset_id = str(image.get('asset_id') or '')
+                                if asset_id:
+                                    knowledge_assets.link_asset_to_directory(
+                                        db, tenant, scene_id, parent_id, asset_id, actor, base_id,
+                                    )
+                                    result['images'] += 1
+                                else:
+                                    result['failed'] += 1
+                            elif suffix in ('.pdf', '.docx', '.xlsx', '.csv', '.json', '.yaml', '.yml', '.log', '.markdown'):
+                                digest = hashlib.sha256(raw).hexdigest()
+                                idempotency_key = 'pack-' + hashlib.sha256(
+                                    f'{employee_id}:{relative_path.as_posix()}:{digest}'.encode('utf-8')
+                                ).hexdigest()
+                                uploaded = knowledge_scene_documents.upload_document(
+                                    db, tenant, actor, scene_id, base_id,
+                                    file_name=file_name,
+                                    raw=raw,
+                                    source='import',
+                                    duplicate_mode='new_document',
+                                    idempotency_key=idempotency_key,
+                                )
+                                document_id = str(uploaded.get('document_id') or '')
+                                asset = knowledge_assets.sync_document_asset(
+                                    db, tenant, scene_id, document_id, actor=actor,
+                                ) if document_id else None
+                                asset_id = str((asset or {}).get('id') or '')
+                                if asset_id:
+                                    knowledge_assets.link_asset_to_directory(
+                                        db, tenant, scene_id, parent_id, asset_id, actor, base_id,
+                                    )
+                                    result['documents'] += 1
+                                else:
+                                    result['failed'] += 1
+                            else:
+                                result['skipped'] += 1
+                        except Exception:
+                            result['failed'] += 1
+                return result
+        except (zipfile.BadZipFile, ValueError, TypeError, OSError):
+            return {'documents': 0, 'images': 0, 'skipped': 0, 'failed': 1}
+
     async def _ensure_pack_knowledge_folder(employee_id: str, actor: str) -> None:
         """在产品层把场景包来源文档归入固定的智能体标准知识目录。"""
         employee_id = str(employee_id or '').strip()
@@ -431,6 +606,8 @@ def create_ops_agents_router(
 
     @router.post("/api/ops/agents/import")
     async def import_agent(request: Request) -> Response:
+        request_body = await request.body()
+        uploaded_pack = _extract_uploaded_pack(request.headers.get('content-type', ''), request_body)
         response = await _forward(
             request,
             "POST",
@@ -446,7 +623,10 @@ def create_ops_agents_router(
             try:
                 payload = json.loads(response.body or b'{}')
                 employee = payload.get('employee', {}) if isinstance(payload, dict) else {}
-                await _ensure_pack_knowledge_folder(str(employee.get('employee_id') or ''), actor)
+                employee_id = str(employee.get('employee_id') or '')
+                await _ensure_pack_knowledge_folder(employee_id, actor)
+                if uploaded_pack and employee_id:
+                    _ingest_pack_attachments_to_o5(employee_id, uploaded_pack[0], uploaded_pack[1], actor)
             except (ValueError, TypeError):
                 pass
         return response
