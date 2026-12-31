@@ -660,6 +660,14 @@ export default function SceneImages({
                 style={{ marginBottom: 12 }}
               />
             )}
+            {activeBaseId && activeBase?.status !== 'active' && (
+              <Alert
+                type="warning"
+                showIcon
+                message="当前知识库已停用，图片素材仅支持查看"
+                style={{ marginBottom: 12 }}
+              />
+            )}
             {activeFilters.length > 0 && (
               <div className="cq-ops-tag-list" style={{ marginBottom: 12 }}>
                 {activeFilters.map(([key, value]) => (
