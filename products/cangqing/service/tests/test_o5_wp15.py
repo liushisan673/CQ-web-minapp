@@ -59,6 +59,18 @@ def _scene(db, key="s-wp15", name="试卷测试场景"):
     })
 
 
+def _base_id(db, scene_id):
+    rows = db.query(
+        "SELECT id FROM knowledge_base WHERE tenant_id = ? AND scene_id = ? AND base_key = ?",
+        (TENANT, scene_id, "wp15-exam-base"),
+    )
+    if rows:
+        return str(rows[0][0])
+    return scenes.create_base(db, TENANT, "ops-1", scene_id, {
+        "base_key": "wp15-exam-base", "name": "试卷与试题知识库",
+    })["id"]
+
+
 def _paper(db, scene_id, **overrides):
     payload = {
         "title": "2025 年八年级物理期末考试",
@@ -69,6 +81,7 @@ def _paper(db, scene_id, **overrides):
         "stage": "初中",
         "grade": "初中二年级",
         "metadata": {"full_score": 100, "duration_minutes": 90},
+        "knowledge_base_id": _base_id(db, scene_id),
     }
     payload.update(overrides)
     return exams.create_paper(db, TENANT, scene_id, "ops-1", payload)
@@ -195,12 +208,12 @@ def test_wp15_import_questions_relations_images_answer_not_fabricated(env):
     raw = _png("#cc3366", (64, 48))
     uploaded = images.create_image_from_upload(
         db, TENANT, scene["id"], "ops-1", raw=raw, file_name="fig-q1.png",
-        body={"title": "电路图", "image_type": "exam_figure", "subject": "物理"},
+        body={"title": "电路图", "image_type": "exam_figure", "subject": "物理", "knowledge_base_id": _base_id(db, scene["id"])},
     )
     image_id = uploaded["image_id"]
     image_asset = uploaded["image"]
     kp = assets.create_asset_manual(db, TENANT, scene["id"], "ops-1", {
-        "asset_type": "knowledge_point", "title": "欧姆定律",
+        "asset_type": "knowledge_point", "title": "欧姆定律", "knowledge_base_id": _base_id(db, scene["id"]),
     })
 
     payload = {
@@ -302,7 +315,7 @@ def test_wp15_import_questions_relations_images_answer_not_fabricated(env):
     assert q3["answer"] == "" and q3["analysis"] == "" and q3["has_answer"] is False
     # 独立试题可存在
     standalone = exams.create_question(db, TENANT, scene["id"], "ops-1", {
-        "question_no": "S1", "question_type": "short_answer", "stem": "简述欧姆定律。",
+        "question_no": "S1", "question_type": "short_answer", "stem": "简述欧姆定律。", "knowledge_base_id": _base_id(db, scene["id"]),
     })
     assert standalone["paper_id"] == "" and standalone["paper"] is None
     assert standalone["has_answer"] is False
@@ -362,6 +375,7 @@ def test_wp15_import_questions_relations_images_answer_not_fabricated(env):
 
     # 独立试题 JSON 导入 + 幂等（无 paper_id 时按题号+题干去重）
     standalone_payload = {
+        "knowledge_base_id": _base_id(db, scene["id"]),
         "questions": [
             {"question_no": "1", "question_type": "short_answer", "stem": "独立题一：说明浮力方向。"},
             {"question_no": "2", "question_type": "true_false", "stem": "独立题二：力是矢量。", "answer": "对"},
@@ -385,7 +399,7 @@ def test_wp15_import_questions_relations_images_answer_not_fabricated(env):
     with pytest.raises(O5Error) as cross_img:
         exams.create_question(db, TENANT, scene2["id"], "ops-1", {
             "question_no": "1", "question_type": "single_choice", "stem": "跨场景引用",
-            "image_ids": [image_id],
+            "knowledge_base_id": _base_id(db, scene2["id"]), "image_ids": [image_id],
         })
     assert cross_img.value.code == "KNOWLEDGE_INVALID_INPUT"
     with pytest.raises(O5Error) as cross_paper:
