@@ -31,6 +31,7 @@ from cangqing_product.knowledge_scenes import (
     loads,
     new_id,
     require_scene,
+    require_base,
 )
 from cangqing_product.knowledge_storage import (
     KnowledgeStorageError,
@@ -114,13 +115,13 @@ _RELATION_COLUMNS = (
 
 _PAPER_FIELDS = {
     "title", "year", "region", "exam_type", "subject", "stage", "grade",
-    "license_type", "source_note", "metadata",
+    "license_type", "source_note", "metadata", "knowledge_base_id",
 }
 _QUESTION_FIELDS = {
     "question_no", "question_type", "stem", "options", "answer", "analysis",
     "difficulty", "knowledge_point_ids", "score", "image_ids", "source_page",
     "source_page_end", "source_bbox", "source_text", "source_paper_id",
-    "source_version_id", "license_type", "source_note", "metadata",
+    "source_version_id", "license_type", "source_note", "metadata", "knowledge_base_id",
 }
 
 _ENUM_VALUE_RE = re.compile(r"^[a-z][a-z0-9_-]{0,39}$")
@@ -672,7 +673,21 @@ def _source_dict(row: tuple[Any, ...]) -> dict[str, Any]:
     }
 
 
-def _require_paper(db: Any, tenant_id: str, scene_id: str, paper_id: str) -> dict[str, Any]:
+def _asset_base_id(db: Any, tenant_id: str, scene_id: str, asset_id: str) -> str:
+    rows = db.query(
+        "SELECT knowledge_base_id FROM knowledge_asset "
+        "WHERE id = ? AND tenant_id = ? AND scene_id = ?",
+        (asset_id, tenant_id, scene_id),
+    )
+    if not rows:
+        raise O5Error("KNOWLEDGE_ASSET_NOT_FOUND", "知识资产不存在", 404)
+    return str(rows[0][0] or "")
+
+
+def _require_paper(
+    db: Any, tenant_id: str, scene_id: str, paper_id: str,
+    knowledge_base_id: str | None = None,
+) -> dict[str, Any]:
     rows = db.query(
         f"SELECT {_PAPER_COLUMNS} FROM knowledge_exam_paper "
         "WHERE id = ? AND tenant_id = ? AND scene_id = ?",
@@ -680,10 +695,17 @@ def _require_paper(db: Any, tenant_id: str, scene_id: str, paper_id: str) -> dic
     )
     if not rows:
         raise O5Error("KNOWLEDGE_EXAM_PAPER_NOT_FOUND", "试卷不存在", 404)
-    return _paper_dict(rows[0])
+    paper = _paper_dict(rows[0])
+    paper["knowledge_base_id"] = _asset_base_id(db, tenant_id, scene_id, paper["asset_id"])
+    if knowledge_base_id is not None and paper["knowledge_base_id"] != str(knowledge_base_id):
+        raise O5Error("KNOWLEDGE_EXAM_PAPER_NOT_FOUND", "试卷不存在", 404)
+    return paper
 
 
-def _require_question(db: Any, tenant_id: str, scene_id: str, question_id: str) -> dict[str, Any]:
+def _require_question(
+    db: Any, tenant_id: str, scene_id: str, question_id: str,
+    knowledge_base_id: str | None = None,
+) -> dict[str, Any]:
     rows = db.query(
         f"SELECT {_QUESTION_COLUMNS} FROM knowledge_exam_question "
         "WHERE id = ? AND tenant_id = ? AND scene_id = ?",
@@ -691,7 +713,11 @@ def _require_question(db: Any, tenant_id: str, scene_id: str, question_id: str) 
     )
     if not rows:
         raise O5Error("KNOWLEDGE_EXAM_QUESTION_NOT_FOUND", "试题不存在", 404)
-    return _question_dict(rows[0])
+    question = _question_dict(rows[0])
+    question["knowledge_base_id"] = _asset_base_id(db, tenant_id, scene_id, question["asset_id"])
+    if knowledge_base_id is not None and question["knowledge_base_id"] != str(knowledge_base_id):
+        raise O5Error("KNOWLEDGE_EXAM_QUESTION_NOT_FOUND", "试题不存在", 404)
+    return question
 
 
 # ================================================================ 来源/关系/审核辅助
@@ -878,6 +904,7 @@ def _parse_paper_payload(
     base = current or {
         "title": "", "year": 0, "region": "", "exam_type": "", "subject": "",
         "stage": "", "grade": "", "license_type": "", "source_note": "", "metadata": {},
+        "knowledge_base_id": "",
     }
     title = _clean_text(body.get("title", base["title"]), 300)
     if not title:
@@ -906,6 +933,7 @@ def _parse_paper_payload(
         "license_type": license_type,
         "source_note": source_note,
         "metadata": metadata,
+        "knowledge_base_id": str(body.get("knowledge_base_id", base.get("knowledge_base_id", "")) or "").strip(),
     }
 
 
@@ -926,6 +954,7 @@ def _parse_question_payload(
         "image_ids": [], "score": 0, "source_page": 0, "source_page_end": 0,
         "source_bbox": {}, "source_text": "", "source_paper_id": "",
         "source_version_id": "", "license_type": "", "source_note": "", "metadata": {},
+        "knowledge_base_id": "",
     }
     question_no = _clean_text(body.get("question_no", base["question_no"]), 64)
     if not question_no:
@@ -994,6 +1023,7 @@ def _parse_question_payload(
         "license_type": license_type,
         "source_note": source_note,
         "metadata": metadata,
+        "knowledge_base_id": str(body.get("knowledge_base_id", base.get("knowledge_base_id", "")) or "").strip(),
     }
 
 
@@ -1007,11 +1037,11 @@ def _insert_paper(
     metadata = fields.get("metadata") or {}
     db.execute(
         "INSERT INTO knowledge_asset "
-        "(id, tenant_id, scene_id, asset_type, source_type, source_ref_type, source_ref_id, "
+        "(id, tenant_id, scene_id, knowledge_base_id, asset_type, source_type, source_ref_type, source_ref_id, "
         "title, description, status, review_status, version, metadata, created_by, updated_by, "
-        "created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,'draft','none',1,?,?,?,?,?)",
+        "created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,'draft','none',1,?,?,?,?,?)",
         (
-            asset_id, tenant_id, scene_id, "exam_paper", "manual", "exam_paper", paper_id,
+            asset_id, tenant_id, scene_id, fields["knowledge_base_id"], "exam_paper", "manual", "exam_paper", paper_id,
             fields["title"][:200], fields.get("source_note") or "",
             dumps(_paper_asset_metadata(fields)), actor[:128], actor[:128], now, now,
         ),
@@ -1043,7 +1073,12 @@ def create_paper(
 ) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
     config = get_exam_config(db)
+    base_id = str((body or {}).get("knowledge_base_id") or "").strip()
+    if not base_id:
+        raise O5Error("KNOWLEDGE_BASE_REQUIRED", "新建试卷必须选择知识库", 422)
+    require_base(db, tenant_id, scene_id, base_id)
     fields = _parse_paper_payload(body, config)
+    fields["knowledge_base_id"] = base_id
     with db.transaction():
         paper_id = _insert_paper(db, tenant_id, scene_id, actor, fields)
     return get_paper_detail(db, tenant_id, scene_id, paper_id)
