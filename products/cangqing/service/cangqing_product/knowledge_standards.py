@@ -1373,7 +1373,7 @@ def classify_document(
     db: Any, tenant_id: str, scene_id: str, document_id: str, actor: str = "system",
     *, mode: str = "auto", directory_id: str = "", force: bool = False,
 ) -> dict[str, Any]:
-    scene = require_scene(db, tenant_id, scene_id)
+    scene = _require_education_scene(db, tenant_id, scene_id)
     doc = _require_scene_document(db, tenant_id, scene_id, document_id)
     require_writable_scope(db, tenant_id, scene_id, doc["knowledge_base_id"])
     knowledge_base_id = doc["knowledge_base_id"]
@@ -1621,7 +1621,7 @@ def classify_document(
 def classify_scene_documents(
     db: Any, tenant_id: str, scene_id: str, actor: str = "system", *, force: bool = False,
 ) -> dict[str, Any]:
-    require_scene(db, tenant_id, scene_id)
+    _require_education_scene(db, tenant_id, scene_id)
     docs = db.query(
         "SELECT id FROM knowledge_scene_document WHERE tenant_id = ? AND scene_id = ? "
         "AND deleted_at IS NULL ORDER BY created_at ASC, id ASC",
@@ -1651,7 +1651,7 @@ def classify_scene_documents(
 
 
 def get_textbook_tree(db: Any, tenant_id: str, scene_id: str) -> dict[str, Any]:
-    require_scene(db, tenant_id, scene_id)
+    _require_education_scene(db, tenant_id, scene_id)
     # 读取教材树不再隐式补建/同步资产；写入只发生在明确的文档加工流程中。
     rows = _directory_rows(db, tenant_id, scene_id)
     base_rows = db.query(
