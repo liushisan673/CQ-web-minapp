@@ -103,7 +103,7 @@ function scopeToForm(scope: StandardScope) {
     grades_input: (scope.grades ?? []).join('，'),
     subjects_input: (scope.subjects ?? []).join('，'),
     agents_input: scope.agents ?? [],
-    kb_input: (scope.knowledge_base_ids ?? []).join('，'),
+    kb_input: scope.knowledge_base_ids ?? [],
     textbook_input: (scope.textbook_versions ?? []).join('，'),
     scope_note: scope.note ?? '',
   }
@@ -115,13 +115,16 @@ function buildScope(values: Record<string, unknown>): StandardScope {
     ['stages_input', 'stages'],
     ['grades_input', 'grades'],
     ['subjects_input', 'subjects'],
-    ['kb_input', 'knowledge_base_ids'],
     ['textbook_input', 'textbook_versions'],
   ]
   for (const [field, key] of mapping) {
     const list = parseList(String(values[field] ?? ''))
     if (list.length) (scope as Record<string, unknown>)[key] = list
   }
+  const bases = Array.isArray(values.kb_input)
+    ? values.kb_input.map(String).filter(Boolean)
+    : parseList(String(values.kb_input ?? ''))
+  if (bases.length) scope.knowledge_base_ids = bases
   const agents = Array.isArray(values.agents_input)
     ? values.agents_input.map(String).filter(Boolean)
     : parseList(String(values.agents_input ?? ''))
