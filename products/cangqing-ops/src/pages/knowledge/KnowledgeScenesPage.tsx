@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { App, Alert, Button, Card, Empty, Input, Space, Statistic, Table, Tag, Tooltip } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
-import { BookOutlined, ReloadOutlined, SearchOutlined, RobotOutlined } from '@ant-design/icons'
+import { BookOutlined, FileTextOutlined, ReloadOutlined, SearchOutlined, RobotOutlined } from '@ant-design/icons'
 import { errorMessage } from '../../api/client'
 import { knowledgeApi, type AgentBinding, type KnowledgeBase, type KnowledgeScene } from '../../api/knowledge'
-import { o5KnowledgeApi } from '../../api/opsAgents'
+import { agentKnowledgeApi, o5KnowledgeApi, opsAgentsApi, type AgentKnowledgeDocument } from '../../api/opsAgents'
 import { useAuth } from '../../auth/AuthContext'
 import ErrorState from '../../components/common/ErrorState'
 import { navigate } from '../../router/hash'
@@ -15,6 +15,7 @@ type AgentKnowledgeRow = {
   employee_name: string
   base?: KnowledgeBase
   binding: AgentBinding
+  packDocuments: AgentKnowledgeDocument[]
 }
 
 function healthTag(health?: string, reason?: string) {
@@ -32,6 +33,7 @@ export default function KnowledgeScenesPage() {
   const [scene, setScene] = useState<KnowledgeScene | null>(null)
   const [bases, setBases] = useState<KnowledgeBase[]>([])
   const [bindings, setBindings] = useState<AgentBinding[]>([])
+  const [packDocuments, setPackDocuments] = useState<Record<string, AgentKnowledgeDocument[]>>({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<unknown>(null)
   const [syncWarning, setSyncWarning] = useState('')
@@ -59,13 +61,25 @@ export default function KnowledgeScenesPage() {
         setBindings([])
         return
       }
-      const [baseResult, bindingResult] = await Promise.all([
+      const [baseResult, bindingResult, agentResult] = await Promise.all([
         knowledgeApi.listBases(fixed.id, { limit: 200 }),
         knowledgeApi.listAgentBindings(fixed.id),
+        opsAgentsApi.knowledgeAgents(),
       ])
+      if (signal?.aborted) return
+      const agents = agentResult.items ?? []
+      const legacyDocs = await Promise.all(agents.map(async agent => {
+        try {
+          const result = await agentKnowledgeApi.documents(agent.employee_id)
+          return [agent.employee_id, result.items ?? []] as const
+        } catch {
+          return [agent.employee_id, []] as const
+        }
+      }))
       if (signal?.aborted) return
       setBases(baseResult.items ?? [])
       setBindings((bindingResult.items ?? []).filter(item => item.status === 'active'))
+      setPackDocuments(Object.fromEntries(legacyDocs))
     } catch (err) {
       if (!signal?.aborted) setError(err)
     } finally {
@@ -97,11 +111,18 @@ export default function KnowledgeScenesPage() {
       return !q || [row.employee_name, row.employee_id, row.base?.name, row.base?.base_key]
         .some(value => String(value ?? '').toLowerCase().includes(q))
     })
-  }, [bindings, bases, keyword])
+  }, [bindings, bases, keyword, packDocuments])
 
   const totalDocuments = bases.reduce((sum, base) => sum + (base.document_count ?? 0), 0)
   const readyDocuments = bases.reduce((sum, base) => sum + (base.ready_document_count ?? 0), 0)
   const failedDocuments = bases.reduce((sum, base) => sum + (base.failed_document_count ?? 0), 0)
+
+  const packDocumentColumns: ColumnsType<AgentKnowledgeDocument> = [
+    { title: '文件名称', dataIndex: 'filename', key: 'filename', render: (value: string) => <Space><FileTextOutlined />{value}</Space> },
+    { title: '类型', dataIndex: 'content_type', key: 'content_type', width: 150, render: (value?: string) => value || '场景包附带文件' },
+    { title: '加工状态', dataIndex: 'ingest_status', key: 'ingest_status', width: 120, render: (value?: string) => <Tag color={['ready', 'completed', 'success'].includes(String(value || '').toLowerCase()) ? 'success' : ['failed', 'error'].includes(String(value || '').toLowerCase()) ? 'error' : 'processing'}>{value || '待处理'}</Tag> },
+    { title: '更新时间', dataIndex: 'updated_at', key: 'updated_at', width: 180, render: (value?: string) => value ? formatDateTime(value) : '—' },
+  ]
 
   const columns: ColumnsType<AgentKnowledgeRow> = [
     {
@@ -220,6 +241,21 @@ export default function KnowledgeScenesPage() {
               dataSource={rows}
               pagination={{ pageSize: 10, showSizeChanger: true }}
               scroll={{ x: 920 }}
+              expandable={{
+                expandedRowRender: row => (
+                  <Card size="small" title={`场景包/旧知识空间附带文件（${row.packDocuments.length}）`}>
+                    <Table<AgentKnowledgeDocument>
+                      size="small"
+                      rowKey="id"
+                      pagination={false}
+                      columns={packDocumentColumns}
+                      dataSource={row.packDocuments}
+                      locale={{ emptyText: <Empty description="该智能体暂无场景包附带文件" /> }}
+                    />
+                    <div className="cq-ops-page-desc">这些文件保留在原员工知识空间，并通过该智能体的 hybrid 检索模式继续参与知识检索；新上传的教育资料在上方 O5 专属知识库中管理。</div>
+                  </Card>
+                ),
+              }}
               locale={{ emptyText: <Empty description="当前没有已同步的智能体知识库" /> }}
             />
           </Card>
