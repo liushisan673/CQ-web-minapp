@@ -170,17 +170,21 @@ export default function SceneStandards({ sceneId }: { sceneId: string }) {
 
   const docOptions = useMemo(
     () => docs
-      .filter((d) => Boolean(d.knowledge_base_id) && (!editing || d.knowledge_base_id === editing.knowledge_base_id))
+      .filter((d) => Boolean(d.knowledge_base_id)
+        && bases.some((base) => base.id === d.knowledge_base_id && base.status === 'active')
+        && (!editing || d.knowledge_base_id === editing.knowledge_base_id))
       .map((d) => ({
         value: d.id,
         label: `${d.file_name} · ${d.knowledge_base_name || '知识库'}（${DOC_STATUS_LABEL[d.status] ?? d.status}）`,
       })),
-    [docs, editing],
+    [docs, editing, bases],
   )
   const baseOptions = useMemo(
     () => bases.filter((b) => b.status === 'active').map((b) => ({ value: b.id, label: b.name })),
     [bases],
   )
+  const canManageStandard = (item: KnowledgeStandard) =>
+    canManage && Boolean(item.knowledge_base_id) && bases.some((base) => base.id === item.knowledge_base_id && base.status === 'active')
 
   const loadStandards = useCallback(async () => {
     setLoading(true)
@@ -276,8 +280,8 @@ export default function SceneStandards({ sceneId }: { sceneId: string }) {
   }
 
   function openEdit(item: KnowledgeStandard) {
-    if (!item.knowledge_base_id) {
-      message.info('历史未归属知识库的标准为只读')
+    if (!canManageStandard(item)) {
+      message.info('历史未归属或所属知识库已停用的标准为只读')
       return
     }
     setEditing(item)
@@ -294,7 +298,7 @@ export default function SceneStandards({ sceneId }: { sceneId: string }) {
   }
 
   async function submitEdit() {
-    if (!editing?.knowledge_base_id) return
+    if (!editing || !canManageStandard(editing)) return
     let values
     try { values = await editForm.validateFields() } catch { return }
     setSavingEdit(true)
@@ -333,8 +337,8 @@ export default function SceneStandards({ sceneId }: { sceneId: string }) {
   }
 
   async function runAction(item: KnowledgeStandard, action: string, okText: string) {
-    if (!item.knowledge_base_id) {
-      message.info('历史未归属知识库的标准为只读')
+    if (!canManageStandard(item)) {
+      message.info('历史未归属或所属知识库已停用的标准为只读')
       return
     }
     try {
@@ -437,7 +441,7 @@ export default function SceneStandards({ sceneId }: { sceneId: string }) {
         const actions: ReactNode[] = [
           <Button key="detail" size="small" onClick={() => void loadDetail(r.id)}>详情</Button>,
         ]
-        if (!canManage || !r.knowledge_base_id) return <Space wrap size={6}>{actions}</Space>
+        if (!canManageStandard(r)) return <Space wrap size={6}>{actions}</Space>
         if (r.status === 'draft') {
           actions.push(
             <Button key="edit" size="small" onClick={() => openEdit(r)}>编辑</Button>,
@@ -525,7 +529,7 @@ export default function SceneStandards({ sceneId }: { sceneId: string }) {
           <Space>
             <Button icon={<ReloadOutlined />} onClick={() => void loadStandards()} loading={loading}>刷新</Button>
             {canManage && (
-              <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>新建标准知识</Button>
+              <Button type="primary" icon={<PlusOutlined />} onClick={openCreate} disabled={baseOptions.length === 0}>新建标准知识</Button>
             )}
           </Space>
         }
