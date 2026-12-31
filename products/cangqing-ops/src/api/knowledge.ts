@@ -1750,6 +1750,7 @@ export type KnowledgeExamQuestion = {
   question_id: string
   scene_id: string
   asset_id: string
+  knowledge_base_id: string
   paper_id: string
   question_no: string
   question_type: string
@@ -1800,6 +1801,7 @@ export type KnowledgeExamPaper = {
   paper_id: string
   scene_id: string
   asset_id: string
+  knowledge_base_id: string
   title: string
   year: number
   region: string
