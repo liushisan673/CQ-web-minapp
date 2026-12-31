@@ -1389,7 +1389,15 @@ def classify_document(
         }
 
     # ------------- 自动归类：按 metadata 约定字段匹配/创建学段→年级→科目→教材版本
-    # 不自动创建场景级默认目录；只有明确提供教育元数据时才在当前知识库内执行自动归类。
+    # 通用场景不应用教育分类规则；教育场景仅在明确提供教育元数据时按当前知识库归类。
+    if str(scene.get("scene_type") or "education") != "education":
+        return {
+            "classified": False,
+            "mode": "auto",
+            "document_id": document_id,
+            "asset_id": asset_id,
+            "reason": "scene_not_education",
+        }
     meta = doc.get("metadata") if isinstance(doc.get("metadata"), dict) else {}
     raw_stage = str(meta.get("stage") or "").strip()
     raw_grade = str(meta.get("grade") or "").strip()
