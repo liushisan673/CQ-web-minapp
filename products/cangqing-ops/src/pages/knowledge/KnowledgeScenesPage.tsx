@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Alert, Button, Card, Empty, Input, Space, Statistic, Table, Tag, Tooltip } from 'antd'
+import { Alert, App, Button, Card, Empty, Input, Modal, Space, Spin, Statistic, Table, Tag, Tooltip } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
-import { BookOutlined, FileTextOutlined, ReloadOutlined, SearchOutlined, RobotOutlined } from '@ant-design/icons'
+import { BookOutlined, DownloadOutlined, EyeOutlined, FileTextOutlined, ReloadOutlined, SearchOutlined, RobotOutlined } from '@ant-design/icons'
 import { errorMessage } from '../../api/client'
 import { knowledgeApi, type AgentBinding, type KnowledgeBase, type KnowledgeScene } from '../../api/knowledge'
 import { agentKnowledgeApi, o5KnowledgeApi, opsAgentsApi, type AgentKnowledgeDocument } from '../../api/opsAgents'
@@ -26,6 +26,7 @@ function healthTag(health?: string, reason?: string) {
 }
 
 export default function KnowledgeScenesPage() {
+  const { message } = App.useApp()
   const { hasPerm } = useAuth()
   const canRead = hasPerm('ops.knowledge.read')
   const canManage = hasPerm('ops.knowledge.manage')
@@ -37,6 +38,23 @@ export default function KnowledgeScenesPage() {
   const [error, setError] = useState<unknown>(null)
   const [syncWarning, setSyncWarning] = useState('')
   const [keyword, setKeyword] = useState('')
+  const [legacyDetail, setLegacyDetail] = useState<{ employeeId: string; document: AgentKnowledgeDocument } | null>(null)
+  const [legacyDetailPayload, setLegacyDetailPayload] = useState<Record<string, unknown> | null>(null)
+  const [legacyDetailLoading, setLegacyDetailLoading] = useState(false)
+
+  async function openLegacyDetail(employeeId: string, document: AgentKnowledgeDocument) {
+    setLegacyDetail({ employeeId, document })
+    setLegacyDetailPayload(null)
+    setLegacyDetailLoading(true)
+    try {
+      const payload = await agentKnowledgeApi.detail(employeeId, document.id)
+      setLegacyDetailPayload(payload)
+    } catch (err) {
+      message.error(errorMessage(err, '读取场景包文件详情失败'))
+    } finally {
+      setLegacyDetailLoading(false)
+    }
+  }
 
   const load = useCallback(async (signal?: AbortSignal) => {
     if (!canRead) return
@@ -119,11 +137,22 @@ export default function KnowledgeScenesPage() {
   const readyDocuments = bases.reduce((sum, base) => sum + (base.ready_document_count ?? 0), 0)
   const failedDocuments = bases.reduce((sum, base) => sum + (base.failed_document_count ?? 0), 0)
 
-  const packDocumentColumns: ColumnsType<AgentKnowledgeDocument> = [
+  const packDocumentColumns = (employeeId: string): ColumnsType<AgentKnowledgeDocument> => [
     { title: '文件名称', dataIndex: 'filename', key: 'filename', render: (value: string) => <Space><FileTextOutlined />{value}</Space> },
     { title: '类型', dataIndex: 'content_type', key: 'content_type', width: 150, render: (value?: string) => value || '场景包附带文件' },
     { title: '加工状态', dataIndex: 'ingest_status', key: 'ingest_status', width: 120, render: (value?: string) => <Tag color={['ready', 'completed', 'success'].includes(String(value || '').toLowerCase()) ? 'success' : ['failed', 'error'].includes(String(value || '').toLowerCase()) ? 'error' : 'processing'}>{value || '待处理'}</Tag> },
     { title: '更新时间', dataIndex: 'updated_at', key: 'updated_at', width: 180, render: (value?: string) => value ? formatDateTime(value) : '—' },
+    {
+      title: '操作',
+      key: 'actions',
+      width: 120,
+      render: (_value, document) => (
+        <Space size={4}>
+          <Button type="link" size="small" icon={<EyeOutlined />} onClick={() => void openLegacyDetail(employeeId, document)}>详情</Button>
+          <Button type="link" size="small" icon={<DownloadOutlined />} onClick={() => window.open(agentKnowledgeApi.downloadUrl(employeeId, document.id), '_blank', 'noopener,noreferrer')}>下载</Button>
+        </Space>
+      ),
+    },
   ]
 
   const columns: ColumnsType<AgentKnowledgeRow> = [
@@ -250,7 +279,7 @@ export default function KnowledgeScenesPage() {
                       size="small"
                       rowKey="id"
                       pagination={false}
-                      columns={packDocumentColumns}
+                      columns={packDocumentColumns(row.employee_id)}
                       dataSource={row.packDocuments}
                       locale={{ emptyText: <Empty description="该智能体暂无场景包附带文件" /> }}
                     />
@@ -264,6 +293,20 @@ export default function KnowledgeScenesPage() {
           <Card title="知识管理范围">
             <div className="cq-ops-page-desc">知识目录、教材、课程标准、题库、图库、知识图谱、文档版本、加工任务、审核发布和检索配置均在固定场景工作空间内统一管理。试卷、题库等是可自由创建的目录与资产类型，不作为固定菜单强制展示。</div>
           </Card>
+          <Modal
+            open={Boolean(legacyDetail)}
+            title={legacyDetail?.document.filename || '场景包文件详情'}
+            footer={null}
+            width={760}
+            onCancel={() => { setLegacyDetail(null); setLegacyDetailPayload(null) }}
+            destroyOnHidden
+          >
+            {legacyDetailLoading ? <Spin /> : (
+              <pre className="cq-ops-json-pre" style={{ maxHeight: 480, overflow: 'auto' }}>
+                {legacyDetailPayload ? JSON.stringify(legacyDetailPayload, null, 2) : '暂无详情内容'}
+              </pre>
+            )}
+          </Modal>
         </>
       )}
     </div>
