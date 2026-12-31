@@ -322,57 +322,6 @@ class LocalOnnxEmbedding:
         return self._embed_raw(texts)
 
 
-class OllamaEmbedding:
-    """Ollama 嵌入（``/api/embed``；老版本回退 ``/api/embeddings``）。"""
-
-    def __init__(
-        self, base_url: str, model: str, timeout: float = 20.0
-    ) -> None:
-        self.base_url = (base_url or "http://localhost:11434").rstrip("/")
-        self.model = model
-        self.timeout = float(timeout)
-        self.dim = 0
-
-    def embed(self, texts: list[str]) -> list[list[float]]:
-        if not texts:
-            return []
-        import httpx
-
-        response = httpx.post(
-            f"{self.base_url}/api/embed",
-            json={"model": self.model, "input": texts},
-            timeout=self.timeout,
-        )
-        if response.status_code == 404:
-            vectors = [self._legacy(text) for text in texts]
-        else:
-            response.raise_for_status()
-            vectors = response.json().get("embeddings") or []
-            if len(vectors) != len(texts):
-                raise RuntimeError(
-                    f"Ollama 返回向量数不符：期望 {len(texts)}，实际 {len(vectors)}"
-                )
-        self.dim = len(vectors[0]) if vectors else self.dim
-        return vectors
-
-    def embed_query(self, texts: list[str]) -> list[list[float]]:
-        return self.embed(texts)
-
-    def embed_documents(self, texts: list[str]) -> list[list[float]]:
-        return self.embed(texts)
-
-    def _legacy(self, text: str) -> list[float]:
-        import httpx
-
-        response = httpx.post(
-            f"{self.base_url}/api/embeddings",
-            json={"model": self.model, "prompt": text},
-            timeout=self.timeout,
-        )
-        response.raise_for_status()
-        return list(response.json()["embedding"])
-
-
 def _default_local() -> LocalOnnxEmbedding:
     return LocalOnnxEmbedding(None, model=DEFAULT_MODEL, max_tokens=DEFAULT_MAX_TOKENS)
 
@@ -387,16 +336,8 @@ def get_embedding_model(db=None) -> EmbeddingModel:
     except Exception:  # noqa: BLE001 - 配置不可读时按默认本地模型装配
         logger.warning("读取嵌入配置失败，使用默认本地 ONNX 模型", exc_info=True)
         return _default_local()
-    provider = config.get("provider") or "local_onnx"
-    if provider == "hash":  # 旧配置兜底映射
-        provider = "local_onnx"
-    if provider == "ollama" and config.get("model"):
-        model_obj = OllamaEmbedding(config["base_url"], config["model"], config["timeout"])
-        configured_dim = int(config.get("dimension") or 0)
-        if configured_dim > 0:
-            model_obj.dim = configured_dim
-        return model_obj
-    model = str(config.get("model") or DEFAULT_MODEL).strip() or DEFAULT_MODEL
+    # 配置读取层已将所有历史模型归一到唯一 BGE profile；运行时不再装配其他嵌入实现。
+    model = DEFAULT_MODEL
     return LocalOnnxEmbedding(
         config.get("model_dir") or None,
         model=model,
@@ -414,16 +355,10 @@ def embedding_profile(db=None) -> dict[str, Any]:
         model = get_embedding_model(db)
     except Exception as exc:  # noqa: BLE001
         raise EmbeddingError(f"读取 embedding 模型失败: {type(exc).__name__}: {exc}") from exc
-    provider = "ollama" if isinstance(model, OllamaEmbedding) else "local_onnx"
+    provider = "local_onnx"
     model_name = str(getattr(model, "model", "") or "")
     dim = int(getattr(model, "dim", 0) or 0)
     version = str(getattr(model, "model_version", "") or "")
-    if not dim and isinstance(model, OllamaEmbedding):
-        try:
-            cfg_dim = int(getattr(model, "dim", 0) or 0)
-            dim = cfg_dim
-        except Exception:  # noqa: BLE001
-            dim = 0
     profile_parts = [provider, model_name or DEFAULT_MODEL]
     if dim:
         profile_parts.append(str(dim))
@@ -444,11 +379,7 @@ def embedding_profile(db=None) -> dict[str, Any]:
 def embedding_backend(db=None) -> str:
     """当前嵌入后端标识（状态/控制台展示用）。"""
     model = get_embedding_model(db)
-    if isinstance(model, LocalOnnxEmbedding):
-        return f"local_onnx:{model.model}"
-    if isinstance(model, OllamaEmbedding):
-        return f"ollama:{model.model}"
-    return "local_onnx"
+    return f"local_onnx:{model.model}"
 
 
 def prewarm_embedding(db=None) -> bool:
