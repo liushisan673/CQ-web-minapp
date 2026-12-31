@@ -938,10 +938,10 @@ def list_assets(
         links = db.query(
             "SELECT da.asset_id, d.id, d.name, d.parent_id FROM knowledge_directory_asset da "
             "JOIN knowledge_directory d ON d.id = da.directory_id "
-            f"WHERE da.tenant_id = ? AND da.scene_id = ? AND da.asset_id IN ({placeholders})",
-            (tenant_id, scene_id, *asset_ids),
+            f"WHERE da.tenant_id = ? AND da.scene_id = ? AND d.knowledge_base_id = ? AND da.asset_id IN ({placeholders})",
+            (tenant_id, scene_id, knowledge_base_id, *asset_ids),
         )
-        all_dirs = {d["id"]: d for d in _directory_tree_rows(db, tenant_id, scene_id)}
+        all_dirs = {d["id"]: d for d in _directory_tree_rows(db, tenant_id, scene_id, knowledge_base_id)}
 
         def _dir_path(did: str) -> str:
             parts: list[str] = []
