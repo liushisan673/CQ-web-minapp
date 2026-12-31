@@ -272,7 +272,8 @@ export default function SceneExams({
   const canManage = hasPerm('ops.knowledge.manage')
   const [selectedBaseId, setSelectedBaseId] = useState<string | null>(baseId ?? null)
   const activeBaseId = baseId || (selectedBaseId === '__all__' ? '' : selectedBaseId || bases[0]?.id || '')
-  const canManageBase = canManage && Boolean(activeBaseId)
+  const activeBase = bases.find((base) => base.id === activeBaseId)
+  const canManageBase = canManage && Boolean(activeBaseId) && activeBase?.status === 'active'
 
   const [config, setConfig] = useState<ExamConfig | null>(null)
   const [facets, setFacets] = useState<ExamFacets | null>(null)
@@ -1027,7 +1028,7 @@ export default function SceneExams({
               style={{ minWidth: 240 }}
               options={[
                 { value: '__all__', label: '全部知识库（只读总览）' },
-                ...bases.map((base) => ({ value: base.id, label: base.name })),
+                ...bases.map((base) => ({ value: base.id, label: base.status === 'active' ? base.name : `${base.name}（已停用）` })),
               ]}
               onChange={(value) => setSelectedBaseId(value)}
             />
