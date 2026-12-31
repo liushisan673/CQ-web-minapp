@@ -347,6 +347,7 @@ export type O5KnowledgeBase = {
   document_count?: number; indexed_document_count?: number;
 }
 export const o5KnowledgeApi = {
+  syncAgents: () => request<{ synced: number; scene_name: string }>('/api/ops/knowledge/sync-agents', { method: 'POST' }),
   scenes: (signal?: AbortSignal) => request<{ items: O5KnowledgeScene[] }>('/api/ops/knowledge/scenes', { signal }),
   createScene: (payload: { name: string; description?: string }) =>
     request<O5KnowledgeScene>('/api/ops/knowledge/scenes', { method: 'POST', json: payload }),
