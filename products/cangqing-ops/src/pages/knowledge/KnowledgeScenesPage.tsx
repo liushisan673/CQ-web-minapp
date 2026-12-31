@@ -105,6 +105,7 @@ export default function KnowledgeScenesPage() {
         employee_name: binding.employee_name || binding.employee_id,
         base,
         binding,
+        packDocuments: packDocuments[binding.employee_id] ?? [],
       }
     }).filter(row => {
       const q = keyword.trim().toLowerCase()
