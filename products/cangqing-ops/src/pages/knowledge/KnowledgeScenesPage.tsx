@@ -1,8 +1,8 @@
 import '../../styles/knowledge-scenes.css'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Alert, Button, Card, Descriptions, Empty, Input, message, Modal, Select,
-  Spin, Tag, Typography, Upload, Drawer, Space, Tooltip,
+  Alert, Button, Card, Descriptions, Empty, Input, message, Modal,
+  Spin, Tag, Typography, Drawer, Space, Tooltip,
 } from 'antd'
 import {
   ReloadOutlined, SearchOutlined, RobotOutlined, FolderOpenOutlined,
