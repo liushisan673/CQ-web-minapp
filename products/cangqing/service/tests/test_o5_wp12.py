@@ -528,3 +528,34 @@ async def test_wp12_assets_and_directories_api(env):
             json={"to_asset_id": asset_id, "relation_type": "related_to"},
         )
         assert rel.status_code == 200, rel.text
+
+
+def test_wp12_manual_asset_cannot_bypass_review_publication_state_machine(env):
+    db, _store, _tmp = env
+    scene, base = _scene_base(db)
+    with pytest.raises(O5Error) as initial_status:
+        assets.create_asset_manual(db, TENANT, scene["id"], "ops-1", {
+            "asset_type": "knowledge_point", "title": "未经审核知识点",
+            "knowledge_base_id": base["id"], "status": "published",
+        })
+    assert initial_status.value.code == "KNOWLEDGE_ASSET_STATUS_MANAGED"
+    asset = assets.create_asset_manual(db, TENANT, scene["id"], "ops-1", {
+        "asset_type": "knowledge_point", "title": "知识点",
+        "knowledge_base_id": base["id"],
+    })
+    with pytest.raises(O5Error) as direct_approve:
+        assets.add_asset_review(db, TENANT, scene["id"], asset["id"], "ops-1", {"action": "approve"})
+    assert direct_approve.value.code == "KNOWLEDGE_REVIEW_STATE_INVALID"
+    with pytest.raises(O5Error) as direct_status:
+        assets.update_asset(db, TENANT, scene["id"], asset["id"], "ops-1", {"review_status": "approved"})
+    assert direct_status.value.code == "KNOWLEDGE_ASSET_REVIEW_MANAGED"
+    assets.add_asset_review(db, TENANT, scene["id"], asset["id"], "ops-1", {"action": "submit_review"})
+    assets.add_asset_review(db, TENANT, scene["id"], asset["id"], "ops-1", {"action": "approve"})
+    published = assets.add_asset_review(
+        db, TENANT, scene["id"], asset["id"], "ops-1",
+        {"action": "publish", "reason": "完成内容核验"},
+    )
+    assert published["status"] == "published"
+    final_asset = assets.get_asset_detail(db, TENANT, scene["id"], asset["id"])
+    assert final_asset["status"] == "published"
+    assert final_asset["review_status"] == "approved"
