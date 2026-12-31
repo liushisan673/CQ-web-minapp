@@ -102,10 +102,17 @@ def create_ops_agents_router(
                 timeout=60.0,
                 trust_env=False,
             ) as client:
+                # 合并上游路径自带的查询串与本次请求查询参数；httpx 的 params=
+                # 会整段替换 URL 中的查询串，导致 ?employee_id= 被丢弃。
+                query = str(request.query_params)
+                target_path = (
+                    f"{upstream_path}{'&' if '?' in upstream_path else '?'}{query}"
+                    if query
+                    else upstream_path
+                )
                 upstream = await client.request(
                     method,
-                    upstream_path,
-                    params=request.query_params,
+                    target_path,
                     headers=headers,
                     content=body,
                 )
