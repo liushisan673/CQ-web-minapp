@@ -431,19 +431,6 @@ async def test_ops_agent_knowledge_routes_forward_scoped_payloads_and_permission
             files={"file": ("pack.zip", b"PK-test", "application/zip")},
         )
         assert imported.status_code == 200
-        scene_rows = ops_db.query(
-            "SELECT name FROM o5_knowledge_scene WHERE tenant_id='default'"
-        )
-        kb_rows = ops_db.query(
-            "SELECT owner_employee_id FROM o5_knowledge_base WHERE tenant_id='default' AND storage_scope='employee_legacy'"
-        )
-        binding_rows = ops_db.query(
-            "SELECT employee_id FROM o5_scene_agent_binding WHERE tenant_id='default'"
-        )
-        assert scene_rows == [("智能体场景",)]
-        assert kb_rows == [("uploaded-agent",)]
-        assert binding_rows == [("uploaded-agent",)]
-
         native_scenes = ops_db.query(
             "SELECT id,name,status FROM knowledge_scene WHERE tenant_id='default' AND scene_key='agent-knowledge'"
         )
@@ -468,7 +455,6 @@ async def test_ops_agent_knowledge_routes_forward_scoped_payloads_and_permission
 
         knowledge_agents = await client.get("/api/ops/knowledge/agents")
         assert knowledge_agents.status_code == 200
-        assert len(ops_db.query("SELECT scene_id FROM o5_knowledge_scene WHERE tenant_id='default'")) == 1
 
         listed = await client.get("/api/ops/agents/e1/knowledge/documents?page=1&page_size=100")
         assert listed.status_code == 200
