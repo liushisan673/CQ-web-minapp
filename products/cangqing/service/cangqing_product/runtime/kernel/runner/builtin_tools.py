@@ -293,16 +293,15 @@ async def _kb_search(
     cache_key = (tuple(scope_ids), query, top_k)
     hits = search_cache.get(cache_key) if search_cache is not None else None
     if hits is None:
-        hit_groups = await asyncio.gather(*[
-            _kb_offload(
+        hit_groups = []
+        for scope_employee_id in scope_ids:
+            hit_groups.append(await _kb_offload(
                 KnowledgeStore(db).search,
                 scope_employee_id,
                 query,
                 top_k=top_k,
                 max_chars=_kb_hit_chars(),
-            )
-            for scope_employee_id in scope_ids
-        ])
+            ))
         merged: dict[tuple[str, str, int], dict[str, Any]] = {}
         for scope_employee_id, group in zip(scope_ids, hit_groups):
             for hit in group:
