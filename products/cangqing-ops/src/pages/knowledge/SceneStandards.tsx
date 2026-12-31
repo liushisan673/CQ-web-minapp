@@ -706,7 +706,7 @@ export default function SceneStandards({ sceneId }: { sceneId: string }) {
           </Space>
           <Space wrap style={{ width: '100%' }}>
             <Form.Item name="textbook_input" label="教材版本（逗号分隔，可选）"><Input placeholder="人教版八年级数学上册" style={{ width: 230 }} /></Form.Item>
-            <Form.Item name="kb_input" label="限定知识库 ID（逗号分隔，可选）"><Input placeholder="留空表示不限定" style={{ width: 230 }} /></Form.Item>
+            <Form.Item name="kb_input" label="适用知识库（可选）"><Select mode="multiple" allowClear showSearch optionFilterProp="label" options={baseOptions} placeholder="留空表示不限定" style={{ minWidth: 260 }} /></Form.Item>
           </Space>
           <Space wrap style={{ width: '100%' }}>
             <Form.Item name="effective_from" label="生效开始（YYYY-MM-DD，可空）"><Input placeholder="留空立即生效" style={{ width: 200 }} /></Form.Item>
@@ -748,7 +748,7 @@ export default function SceneStandards({ sceneId }: { sceneId: string }) {
           </Space>
           <Space wrap style={{ width: '100%' }}>
             <Form.Item name="textbook_input" label="教材版本"><Input style={{ width: 230 }} /></Form.Item>
-            <Form.Item name="kb_input" label="限定知识库 ID"><Input style={{ width: 230 }} /></Form.Item>
+            <Form.Item name="kb_input" label="适用知识库"><Select mode="multiple" allowClear showSearch optionFilterProp="label" options={baseOptions} placeholder="留空表示不限定" style={{ minWidth: 260 }} /></Form.Item>
           </Space>
           <Space wrap style={{ width: '100%' }}>
             <Form.Item name="effective_from" label="生效开始（YYYY-MM-DD）"><Input style={{ width: 200 }} /></Form.Item>
