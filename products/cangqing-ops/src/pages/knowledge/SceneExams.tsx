@@ -546,11 +546,12 @@ export default function SceneExams({
       license_type: values.license_type || '',
       source_note: values.source_note || '',
       metadata,
+      knowledge_base_id: activeBaseId,
     }
     setPaperSaving(true)
     try {
       if (paperEditing) {
-        const updated = await knowledgeApi.updatePaper(sceneId, paperEditing.id, payload)
+        const updated = await knowledgeApi.updatePaper(sceneId, paperEditing.id, payload, activeBaseId)
         message.success('试卷草稿已更新')
         if (paperDetailOpen && paperDetail?.id === paperEditing.id) setPaperDetail(updated)
       } else {
@@ -569,7 +570,7 @@ export default function SceneExams({
   async function handlePaperFileUpload(paperId: string, file: File) {
     setPaperUploading(true)
     try {
-      const updated = await knowledgeApi.uploadPaperFile(sceneId, paperId, file)
+      const updated = await knowledgeApi.uploadPaperFile(sceneId, paperId, file, activeBaseId)
       message.success('试卷原始文件已上传（KnowledgeStorage）并记录来源')
       if (paperDetailOpen && paperDetail?.id === paperId) setPaperDetail(updated)
       await Promise.all([loadPapers(), loadMeta()])
@@ -583,7 +584,7 @@ export default function SceneExams({
 
   async function runPaperAction(paperId: string, action: string, okText: string, reason: string) {
     try {
-      await knowledgeApi.paperAction(sceneId, paperId, { action }, reason || okText)
+      await knowledgeApi.paperAction(sceneId, paperId, { action }, reason || okText, activeBaseId)
       message.success(okText)
       await Promise.all([loadPapers(), loadMeta()])
       if (paperDetailOpen && paperDetail?.id === paperId) await loadPaperDetail(paperId, false)
@@ -622,7 +623,7 @@ export default function SceneExams({
 
   async function openEditQuestion(target: KnowledgeExamQuestion) {
     try {
-      const detail = await knowledgeApi.getQuestion(sceneId, target.id)
+      const detail = await knowledgeApi.getQuestion(sceneId, target.id, target.knowledge_base_id ?? activeBaseId)
       setQuestionEditing(detail)
       questionForm.setFieldsValue({
         paper_id: detail.paper_id || undefined,
@@ -671,6 +672,7 @@ export default function SceneExams({
     const kpIds = kpText.split(/[,，\n]/).map((item) => item.trim()).filter(Boolean)
     const payload = {
       paper_id: values.paper_id || '',
+      knowledge_base_id: activeBaseId,
       question_no: values.question_no,
       question_type: values.question_type,
       stem: values.stem,
@@ -694,7 +696,7 @@ export default function SceneExams({
     try {
       let saved: KnowledgeExamQuestionDetail
       if (questionEditing) {
-        saved = await knowledgeApi.updateQuestion(sceneId, questionEditing.id, payload)
+        saved = await knowledgeApi.updateQuestion(sceneId, questionEditing.id, payload, activeBaseId)
         message.success('试题草稿已更新')
       } else {
         saved = await knowledgeApi.createQuestion(sceneId, payload)
@@ -720,7 +722,7 @@ export default function SceneExams({
   ) {
     try {
       const updated = await knowledgeApi.questionAction(
-        sceneId, questionId, { action }, reason || okText,
+        sceneId, questionId, { action }, reason || okText, activeBaseId,
       )
       message.success(okText)
       await Promise.all([loadQuestions(), loadMeta()])
@@ -774,6 +776,7 @@ export default function SceneExams({
       message.warning('JSON 必须为试题数组或包含 questions 的对象')
       return
     }
+    payload.knowledge_base_id = activeBaseId
     if (values.paper_id) payload.paper_id = values.paper_id
     if (!Array.isArray(payload.questions) || payload.questions.length === 0) {
       message.warning('导入数据需包含非空 questions 数组')
@@ -1319,7 +1322,7 @@ export default function SceneExams({
                       { key: 'sha', label: 'SHA-256', children: <span className="cq-ops-code">{paperDetail.source_sha256}</span> },
                       { key: 'version', label: '来源版本', children: paperDetail.source_version_id || '—' },
                       { key: 'link', label: '文件访问', children: (
-                        <a href={knowledgeApi.paperFileUrl(sceneId, paperDetail.id)} target="_blank" rel="noreferrer">
+                        <a href={knowledgeApi.paperFileUrl(sceneId, paperDetail.id, paperDetail.knowledge_base_id ?? activeBaseId)} target="_blank" rel="noreferrer">
                           查看/下载原始文件
                         </a>
                       ), span: 2 },
@@ -1369,7 +1372,7 @@ export default function SceneExams({
             </Card>
 
             <Card size="small" title="试卷操作">
-              <PaperActionButtons paper={paperDetail} canManage={canManage} onAction={runPaperAction} />
+              <PaperActionButtons paper={paperDetail} canManage={canManageBase} onAction={runPaperAction} />
             </Card>
 
             <Card size="small" title={`试卷试题（${paperDetail.question_count}）`}>
