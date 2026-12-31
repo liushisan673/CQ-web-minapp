@@ -77,7 +77,7 @@ def env(tmp_path, monkeypatch):
     import cangqing_product.runtime.storage.vector as vector_mod
 
     class _FakeModel:
-        model = "all-MiniLM-L6-v2"
+        model = "legacy-local-embedding-v0"
         dim = 64
         max_tokens = 512
         model_version = "fake-test"
@@ -377,8 +377,8 @@ def test_retrieval_settings_new_embedding_fields_preserved(env):
     assert emb["model_version"] == "bge-small-zh-v1.5"
     assert any(p["id"] == "BAAI/bge-small-zh-v1.5" for p in emb["model_presets"])
     # 兼容旧调用（未传新字段）不丢失默认值
-    saved2 = store.save(embedding_provider="local_onnx", embedding_model="all-MiniLM-L6-v2")
-    assert saved2["embedding"]["max_tokens"] == 256
+    saved2 = store.save(embedding_provider="local_onnx", embedding_model="legacy-local-embedding-v0")
+    assert saved2["embedding"]["max_tokens"] == 512
 
 
 # ---------------------------------------------------------------- WP06 进度、断点恢复与模型一致性
