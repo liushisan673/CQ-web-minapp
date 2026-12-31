@@ -523,6 +523,141 @@ def create_ops_agents_router(
         except Exception:
             return {'documents': 0, 'images': 0, 'skipped': 0, 'failed': 1}
 
+    async def _migrate_legacy_pack_documents_to_o5(
+        client: httpx.AsyncClient, employee_id: str, actor: str,
+        pack_documents: list[dict[str, Any]], headers: dict[str, str],
+    ) -> None:
+        """把历史已导入的 pack Markdown/TXT 从 legacy KnowledgeStore 迁移到 O5。"""
+        from cangqing_product import knowledge_assets, knowledge_runtime, knowledge_scene_documents
+
+        with _ops_db() as db:
+            scene_rows = db.query(
+                "SELECT id FROM knowledge_scene WHERE tenant_id=? AND scene_key='agent-knowledge' LIMIT 1",
+                (tenant,),
+            )
+            if not scene_rows:
+                return
+            scene_id = str(scene_rows[0][0])
+            base_key = 'agent-' + hashlib.sha256(employee_id.encode('utf-8')).hexdigest()[:24]
+            base_rows = db.query(
+                'SELECT id FROM knowledge_base WHERE tenant_id=? AND scene_id=? AND base_key=? LIMIT 1',
+                (tenant, scene_id, base_key),
+            )
+            binding_rows = db.query(
+                'SELECT id,retrieval_profile FROM knowledge_scene_agent_binding WHERE tenant_id=? AND scene_id=? AND employee_id=? AND status=\'active\' LIMIT 1',
+                (tenant, scene_id, employee_id),
+            )
+            if not base_rows or not binding_rows:
+                return
+            base_id = str(base_rows[0][0])
+            try:
+                profile_data = json.loads(binding_rows[0][1] or '{}')
+            except (TypeError, ValueError):
+                profile_data = {}
+            if not isinstance(profile_data, dict):
+                profile_data = {}
+            if profile_data.get('pack_import_pending') or profile_data.get('pack_import_complete'):
+                return
+
+            directory_rows = db.query(
+                'SELECT id FROM knowledge_directory WHERE tenant_id=? AND scene_id=? AND knowledge_base_id=? AND parent_id=? AND name=? LIMIT 1',
+                (tenant, scene_id, base_id, '', '智能体标准知识'),
+            )
+            if directory_rows:
+                directory_id = str(directory_rows[0][0])
+            else:
+                directory = knowledge_assets.create_directory(
+                    db, tenant, scene_id, actor,
+                    {'name': '智能体标准知识', 'parent_id': '', 'node_type': 'custom'},
+                    base_id,
+                )
+                directory_id = str(directory['id'])
+
+            document_ids: list[str] = []
+            skipped = 0
+            failed = 0
+            for legacy_doc in pack_documents:
+                legacy_id = str(legacy_doc.get('id') or '')
+                if not legacy_id:
+                    skipped += 1
+                    continue
+                try:
+                    detail_response = await client.get(
+                        f'/knowledge/documents/{_quote(legacy_id)}',
+                        params={'employee_id': employee_id},
+                        headers=headers,
+                    )
+                    if detail_response.status_code >= 400:
+                        failed += 1
+                        continue
+                    detail = detail_response.json()
+                    content = str(detail.get('content') or '') if isinstance(detail, dict) else ''
+                    file_name = str((detail or {}).get('filename') or legacy_doc.get('filename') or '场景包知识.md')
+                    if not content.strip():
+                        skipped += 1
+                        continue
+                    raw = content.encode('utf-8')
+                    digest = hashlib.sha256(raw).hexdigest()
+                    idempotency_key = 'legacy-pack-' + hashlib.sha256(
+                        f'{employee_id}:{legacy_id}:{digest}'.encode('utf-8')
+                    ).hexdigest()
+                    uploaded = knowledge_scene_documents.upload_document(
+                        db, tenant, actor, scene_id, base_id,
+                        file_name=file_name,
+                        raw=raw,
+                        source='import',
+                        duplicate_mode='new_document',
+                        idempotency_key=idempotency_key,
+                    )
+                    document_id = str(uploaded.get('document_id') or '')
+                    if not document_id:
+                        failed += 1
+                        continue
+                    document_ids.append(document_id)
+                    asset = knowledge_assets.sync_document_asset(
+                        db, tenant, scene_id, document_id, actor=actor,
+                    )
+                    asset_id = str((asset or {}).get('id') or '')
+                    if not asset_id:
+                        failed += 1
+                        continue
+                    knowledge_assets.link_asset_to_directory(
+                        db, tenant, scene_id, directory_id, asset_id, actor, base_id,
+                    )
+                except Exception:
+                    failed += 1
+
+            complete = bool(document_ids) and failed == 0 and skipped == 0
+            if document_ids and failed == 0:
+                placeholders = ','.join('?' for _ in document_ids)
+                statuses = db.query(
+                    f'SELECT id,status FROM knowledge_scene_document WHERE tenant_id=? AND scene_id=? AND knowledge_base_id=? AND id IN ({placeholders})',
+                    (tenant, scene_id, base_id, *document_ids),
+                )
+                complete = len(statuses) == len(document_ids) and all(str(row[1]) == 'ready' for row in statuses)
+            profile_data.update({
+                'pack_import_document_ids': document_ids,
+                'pack_import_summary': {
+                    'documents': len(document_ids), 'images': 0, 'skipped': skipped, 'failed': failed,
+                    'document_failed': failed,
+                },
+                'pack_import_document_failed': failed > 0,
+                'pack_import_complete': bool(complete),
+                'pack_import_pending': bool(document_ids) and not complete,
+            })
+            db.execute(
+                'UPDATE knowledge_scene_agent_binding SET retrieval_profile=? WHERE tenant_id=? AND id=?',
+                (json.dumps(profile_data, ensure_ascii=False), tenant, str(binding_rows[0][0])),
+            )
+            employee_exists = db.query(
+                'SELECT 1 FROM employee WHERE tenant_id=? AND id=? LIMIT 1',
+                (tenant, employee_id),
+            )
+            if employee_exists:
+                knowledge_runtime.set_employee_access_mode(
+                    db, tenant, employee_id, 'scene' if complete else 'hybrid',
+                )
+
     async def _ensure_pack_knowledge_folder(employee_id: str, actor: str) -> None:
         """在产品层把场景包来源文档归入固定的智能体标准知识目录。"""
         employee_id = str(employee_id or '').strip()
@@ -581,6 +716,9 @@ def create_ops_agents_router(
                         json={'employee_id': employee_id, 'folder_id': folder_id},
                         headers=headers,
                     )
+                await _migrate_legacy_pack_documents_to_o5(
+                    client, employee_id, actor, pack_documents, headers,
+                )
         except (httpx.HTTPError, ValueError, TypeError):
             return
 
