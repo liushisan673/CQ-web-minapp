@@ -820,7 +820,7 @@ def create_asset_manual(
             actor[:128], actor[:128], now, now,
         ),
     )
-    return _asset_public(_require_asset(db, tenant_id, scene_id, asset_id))
+    return _asset_public(_require_asset(db, tenant_id, scene_id, asset_id, asset["knowledge_base_id"]))
 
 
 def _asset_document_enrichment(db: Any, tenant_id: str, asset: dict[str, Any]) -> dict[str, Any]:
@@ -1045,9 +1045,11 @@ def get_asset_detail(
         other_id = rel["to_asset_id"] if rel["from_asset_id"] == asset_id else rel["from_asset_id"]
         other_rows = db.query(
             "SELECT id, title, asset_type, status FROM knowledge_asset "
-            "WHERE id = ? AND tenant_id = ? AND scene_id = ?",
-            (other_id, tenant_id, scene_id),
+            "WHERE id = ? AND tenant_id = ? AND scene_id = ? AND knowledge_base_id = ?",
+            (other_id, tenant_id, scene_id, asset["knowledge_base_id"]),
         )
+        if not other_rows:
+            continue
         rel["direction"] = "out" if rel["from_asset_id"] == asset_id else "in"
         rel["related_asset"] = (
             {"id": str(other_rows[0][0]), "title": str(other_rows[0][1] or ""),
@@ -1102,9 +1104,9 @@ def update_asset(
     db.execute(
         "UPDATE knowledge_asset SET title = ?, description = ?, metadata = ?, status = ?, "
         "review_status = ?, version = version + 1, updated_by = ?, updated_at = ? "
-        "WHERE id = ? AND tenant_id = ? AND scene_id = ?",
+        "WHERE id = ? AND tenant_id = ? AND scene_id = ? AND knowledge_base_id = ?",
         (title, description, dumps(metadata), status, review_status, actor[:128], now,
-         asset_id, tenant_id, scene_id),
+         asset_id, tenant_id, scene_id, asset["knowledge_base_id"]),
     )
     return _asset_public(_require_asset(db, tenant_id, scene_id, asset_id))
 
@@ -1120,7 +1122,7 @@ def add_asset_review(
         sync_document_asset(
             db, tenant_id, scene_id, str(asset.get("source_ref_id") or ""), actor=actor,
         )
-        asset = _require_asset(db, tenant_id, scene_id, asset_id)
+        asset = _require_asset(db, tenant_id, scene_id, asset_id, knowledge_base_id)
     action = str(body.get("action") or "").strip().lower()
     if action not in REVIEW_ACTIONS:
         raise O5Error("KNOWLEDGE_INVALID_INPUT", f"action 仅支持 {'/'.join(REVIEW_ACTIONS)}", 422)
@@ -1168,8 +1170,8 @@ def add_asset_review(
     now = _now()
     db.execute(
         "UPDATE knowledge_asset SET status = ?, review_status = ?, updated_by = ?, updated_at = ? "
-        "WHERE id = ? AND tenant_id = ? AND scene_id = ?",
-        (new_status, new_review, actor[:128], now, asset_id, tenant_id, scene_id),
+        "WHERE id = ? AND tenant_id = ? AND scene_id = ? AND knowledge_base_id = ?",
+        (new_status, new_review, actor[:128], now, asset_id, tenant_id, scene_id, asset["knowledge_base_id"]),
     )
     review_id = new_id()
     after = {"status": new_status, "review_status": new_review}
