@@ -330,6 +330,10 @@ export default function SceneImages({
   async function submitUpload() {
     let values
     try { values = await uploadForm.validateFields() } catch { return }
+    if (!activeBaseId) {
+      message.warning('请先选择一个知识库，历史未归属资产仅支持查看')
+      return
+    }
     if (!uploadFile) {
       message.warning('请选择要上传的图片文件')
       return
@@ -546,6 +550,19 @@ export default function SceneImages({
             title="图片素材"
             extra={
               <Space wrap>
+                {!baseId && (
+                  <Select
+                    size="small"
+                    value={selectedBaseId ?? bases[0]?.id}
+                    options={[
+                      { value: '__all__', label: '全部知识库（历史资产只读）' },
+                      ...bases.map((base) => ({ value: base.id, label: base.name })),
+                    ]}
+                    onChange={(value) => setSelectedBaseId(value)}
+                    style={{ minWidth: 190 }}
+                    placeholder="选择知识库"
+                  />
+                )}
                 <Segmented
                   value={viewMode}
                   options={[{ value: 'wall', label: '图片墙' }, { value: 'list', label: '列表' }]}
