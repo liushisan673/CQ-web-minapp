@@ -436,6 +436,51 @@ class _ProgressReporter:
         self.last_flush = now
 
 
+def _finalize_agent_pack_import(db: Any, tenant_id: str, scene_id: str, base_id: str) -> None:
+    """所有场景包文档完成 O5 加工后，切换 Agent 从 legacy/hybrid 到 O5 scene 检索。"""
+    from cangqing_product import knowledge_runtime
+
+    bindings = db.query(
+        "SELECT id, employee_id, retrieval_profile FROM knowledge_scene_agent_binding "
+        "WHERE tenant_id = ? AND scene_id = ? AND status = 'active'",
+        (tenant_id, scene_id),
+    )
+    for binding_id, employee_id, raw_profile in bindings:
+        profile = loads(raw_profile, {})
+        if not isinstance(profile, dict) or not profile.get("pack_import_pending"):
+            continue
+        allowed = profile.get("knowledge_base_ids")
+        if isinstance(allowed, list) and allowed and base_id not in [str(value) for value in allowed]:
+            continue
+        document_ids = profile.get("pack_import_document_ids")
+        if not isinstance(document_ids, list) or not document_ids:
+            continue
+        ids = list(dict.fromkeys(str(value) for value in document_ids if str(value)))
+        if not ids:
+            continue
+        placeholders = ",".join("?" for _ in ids)
+        rows = db.query(
+            "SELECT id, status FROM knowledge_scene_document "
+            f"WHERE tenant_id = ? AND scene_id = ? AND knowledge_base_id = ? AND id IN ({placeholders})",
+            (tenant_id, scene_id, base_id, *ids),
+        )
+        if len(rows) != len(ids) or any(str(row[1]) != "ready" for row in rows):
+            continue
+        try:
+            knowledge_runtime.set_employee_access_mode(db, tenant_id, str(employee_id), "scene")
+            profile["pack_import_complete"] = True
+            profile["pack_import_pending"] = False
+            db.execute(
+                "UPDATE knowledge_scene_agent_binding SET retrieval_profile = ? WHERE id = ? AND tenant_id = ?",
+                (dumps(profile), str(binding_id), tenant_id),
+            )
+        except Exception:  # noqa: BLE001 - 切换失败保留 hybrid，旧知识仍可用
+            logger.warning(
+                "Agent O5 pack import finalize failed employee=%s scene=%s base=%s",
+                employee_id, scene_id, base_id, exc_info=True,
+            )
+
+
 def process_ingest_run(db: Any, tenant_id: str, run_id: str) -> dict[str, Any]:
     """执行一个 O5 加工 run（幂等，支持断点恢复，可按 run_id 重入）。"""
     run = _get_run(db, tenant_id, run_id)
@@ -1047,6 +1092,10 @@ def process_ingest_run(db: Any, tenant_id: str, run_id: str) -> dict[str, Any]:
     reporter.stage("indexing", "completed", 100, force=True,
                    retrieval_health=retrieval_health, embedding_count=embedding_count,
                    vector_indexed_count=vector_count, fts_indexed_count=fts_count)
+    try:
+        _finalize_agent_pack_import(db, tenant_id, scene_id, base_id)
+    except Exception:  # noqa: BLE001 - 迁移状态切换失败不影响已完成的文档加工
+        logger.warning("Agent O5 pack import finalize failed run=%s", run_id, exc_info=True)
     return {
         "status": "succeeded",
         "retrieval_health": retrieval_health,
