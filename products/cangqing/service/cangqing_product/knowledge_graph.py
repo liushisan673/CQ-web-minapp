@@ -2416,6 +2416,10 @@ def batch_graph_action(
     if action not in allowed_actions:
         raise _invalid(f"action 仅支持 {'/'.join(allowed_actions)}", "action")
     reason = str(body.get("reason") or "").strip()[:500]
+    knowledge_base_id = str(body.get("knowledge_base_id") or "").strip()
+    if not knowledge_base_id:
+        raise O5Error("KNOWLEDGE_BASE_REQUIRED", "批量图谱操作必须选择知识库", 422)
+    require_writable_scope(db, tenant_id, scene_id, knowledge_base_id)
     raw_ids = body.get("ids") or body.get("entity_ids") or body.get("relation_ids")
     ids: list[str] = []
     if raw_ids is not None:
@@ -2446,12 +2450,29 @@ def batch_graph_action(
             placeholders = ",".join("?" for _ in ids)
             rows = db.query(
                 f"SELECT id FROM {table} WHERE tenant_id = ? AND scene_id = ? "
-                f"AND id IN ({placeholders}) ORDER BY created_at ASC, id ASC",
-                (tenant_id, scene_id, *ids),
+                f"AND id IN ({placeholders}) "
+                + (
+                    "AND asset_id IN (SELECT id FROM knowledge_asset WHERE knowledge_base_id = ?) "
+                    if kind_name == "entity" else
+                    "AND source_entity_id IN (SELECT e.id FROM kg_entity e JOIN knowledge_asset a ON a.id = e.asset_id WHERE a.knowledge_base_id = ?) "
+                    "AND target_entity_id IN (SELECT e.id FROM kg_entity e JOIN knowledge_asset a ON a.id = e.asset_id WHERE a.knowledge_base_id = ?) "
+                )
+                + "ORDER BY created_at ASC, id ASC",
+                (tenant_id, scene_id, *ids, *( [knowledge_base_id] if kind_name == "entity" else [knowledge_base_id, knowledge_base_id] )),
+
             )
             return [str(r[0]) for r in rows]
         where = ["tenant_id = ?", "scene_id = ?"]
         params: list[Any] = [tenant_id, scene_id]
+        if kind_name == "entity":
+            where.append("asset_id IN (SELECT id FROM knowledge_asset WHERE knowledge_base_id = ?)")
+            params.append(knowledge_base_id)
+        else:
+            where.extend([
+                "source_entity_id IN (SELECT e.id FROM kg_entity e JOIN knowledge_asset a ON a.id = e.asset_id WHERE a.knowledge_base_id = ?)",
+                "target_entity_id IN (SELECT e.id FROM kg_entity e JOIN knowledge_asset a ON a.id = e.asset_id WHERE a.knowledge_base_id = ?)",
+            ])
+            params.extend([knowledge_base_id, knowledge_base_id])
         for key, value in filters.items():
             if value in (None, ""):
                 continue
@@ -2514,9 +2535,9 @@ def batch_graph_action(
             try:
                 action_body = {"action": step, "reason": reason or "批量图谱审核"}
                 if target_kind == "entity":
-                    updated = entity_action(db, tenant_id, scene_id, target_id, actor, action_body)
+                    updated = entity_action(db, tenant_id, scene_id, target_id, actor, action_body, knowledge_base_id)
                 else:
-                    updated = relation_action(db, tenant_id, scene_id, target_id, actor, action_body)
+                    updated = relation_action(db, tenant_id, scene_id, target_id, actor, action_body, knowledge_base_id)
                 final_status = updated["status"]
                 done_steps.append(step)
             except O5Error as exc:
