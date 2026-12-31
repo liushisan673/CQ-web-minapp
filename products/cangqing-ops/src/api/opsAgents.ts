@@ -294,6 +294,8 @@ export const o5KnowledgeApi = {
     request<O5KnowledgeBase>('/api/ops/knowledge/bases', { method: 'POST', json: payload }),
   setSceneKnowledgeBases: (sceneId: string, knowledge_base_ids: string[]) =>
     request<{ scene_id: string; knowledge_base_ids: string[] }>(`/api/ops/knowledge/scenes/${enc(sceneId)}/knowledge-bases`, { method: 'PUT', json: { knowledge_base_ids } }),
+  setSceneStatus: (sceneId: string, status: 'draft' | 'active' | 'archived') =>
+    request<{ scene_id: string; status: string }>(\`/api/ops/knowledge/scenes/\${enc(sceneId)}/status\`, { method: 'PUT', json: { status } }),
   setSceneAgents: (sceneId: string, agents: Array<{ employee_id: string; knowledge_access_mode: 'legacy' | 'scene' | 'hybrid' }>) =>
     request<{ scene_id: string; agents: Array<{ employee_id: string; knowledge_access_mode: string }> }>(`/api/ops/knowledge/scenes/${enc(sceneId)}/agents`, { method: 'PUT', json: { agents } }),
 }
