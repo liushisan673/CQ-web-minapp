@@ -867,3 +867,21 @@ async def test_wp15_ops_api_permissions_reason_reauth_audit(env):
             headers={"X-Ops-Reason": quote("尝试归档")},
         )
         assert denied_action.status_code == 403
+
+
+def test_wp15_exam_apis_reject_general_scenes(env):
+    db, _tmp = env
+    scene = scenes.create_scene(db, TENANT, "ops-1", {
+        "scene_key": "s-wp15-general", "name": "通用知识场景", "scene_type": "general",
+    })
+    base = scenes.create_base(db, TENANT, "ops-1", scene["id"], {
+        "base_key": "kb-general", "name": "通用知识库",
+    })
+    with pytest.raises(O5Error) as create_error:
+        exams.create_paper(db, TENANT, scene["id"], "ops-1", {
+            "knowledge_base_id": base["id"], "title": "不应创建试卷",
+        })
+    assert create_error.value.code == "KNOWLEDGE_EDUCATION_FEATURE_DISABLED"
+    with pytest.raises(O5Error) as list_error:
+        exams.list_papers(db, TENANT, scene["id"])
+    assert list_error.value.code == "KNOWLEDGE_EDUCATION_FEATURE_DISABLED"
