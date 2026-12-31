@@ -109,10 +109,10 @@ export default function SceneImages({
   const { message } = App.useApp()
   const { hasPerm } = useAuth()
   const canManage = hasPerm('ops.knowledge.manage')
-  const canManageBase = canManage && Boolean(activeBaseId)
 
   const [selectedBaseId, setSelectedBaseId] = useState<string | null>(baseId ?? null)
   const activeBaseId = baseId || (selectedBaseId === '__all__' ? '' : selectedBaseId || bases[0]?.id || '')
+  const canManageBase = canManage && Boolean(activeBaseId)
   const [items, setItems] = useState<KnowledgeImageAsset[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(false)
