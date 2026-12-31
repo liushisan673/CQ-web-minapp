@@ -364,6 +364,8 @@ def test_ops_agents_real_upload_import_pack(ops_db):
             )
             assert len(native_binding) == 1
             assert json.loads(native_binding[0][0])["knowledge_base_ids"] == [native_base[0][0]]
+            assert "standard" in json.loads(native_binding[0][0])["asset_auth"]["types"]
+            assert "image" in json.loads(native_binding[0][0])["asset_auth"]["types"]
             image_count = ops_db.query(
                 "SELECT COUNT(*) FROM knowledge_image_asset WHERE tenant_id='default' AND scene_id=?",
                 (native_scene[0][0],),
@@ -469,6 +471,7 @@ async def test_ops_agent_knowledge_routes_forward_scoped_payloads_and_permission
         assert native_bases[0][3] == "active"
         assert native_bindings[0][0:2] == ("uploaded-agent", "active")
         assert json.loads(native_bindings[0][2])["knowledge_base_ids"] == [native_bases[0][0]]
+        assert json.loads(native_bindings[0][2])["asset_auth"]["types"] == ["document", "standard", "image", "question", "exam_paper", "knowledge_point", "graph"]
 
         manual_base = await client.post(
             f"/api/ops/knowledge/scenes/{native_scenes[0][0]}/bases",
