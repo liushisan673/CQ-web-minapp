@@ -1,5 +1,5 @@
 <view class="cq-mini-page space-page {{themeClass}}">
-  <nav-bar title="历史版本" showBack="{{true}}" bind:back="handleBack" />
+  <nav-bar title="历史版本" showBack="{{true}}" customBack="{{true}}" bind:back="handleBack" />
   <scroll-view class="space-scroll" scroll-y enhanced show-scrollbar="{{false}}">
     <view class="space-content">
       <view class="space-note cq-mini-text-tertiary">仅智能体生成的输出文件支持查看历史版本并回退；不做版本间 Diff 对比。</view>

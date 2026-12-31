@@ -6,12 +6,12 @@
       <view wx:if="{{loading}}" class="mine-empty">正在加载隐私与协议信息…</view>
       <block wx:elif="{{error}}">
         <view class="mine-error">{{error}}</view>
-        <view class="cq-mini-btn cq-mini-btn--primary" bindtap="load">重试</view>
+        <view class="cq-mini-btn cq-mini-btn--primary" hover-class="cq-mini-pressed" bindtap="load">重试</view>
       </block>
       <block wx:else>
         <view class="cq-mini-card mine-section">
           <view class="mine-item__title" style="margin-bottom: 8rpx;">协议文档（当前生效版本）</view>
-          <view wx:for="{{docs}}" wx:key="type" class="mine-item" data-type="{{item.type}}" bindtap="openDoc">
+          <view wx:for="{{docs}}" wx:key="type" class="mine-item" data-type="{{item.type}}" hover-class="cq-mini-pressed" bindtap="openDoc">
             <view class="mine-item__title">
               {{item.title || item.label}}
               <text wx:if="{{item.hasDoc}}" class="mine-tag">{{item.version}}</text>
@@ -27,7 +27,7 @@
 
         <view class="cq-mini-card mine-section">
           <view class="mine-item__title" style="margin-bottom: 8rpx;">设备信息与设备管理</view>
-          <view wx:if="{{deviceNotice}}" class="mine-item" data-type="{{deviceNotice.type}}" bindtap="openDoc">
+          <view wx:if="{{deviceNotice}}" class="mine-item" data-type="{{deviceNotice.type}}" hover-class="cq-mini-pressed" bindtap="openDoc">
             <view class="mine-item__title">
               {{deviceNotice.title || deviceNotice.label}}
               <text wx:if="{{deviceNotice.hasDoc}}" class="mine-tag">{{deviceNotice.version}}</text>
@@ -45,7 +45,7 @@
             <view class="mine-item__title">{{item.device_label || item.device_model || '微信小程序'}}</view>
             <view class="mine-item__desc">最近活跃：{{item.seenLabel}} · 客户端版本：{{item.app_version || '—'}}</view>
             <view class="mine-btn-row">
-              <view class="cq-mini-btn mine-btn-sm cq-mini-btn--ghost" data-id="{{item.device_id}}" bindtap="removeDevice">移除关联</view>
+              <view class="cq-mini-btn mine-btn-sm cq-mini-btn--ghost" data-id="{{item.device_id}}" hover-class="cq-mini-pressed" bindtap="removeDevice">移除关联</view>
             </view>
           </view>
         </view>
@@ -68,8 +68,8 @@
       <view class="mine-hint" style="margin-bottom: 12rpx;">版本：{{modalVersion}} · 生效时间：{{modalEffectiveAt}}{{modalAccepted ? ' · 已接受当前版本' : ''}}</view>
       <view class="mine-doc-content">{{modalContent}}</view>
       <view class="mine-btn-row">
-        <view class="cq-mini-btn mine-btn-sm" style="flex: 1;" bindtap="closeDoc">关闭</view>
-        <view wx:if="{{modalHasDoc && !modalAccepted}}" class="cq-mini-btn cq-mini-btn--primary mine-btn-sm" style="flex: 1;" bindtap="acceptCurrentDoc">我已阅读并同意当前版本</view>
+        <view class="cq-mini-btn mine-btn-sm" style="flex: 1;" hover-class="cq-mini-pressed" bindtap="closeDoc">关闭</view>
+        <view wx:if="{{modalHasDoc && !modalAccepted}}" class="cq-mini-btn cq-mini-btn--primary mine-btn-sm" style="flex: 1;" hover-class="cq-mini-pressed" bindtap="acceptCurrentDoc">我已阅读并同意当前版本</view>
       </view>
     </view>
   </view>

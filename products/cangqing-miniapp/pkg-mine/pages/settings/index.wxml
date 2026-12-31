@@ -3,32 +3,37 @@
 
   <scroll-view class="auth-scroll" scroll-y enhanced show-scrollbar="{{false}}">
     <view class="auth-content">
-      <view class="cq-mini-card mine-section">
+      <view wx:if="{{error}}" class="mine-error">{{error}}</view>
+      <view wx:if="{{error}}" class="cq-mini-btn" hover-class="cq-mini-pressed" bindtap="handleRetry">重试</view>
+      <view class="cq-mini-card mine-section" wx:if="{{!error}}">
         <view class="mine-item">
           <view class="mine-item__title">当前账号</view>
-          <view class="mine-item__desc">{{user.display_name || user.username || '已登录用户'}} · {{user.masked_phone || '未绑定手机号'}}</view>
-          <view class="mine-item__desc">年级：{{user.grade_label || '未绑定'}}{{user.wechat_bound ? ' · 已绑定微信' : ''}}</view>
+          <view wx:if="{{loading}}" class="mine-item__desc">正在加载账号信息…</view>
+          <block wx:else>
+            <view class="mine-item__desc">{{user.display_name || user.username || '已登录用户'}} · {{user.masked_phone || '未绑定手机号'}}</view>
+            <view class="mine-item__desc">年级：{{user.grade_label || '未绑定'}}{{user.wechat_bound ? ' · 已绑定微信' : ''}}</view>
+          </block>
         </view>
-        <view class="mine-item" bindtap="goSecurity">
+        <view class="mine-item" hover-class="cq-mini-pressed" bindtap="goSecurity">
           <view class="mine-item__title">账号与安全</view>
           <view class="mine-item__desc">修改密码、换绑手机号、微信绑定、登录设备与注销账号</view>
         </view>
-        <view class="mine-item" bindtap="goPrivacy">
+        <view class="mine-item" hover-class="cq-mini-pressed" bindtap="goPrivacy">
           <view class="mine-item__title">隐私与协议</view>
           <view class="mine-item__desc">当前生效协议版本、接受记录与设备管理</view>
         </view>
-        <view class="mine-item" bindtap="handleThemeTap">
+        <view class="mine-item" hover-class="cq-mini-pressed" bindtap="handleThemeTap">
           <view class="mine-item__title">外观主题</view>
           <view class="mine-item__desc">当前：{{themeLabel}}（浅色 / 深色 / 跟随系统）</view>
         </view>
-        <view class="mine-item" bindtap="showAbout">
+        <view class="mine-item" hover-class="cq-mini-pressed" bindtap="showAbout">
           <view class="mine-item__title">关于知题 AI</view>
           <view class="mine-item__desc">版本信息与产品说明</view>
         </view>
       </view>
 
-      <view class="cq-mini-btn" bindtap="handleLogout">退出登录</view>
-      <view class="mine-hint" style="text-align: center;">退出登录将吊销当前小程序会话并清理本地令牌</view>
+      <view class="cq-mini-btn" hover-class="cq-mini-pressed" wx:if="{{!error}}" bindtap="handleLogout">退出登录</view>
+      <view class="mine-hint" style="text-align: center;" wx:if="{{!error}}">退出登录将吊销当前小程序会话并清理本地令牌</view>
     </view>
   </scroll-view>
 </view>

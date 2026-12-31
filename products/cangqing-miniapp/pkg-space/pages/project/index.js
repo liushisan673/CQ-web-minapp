@@ -66,6 +66,8 @@ Page({
         void this.loadFiles();
     },
     handleUpload() {
+        if (this.data.uploading)
+            return;
         const that = this;
         wx.chooseMessageFile({
             count: 5,
@@ -77,7 +79,7 @@ Page({
     },
     async doUpload(filePaths) {
         const { projectId } = this.data;
-        if (!projectId || !filePaths.length)
+        if (!projectId || !filePaths.length || this.data.uploading)
             return;
         this.setData({ uploading: true });
         let failed = 0;
@@ -149,7 +151,7 @@ Page({
             title: '删除文件？',
             content: '文件将移入回收站，保留期内可恢复；到期后系统清理消费端数据，Core 执行记录按现有机制保留。',
             confirmText: '移入回收站',
-            confirmColor: '#d4380d',
+            confirmColor: '#d84f61',
             success: (res) => {
                 if (!res.confirm)
                     return;
@@ -166,7 +168,7 @@ Page({
             },
         });
     },
-    async handleVersions(event) {
+    handleVersions(event) {
         const fileId = String(event.currentTarget.dataset.fileId || '');
         const path = String(event.currentTarget.dataset.path || '');
         const { projectId } = this.data;
@@ -174,13 +176,7 @@ Page({
             wx.showToast({ title: '该文件暂无版本信息', icon: 'none' });
             return;
         }
-        // 仅输出文件可回退；版本页内回退入口受后端强校验（403 提示）
-        try {
-            await (0, workspace_1.workspaceFileText)(projectId, path).catch(() => null);
-        }
-        catch {
-            // 预检失败不阻断
-        }
+        // 仅输出文件可回退；版本页内回退入口受后端强校验（403 提示），此处不做多余预检请求
         wx.navigateTo({
             url: `${constants_1.PAGES.SPACE_FILE_VERSIONS}?project_id=${encodeURIComponent(projectId)}&file_id=${encodeURIComponent(fileId)}&path=${encodeURIComponent(path)}`,
         });

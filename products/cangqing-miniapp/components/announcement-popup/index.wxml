@@ -8,7 +8,7 @@
       <text class="ann-popup__text" decode="{{false}}">{{announcement.body}}</text>
     </scroll-view>
     <view class="ann-popup__foot">
-      <text wx:if="{{announcement.published_at}}" class="ann-popup__time">发布时间：{{announcement.publishedLabel}}</text>
+      <text wx:if="{{announcement.publishedLabel}}" class="ann-popup__time">发布时间：{{announcement.publishedLabel}}</text>
       <view class="cq-mini-btn cq-mini-btn--primary ann-popup__ack" hover-class="cq-mini-pressed" bindtap="handleAcknowledge">我知道了</view>
     </view>
   </view>

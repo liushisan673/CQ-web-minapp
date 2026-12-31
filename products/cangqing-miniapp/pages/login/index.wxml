@@ -118,4 +118,15 @@
       </view>
     </view>
   </scroll-view>
+
+  <view wx:if="{{agreementShow}}" class="mine-sheet-mask" bindtap="closeAgreement">
+    <view class="mine-sheet" catchtap="noop">
+      <view class="mine-sheet__title">{{agreementTitle}}</view>
+      <view class="mine-hint" style="margin-bottom: 12rpx;">{{agreementMeta}}</view>
+      <view class="mine-doc-content">{{agreementContent}}</view>
+      <view class="mine-btn-row">
+        <view class="cq-mini-btn mine-btn-sm" style="flex: 1;" hover-class="cq-mini-pressed" bindtap="closeAgreement">关闭</view>
+      </view>
+    </view>
+  </view>
 </view>

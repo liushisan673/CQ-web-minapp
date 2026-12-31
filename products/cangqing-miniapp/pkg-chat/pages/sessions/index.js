@@ -17,7 +17,10 @@ Page({
         void this.loadSessions();
     },
     async loadSessions() {
-        this.setData({ loading: true, error: '' });
+        const silent = this.data.items.length > 0;
+        if (!silent) {
+            this.setData({ loading: true, error: '' });
+        }
         try {
             const projects = (await (0, chat_1.listProjects)(false)).items || [];
             const active = projects.filter((item) => item.status !== 'archived');
@@ -38,9 +41,11 @@ Page({
             }));
             const items = groups.reduce((list, group) => list.concat(group), []);
             items.sort((a, b) => String(b.timeLabel).localeCompare(String(a.timeLabel)));
-            this.setData({ items, loading: false });
+            this.setData({ items, loading: false, error: '' });
         }
         catch (error) {
+            if (silent)
+                return;
             this.setData({ loading: false, error: (0, format_1.getErrorMessage)(error, '历史对话加载失败') });
         }
     },

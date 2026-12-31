@@ -1,11 +1,27 @@
-<view class="cq-mini-page home-page {{themeClass}}">
-  <chat-header showNew="{{false}}" bind:history="handleHistory" />
+<view class="cq-mini-page home-page {{themeClass}}" bindtouchstart="handleTouchStart" bindtouchend="handleTouchEnd">
+  <view class="home-nav" style="padding-top: {{navMetrics.statusBarHeight}}px;">
+    <view class="home-nav__inner" style="height: {{navMetrics.navBarHeight}}px; padding-right: {{navMetrics.rightPadding}}px;">
+      <view class="home-nav__btn" hover-class="home-pressed" catchtap="openDrawer">
+        <view class="home-menu-icon">
+          <view class="home-menu-line"></view>
+          <view class="home-menu-line"></view>
+          <view class="home-menu-line"></view>
+        </view>
+      </view>
+      <view class="home-nav__title-wrap">
+        <view class="home-nav__title">知题 AI</view>
+        <view class="home-nav__sub">新对话</view>
+      </view>
+      <view class="home-nav__btn home-nav__btn--new" hover-class="home-pressed" catchtap="handleNewChat">＋</view>
+    </view>
+  </view>
 
   <scroll-view class="home-scroll" scroll-y enhanced show-scrollbar="{{false}}">
     <view class="home-inner">
       <view class="home-hero">
         <welcome-panel />
         <chat-composer
+          id="composer"
           hero="{{true}}"
           disabled="{{creating || uploading}}"
           attachments="{{attachments}}"
@@ -17,19 +33,26 @@
       </view>
 
       <view wx:if="{{recent.length > 0}}" class="home-recent">
-        <view class="home-recent__title">最近对话</view>
-        <view class="home-recent__list">
+        <view class="cq-ios-section-label cq-ios-section-label--row">
+          <text>最近对话</text>
+          <view class="cq-ios-link" hover-class="home-pressed" bindtap="handleHistory">全部会话</view>
+        </view>
+        <view class="cq-ios-group">
           <view
             wx:for="{{recent}}"
             wx:key="sessionId"
-            class="home-recent__item"
-            hover-class="cq-mini-pressed"
+            class="cq-ios-row is-action"
+            hover-class="cq-ios-pressed"
             data-session-id="{{item.sessionId}}"
             data-project-id="{{item.projectId}}"
             bindtap="handleRecentTap"
           >
-            <text class="home-recent__name">{{item.title}}</text>
-            <text class="home-recent__time">{{item.timeLabel}}</text>
+            <view class="cq-ios-icon is-blue">话</view>
+            <view class="cq-ios-row-main">
+              <view class="cq-ios-label home-recent__name">{{item.title}}</view>
+              <view class="cq-ios-sublabel">{{item.timeLabel}}</view>
+            </view>
+            <view class="cq-ios-arrow"></view>
           </view>
         </view>
       </view>
@@ -42,4 +65,128 @@
     themeClass="{{themeClass}}"
     bind:close="handlePopupClose"
   />
+
+  <!-- 侧滑抽屉：iOS 分组列表（参考 Web 端设置弹窗 cq-ios-* 样式） -->
+  <view class="home-drawer-layer {{drawerOpen ? 'is-open' : ''}}">
+    <view class="home-drawer-mask" catchtap="closeDrawer" catchtouchmove="noop"></view>
+    <view class="home-drawer" catchtap="noop">
+      <scroll-view class="home-drawer__scroll" scroll-y enhanced show-scrollbar="{{false}}">
+        <view class="drawer-head" style="padding-top: {{navMetrics.statusBarHeight + 6}}px;">
+          <view class="drawer-head__bar">
+            <view class="drawer-head__title">导航</view>
+            <view class="drawer-head__close" hover-class="home-pressed" bindtap="closeDrawer">×</view>
+          </view>
+          <view class="drawer-account">
+            <view class="drawer-account__avatar">知</view>
+            <view class="drawer-account__info">
+              <view class="drawer-account__name">知题 AI</view>
+              <view class="drawer-account__sub">教育专用学习助手</view>
+            </view>
+          </view>
+        </view>
+
+        <view class="drawer-body">
+          <view class="cq-ios-section-label">对话</view>
+          <view class="cq-ios-group">
+            <view class="cq-ios-row is-action" hover-class="cq-ios-pressed" bindtap="handleDrawerNewChat">
+              <view class="cq-ios-icon is-blue">＋</view>
+              <view class="cq-ios-row-main">
+                <view class="cq-ios-label cq-ios-label--primary">新对话</view>
+              </view>
+              <view class="cq-ios-arrow"></view>
+            </view>
+          </view>
+
+          <view class="cq-ios-section-label">服务</view>
+          <view class="cq-ios-group">
+            <view class="cq-ios-row is-action" hover-class="cq-ios-pressed" bindtap="handleDrawerSchedules">
+              <view class="cq-ios-icon is-orange">时</view>
+              <view class="cq-ios-label">定时任务</view>
+              <view class="cq-ios-arrow"></view>
+            </view>
+            <view class="cq-ios-row is-action" hover-class="cq-ios-pressed" bindtap="handleDrawerWorkspace">
+              <view class="cq-ios-icon is-purple">区</view>
+              <view class="cq-ios-label">我的工作区</view>
+              <view class="cq-ios-arrow"></view>
+            </view>
+            <view class="cq-ios-row is-action" hover-class="cq-ios-pressed" bindtap="handleDrawerMessages">
+              <view class="cq-ios-icon is-green">信</view>
+              <view class="cq-ios-label">消息中心</view>
+              <view class="cq-ios-arrow"></view>
+            </view>
+            <view class="cq-ios-row is-action" hover-class="cq-ios-pressed" bindtap="handleDrawerMine">
+              <view class="cq-ios-icon is-gray">我</view>
+              <view class="cq-ios-label">我的</view>
+              <view class="cq-ios-arrow"></view>
+            </view>
+          </view>
+
+          <view class="cq-ios-section-label">项目</view>
+          <view class="proj-filter">
+            <scroll-view class="proj-filter__scroll" scroll-x enhanced show-scrollbar="{{false}}">
+              <view class="proj-filter__inner">
+                <view
+                  class="proj-chip {{drawerActiveProject === '' ? 'is-active' : ''}}"
+                  hover-class="home-pressed"
+                  data-id=""
+                  bindtap="handleDrawerProjectTap"
+                >全部</view>
+                <view
+                  wx:for="{{drawerProjects}}"
+                  wx:key="id"
+                  class="proj-chip {{drawerActiveProject === item.id ? 'is-active' : ''}}"
+                  hover-class="home-pressed"
+                  data-id="{{item.id}}"
+                  bindtap="handleDrawerProjectTap"
+                >{{item.name}}</view>
+              </view>
+            </scroll-view>
+          </view>
+
+          <view class="cq-ios-section-label cq-ios-section-label--row">
+            <text>最近会话</text>
+            <view class="cq-ios-link" hover-class="home-pressed" bindtap="handleDrawerSessionsPage">全部</view>
+          </view>
+
+          <view wx:if="{{drawerLoading}}" class="cq-ios-group">
+            <view class="drawer-skeleton"><skeleton rows="{{4}}" /></view>
+          </view>
+
+          <view wx:elif="{{drawerError}}" class="cq-ios-group">
+            <view class="cq-ios-empty">
+              <view class="cq-ios-empty__text">{{drawerError}}</view>
+              <view class="cq-ios-retry" hover-class="home-pressed" bindtap="handleDrawerRetry">重试</view>
+            </view>
+          </view>
+
+          <view wx:elif="{{drawerSessions.length === 0}}" class="cq-ios-group">
+            <view class="cq-ios-empty">
+              <view class="cq-ios-empty__text">{{drawerActiveProject ? '该项目下暂无对话' : '暂无历史会话'}}</view>
+            </view>
+          </view>
+
+          <view wx:else class="cq-ios-group">
+            <view
+              wx:for="{{drawerSessions}}"
+              wx:key="sessionId"
+              class="cq-ios-row is-action"
+              hover-class="cq-ios-pressed"
+              data-id="{{item.sessionId}}"
+              data-project-id="{{item.projectId}}"
+              bindtap="handleDrawerSessionTap"
+            >
+              <view class="cq-ios-icon is-blue">话</view>
+              <view class="cq-ios-row-main">
+                <view class="cq-ios-label">{{item.title}}</view>
+                <view class="cq-ios-sublabel">{{item.projectName}} · {{item.timeLabel}}</view>
+              </view>
+              <view class="cq-ios-arrow"></view>
+            </view>
+          </view>
+
+          <view class="cq-ios-footnote">数据来自你的账号真实会话，跨端同步；未登录或服务不可用时不影响核心对话。</view>
+        </view>
+      </scroll-view>
+    </view>
+  </view>
 </view>

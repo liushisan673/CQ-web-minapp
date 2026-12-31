@@ -2,7 +2,9 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 /** 充值页（M5）：套餐来自后端配置；下单 → 支付 → 到账状态轮询；支付成功≠积分到账。 */
 const constants_1 = require("../../../config/constants");
+const env_1 = require("../../../config/env");
 const theme_1 = require("../../../utils/theme");
+const nav_1 = require("../../../utils/nav");
 const format_1 = require("../../../utils/format");
 const billing_1 = require("../../../api/billing");
 const request_1 = require("../../../utils/request");
@@ -19,10 +21,14 @@ Page({
         unavailableText: '',
         packages: [],
         channel: 'wechat_miniapp',
-        channelOptions: [
-            { value: 'wechat_miniapp', label: '微信支付' },
-            { value: 'mock', label: '测试替身（仅测试环境）' },
-        ],
+        channelOptions: env_1.ENV_CONFIG.envVersion === 'develop'
+            ? [
+                { value: 'wechat_miniapp', label: '微信支付' },
+                { value: 'mock', label: '测试替身（仅测试环境）' },
+            ]
+            : [
+                { value: 'wechat_miniapp', label: '微信支付' },
+            ],
         buyingId: '',
         sheet: EMPTY_SHEET,
         sheetOpen: false,
@@ -332,7 +338,18 @@ Page({
     },
     goOrders() {
         this.closeSheet();
-        wx.redirectTo({ url: constants_1.PAGES.CREDITS });
+        if ((0, nav_1.getPreviousRoute)() === constants_1.PAGES.CREDITS) {
+            const pages = getCurrentPages();
+            const prev = pages.length > 1
+                ? pages[pages.length - 2]
+                : null;
+            if (prev && typeof prev.openTab === 'function') {
+                prev.openTab('orders');
+            }
+            wx.navigateBack();
+            return;
+        }
+        wx.redirectTo({ url: `${constants_1.PAGES.CREDITS}?tab=orders` });
     },
     noop() { },
 });

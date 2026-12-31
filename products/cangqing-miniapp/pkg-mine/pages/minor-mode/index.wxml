@@ -3,20 +3,24 @@
 
   <scroll-view class="auth-scroll" scroll-y enhanced show-scrollbar="{{false}}">
     <view class="auth-content">
-      <view class="cq-mini-card mine-section">
+      <block wx:if="{{error}}">
+        <view class="mine-error">{{error}}</view>
+        <view class="cq-mini-btn" hover-class="cq-mini-pressed" bindtap="handleRetry">重试</view>
+      </block>
+      <view wx:else class="cq-mini-card mine-section">
         <view class="mine-row-between">
           <view>
             <view class="mine-item__title">未成年模式</view>
             <view class="mine-item__desc">账号级设置；开启后网页端与小程序按同一规则执行限制。</view>
           </view>
-          <button class="cq-mini-btn mine-btn-sm" disabled="{{true}}" bindtap="handleDisabledTap">暂未开通</button>
+          <view class="cq-mini-btn mine-btn-sm cq-mini-btn--disabled" hover-class="cq-mini-pressed" bindtap="handleDisabledTap">暂未开通</view>
         </view>
         <view class="mine-hint" style="margin-top: 16rpx;">
           规则（P-01：受限功能范围、内容、使用时长、监护人验证、关闭条件与已有积分消费规则）待产品确认，
           当前不伪造开启状态与受限规则；未就绪不影响核心对话使用。
         </view>
         <view class="mine-item__desc" style="margin-top: 16rpx;">
-          当前账号：{{user.display_name || user.masked_phone || '已登录用户'}} · 状态：暂未开通（只读）
+          当前账号：{{loading ? '加载中…' : (user.display_name || user.masked_phone || '已登录用户')}} · 状态：暂未开通（只读）
         </view>
       </view>
     </view>

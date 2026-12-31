@@ -13,7 +13,7 @@
 }
 
 .msg-tab {
-  min-height: 64rpx;
+  min-height: 72rpx;
   padding: 0 var(--cq-space-sm);
   display: inline-flex;
   align-items: center;
@@ -45,7 +45,7 @@
 .msg-tabs__action {
   margin-left: auto;
   padding: 0 var(--cq-space-xs);
-  min-height: 64rpx;
+  min-height: 72rpx;
   display: inline-flex;
   align-items: center;
   font-size: 24rpx;

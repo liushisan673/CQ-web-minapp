@@ -52,6 +52,7 @@
               description="{{item.description}}"
               limitLabel="{{item.limitLabel}}"
               actionText="{{isMember ? '续费购买' : '购买'}}"
+              disabled="{{!!buyingId}}"
               bind:buy="handleBuy"
             />
           </view>

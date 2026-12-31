@@ -17,13 +17,20 @@ Page({
         packageCode: '',
         subscriptions: [],
         packages: [],
+        buyingId: '',
     },
     onLoad() {
         this.setData({ themeClass: (0, theme_1.getThemeClass)((0, theme_1.getThemeMode)()) });
         void this.load();
     },
     onShow() {
-        this.setData({ themeClass: (0, theme_1.getThemeClass)((0, theme_1.getThemeMode)()) });
+        const themeClass = (0, theme_1.getThemeClass)((0, theme_1.getThemeMode)());
+        if (this.data.buyingId) {
+            this.setData({ themeClass, buyingId: '' });
+        }
+        else {
+            this.setData({ themeClass });
+        }
         if (!this.data.loading) {
             void this.load();
         }
@@ -78,10 +85,14 @@ Page({
     },
     handleBuy(event) {
         const packageId = String((event.detail && event.detail.packageId) || '');
-        if (!packageId)
+        if (!packageId || this.data.buyingId)
             return;
+        this.setData({ buyingId: packageId });
         wx.navigateTo({
             url: `${constants_1.PAGES.CREDITS_RECHARGE}?auto_package_id=${encodeURIComponent(packageId)}`,
+            fail: () => {
+                this.setData({ buyingId: '' });
+            },
         });
     },
     goCheckin() {

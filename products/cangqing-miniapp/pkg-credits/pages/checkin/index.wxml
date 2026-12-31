@@ -13,7 +13,7 @@
         <empty-state title="签到暂未开通" description="{{unavailableText}}" />
       </block>
       <block wx:else>
-        <view class="credits-card cq-mini-card">
+        <view class="credits-card credits-card--hero cq-mini-card">
           <view class="credits-card__title">今日签到（{{checkinDate}}）</view>
           <view class="credits-big">{{checkedIn ? '已签到' : '未签到'}}</view>
           <view class="credits-sub">{{isMember ? '会员签到奖励：' : '普通用户签到奖励：'}}{{rewardLabel}} 积分</view>

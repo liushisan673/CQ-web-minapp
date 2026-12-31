@@ -1,6 +1,8 @@
 /** 充值页（M5）：套餐来自后端配置；下单 → 支付 → 到账状态轮询；支付成功≠积分到账。 */
 import { PAGES } from '../../../config/constants';
+import { ENV_CONFIG } from '../../../config/env';
 import { getThemeClass, getThemeMode } from '../../../utils/theme';
+import { getPreviousRoute } from '../../../utils/nav';
 import { formatCredits, formatCents, getErrorMessage } from '../../../utils/format';
 import {
   cancelBillingOrder,
@@ -50,10 +52,14 @@ Page({
     unavailableText: '',
     packages: [] as PackageView[],
     channel: 'wechat_miniapp',
-    channelOptions: [
-      { value: 'wechat_miniapp', label: '微信支付' },
-      { value: 'mock', label: '测试替身（仅测试环境）' },
-    ],
+    channelOptions: ENV_CONFIG.envVersion === 'develop'
+      ? [
+        { value: 'wechat_miniapp', label: '微信支付' },
+        { value: 'mock', label: '测试替身（仅测试环境）' },
+      ]
+      : [
+        { value: 'wechat_miniapp', label: '微信支付' },
+      ],
     buyingId: '',
     sheet: EMPTY_SHEET,
     sheetOpen: false,
@@ -378,7 +384,18 @@ Page({
 
   goOrders() {
     this.closeSheet();
-    wx.redirectTo({ url: PAGES.CREDITS });
+    if (getPreviousRoute() === PAGES.CREDITS) {
+      const pages = getCurrentPages();
+      const prev = pages.length > 1
+        ? pages[pages.length - 2] as unknown as { openTab?: (tab: string) => void }
+        : null;
+      if (prev && typeof prev.openTab === 'function') {
+        prev.openTab('orders');
+      }
+      wx.navigateBack();
+      return;
+    }
+    wx.redirectTo({ url: `${PAGES.CREDITS}?tab=orders` });
   },
 
   noop() {},

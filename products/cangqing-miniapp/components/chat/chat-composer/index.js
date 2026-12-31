@@ -109,5 +109,13 @@ Component({
                 this.triggerEvent('send', { text, level });
             }
         },
+        /** 发送失败（未登录/创建会话失败）时由页面回填原文，避免用户输入丢失 */
+        restoreValue(text) {
+            if (!text)
+                return;
+            if (String(this.data.value || '').trim())
+                return;
+            this.setData({ value: text });
+        },
     },
 });

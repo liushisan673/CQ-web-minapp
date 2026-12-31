@@ -28,6 +28,7 @@ Page({
     packageCode: '',
     subscriptions: [] as Array<Record<string, string>>,
     packages: [] as MemberPackageView[],
+    buyingId: '',
   },
 
   onLoad() {
@@ -36,7 +37,12 @@ Page({
   },
 
   onShow() {
-    this.setData({ themeClass: getThemeClass(getThemeMode()) });
+    const themeClass = getThemeClass(getThemeMode());
+    if (this.data.buyingId) {
+      this.setData({ themeClass, buyingId: '' });
+    } else {
+      this.setData({ themeClass });
+    }
     if (!this.data.loading) {
       void this.load();
     }
@@ -93,9 +99,13 @@ Page({
 
   handleBuy(event: WechatMiniprogram.CustomEvent) {
     const packageId = String((event.detail && event.detail.packageId) || '');
-    if (!packageId) return;
+    if (!packageId || this.data.buyingId) return;
+    this.setData({ buyingId: packageId });
     wx.navigateTo({
       url: `${PAGES.CREDITS_RECHARGE}?auto_package_id=${encodeURIComponent(packageId)}`,
+      fail: () => {
+        this.setData({ buyingId: '' });
+      },
     });
   },
 

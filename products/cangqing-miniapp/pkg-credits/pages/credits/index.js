@@ -58,15 +58,25 @@ Page({
         refundsPage: 1,
         refundsLoading: false,
     },
-    onLoad() {
-        this.setData({ themeClass: (0, theme_1.getThemeClass)((0, theme_1.getThemeMode)()) });
+    onLoad(options) {
+        const tab = String((options && options.tab) || '');
+        const tabs = ['overview', 'usage', 'orders', 'refunds'];
+        this.setData({
+            themeClass: (0, theme_1.getThemeClass)((0, theme_1.getThemeMode)()),
+            ...(tabs.indexOf(tab) >= 0 ? { tab } : {}),
+        });
         void this.loadAll();
     },
     onShow() {
         this.setData({ themeClass: (0, theme_1.getThemeClass)((0, theme_1.getThemeMode)()) });
+        if (!this.data.loading) {
+            void this.loadAll(true);
+        }
     },
-    async loadAll() {
-        this.setData({ loading: true, error: '', unavailable: false });
+    async loadAll(silent = false) {
+        if (!silent) {
+            this.setData({ loading: true, error: '', unavailable: false });
+        }
         try {
             const account = await (0, billing_1.getBillingAccount)();
             if (!account.enabled) {
@@ -129,6 +139,9 @@ Page({
             }
         }
         catch (error) {
+            if (silent) {
+                return;
+            }
             this.setData({ loading: false, error: (0, format_1.getErrorMessage)(error, '积分账户加载失败') });
         }
     },
@@ -136,7 +149,12 @@ Page({
         void this.loadAll();
     },
     switchTab(event) {
-        const tab = String(event.currentTarget.dataset.tab || 'overview');
+        this.openTab(String(event.currentTarget.dataset.tab || 'overview'));
+    },
+    openTab(tab) {
+        const tabs = ['overview', 'usage', 'orders', 'refunds'];
+        if (tabs.indexOf(tab) < 0)
+            return;
         this.setData({ tab });
         if (tab === 'usage') {
             void this.loadUsage(true);

@@ -1,5 +1,5 @@
 <view class="cq-mini-page space-page {{themeClass}}">
-  <nav-bar title="文件预览" showBack="{{true}}" bind:back="handleBack" />
+  <nav-bar title="文件预览" showBack="{{true}}" customBack="{{true}}" bind:back="handleBack" />
   <scroll-view class="space-scroll" scroll-y enhanced show-scrollbar="{{false}}">
     <view class="space-content">
       <view class="cq-mini-card space-card">

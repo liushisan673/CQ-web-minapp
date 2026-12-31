@@ -36,7 +36,7 @@ const MINE_GROUPS: MineGroup[] = [
 Page({
   data:{themeClass:'',themeLabel:getThemeLabel(getThemeMode()),authLoading:true,authMode:'loading' as AuthMode,authError:'',userLabel:'',userSubLabel:'',messagesUnread:0,groups:MINE_GROUPS},
   onLoad(){this.applyTheme();},
-  onShow(){this.applyTheme();this.refreshAuth(false);void this.refreshUnread();void this.refreshBilling();},
+  onShow(){this.applyTheme();this.refreshAuth(false);void this.refreshUnread();},
   async refreshBilling(){
     const state=authStore.get(); if(state.mode!=='authenticated'&&state.mode!=='dev')return;
     const access=await probeBillingAccess();
@@ -59,6 +59,7 @@ Page({
     const state=await loadAuthState(force);
     this.setData({authLoading:state.mode==='loading',authMode:state.mode,authError:state.errorText,userLabel:state.userLabel,userSubLabel:state.userSubLabel});
     void this.refreshUnread();
+    if(state.mode==='authenticated'||state.mode==='dev'){void this.refreshBilling();}
   },
   handleRetry(){this.refreshAuth(true);},
   goPage(url:string){
@@ -66,7 +67,7 @@ Page({
       console.error('[mine] navigateTo failed',url,err);
       wx.redirectTo({url,fail:(redirectErr)=>{
         console.error('[mine] redirectTo failed',url,redirectErr);
-        wx.showToast({title:'页面跳转失败，请查看开发者工具 Console',icon:'none'});
+        wx.showToast({title:'页面暂时无法打开，请稍后重试',icon:'none'});
       }});
     }});
   },

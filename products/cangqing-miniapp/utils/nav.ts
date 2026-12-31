@@ -39,3 +39,26 @@ export function getNavMetrics(): NavMetrics {
     totalHeight: statusBarHeight + navBarHeight,
   };
 }
+
+/** 当前页面栈中的上一页路由（含前导 /）；无上一页返回空串。 */
+export function getPreviousRoute(): string {
+  try {
+    const pages = getCurrentPages();
+    if (pages.length < 2) return '';
+    const prev = pages[pages.length - 2] as unknown as { route?: string };
+    const route = String(prev && prev.route ? prev.route : '');
+    return route ? `/${route.replace(/^\/+/, '')}` : '';
+  } catch (error) {
+    return '';
+  }
+}
+
+/** 返回上一页；若当前为直达页则回到指定兜底页（避免重复入栈）。 */
+export function goBackOr(fallbackUrl: string): void {
+  const pages = getCurrentPages();
+  if (pages.length > 1) {
+    wx.navigateBack();
+    return;
+  }
+  wx.reLaunch({ url: fallbackUrl });
+}

@@ -19,17 +19,17 @@
   animation: cq-mini-skeleton-pulse 1.4s ease-in-out infinite;
 }
 
-.cq-mini-skeleton__line--strong {
-  height: 32rpx;
-  width: 48%;
-}
-
 .cq-mini-skeleton__line:nth-child(odd) {
   width: 84%;
 }
 
 .cq-mini-skeleton__line:nth-child(even) {
   width: 62%;
+}
+
+.cq-mini-skeleton__line.cq-mini-skeleton__line--strong {
+  height: 32rpx;
+  width: 48%;
 }
 
 @keyframes cq-mini-skeleton-pulse {

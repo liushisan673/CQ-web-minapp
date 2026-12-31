@@ -5,5 +5,6 @@
     "error-state": "/components/error-state/index",
     "skeleton": "/components/skeleton/index",
     "balance-card": "/components/credits/balance-card/index"
-  }
+  },
+  "disableScroll": true
 }

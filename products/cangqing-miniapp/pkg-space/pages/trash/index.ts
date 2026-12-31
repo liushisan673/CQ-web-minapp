@@ -1,5 +1,6 @@
 import { PAGES } from '../../../config/constants';
 import { getThemeClass, getThemeMode } from '../../../utils/theme';
+import { getPreviousRoute, goBackOr } from '../../../utils/nav';
 import { formatDateTime, getErrorMessage } from '../../../utils/format';
 import { workspaceTrash, restoreTrashEntry, type TrashEntryInfo } from '../../../api/workspace';
 
@@ -45,7 +46,10 @@ Page({
   },
 
   async loadTrash() {
-    this.setData({ loading: true, error: '' });
+    const silent = this.data.items.length > 0;
+    if (!silent) {
+      this.setData({ loading: true, error: '' });
+    }
     try {
       const result = await workspaceTrash();
       const items = (result.items || []).map<TrashView>((entry: TrashEntryInfo) => ({
@@ -63,8 +67,10 @@ Page({
         items,
         retentionLabel: retention > 0 ? `当前保留期 ${retention} 天（服务端配置）` : '',
         loading: false,
+        error: '',
       });
     } catch (error) {
+      if (silent) return;
       this.setData({ loading: false, error: getErrorMessage(error, '回收站加载失败') });
     }
   },
@@ -102,15 +108,14 @@ Page({
   },
 
   handleGoProjects() {
+    if (getPreviousRoute() === PAGES.SPACE_PROJECTS) {
+      wx.navigateBack();
+      return;
+    }
     wx.redirectTo({ url: PAGES.SPACE_PROJECTS });
   },
 
   handleBack() {
-    const pages = getCurrentPages();
-    if (pages.length > 1) {
-      wx.navigateBack();
-      return;
-    }
-    wx.reLaunch({ url: PAGES.MINE });
+    goBackOr(PAGES.MINE);
   },
 });

@@ -6,7 +6,7 @@
       <view wx:if="{{loading}}" class="mine-empty">正在加载账号状态…</view>
       <block wx:elif="{{error}}">
         <view class="mine-error">{{error}}</view>
-        <view class="cq-mini-btn cq-mini-btn--primary" bindtap="load">重试</view>
+        <view class="cq-mini-btn cq-mini-btn--primary" hover-class="cq-mini-pressed" bindtap="load">重试</view>
       </block>
       <block wx:elif="{{pending}}">
         <view class="cq-mini-card mine-section">
@@ -18,7 +18,7 @@
             冷静期满后消费端个人数据按规则清理；Core 执行数据与财务/订单/退款/积分流水/必要审计按现有机制保留，不承诺彻底删除。
           </view>
           <view class="mine-btn-row">
-            <view class="cq-mini-btn cq-mini-btn--primary mine-btn-sm {{withdrawing ? 'cq-mini-btn--disabled' : ''}}" bindtap="handleWithdraw">{{withdrawing ? '撤销中…' : '撤销注销申请'}}</view>
+            <view class="cq-mini-btn cq-mini-btn--primary mine-btn-sm {{withdrawing ? 'cq-mini-btn--disabled' : ''}}" hover-class="cq-mini-pressed" bindtap="handleWithdraw">{{withdrawing ? '撤销中…' : '撤销注销申请'}}</view>
           </view>
         </view>
       </block>
@@ -34,7 +34,7 @@
             Core 执行记录与财务/审计必要数据按现有机制保留，不承诺“彻底删除/全链路清除”。
           </view>
           <view class="mine-btn-row">
-            <view class="cq-mini-btn mine-btn-sm" style="flex: 1; color: var(--cq-color-error);" bindtap="startDelete">申请注销账号</view>
+            <view class="cq-mini-btn mine-btn-sm" style="flex: 1; color: var(--cq-color-error);" hover-class="cq-mini-pressed" bindtap="startDelete">申请注销账号</view>
           </view>
         </view>
       </block>

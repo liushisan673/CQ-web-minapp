@@ -102,7 +102,7 @@
 }
 
 .cq-mini-composer__tool {
-  min-height: 64rpx;
+  min-height: 72rpx;
   padding: 0 20rpx;
   display: flex;
   align-items: center;
@@ -127,7 +127,7 @@
 }
 
 .cq-mini-composer__stop {
-  min-height: 64rpx;
+  min-height: 72rpx;
   padding: 0 20rpx;
   display: flex;
   align-items: center;
@@ -147,8 +147,8 @@
 }
 
 .cq-mini-composer__send {
-  width: 72rpx;
-  height: 72rpx;
+  width: 80rpx;
+  height: 80rpx;
   border-radius: var(--cq-radius-pill);
   background: var(--cq-color-primary);
   color: var(--cq-color-on-primary);
@@ -172,8 +172,8 @@
   color: var(--cq-color-text-tertiary);
 }
 
-.cq-mini-composer-wrap{background:rgba(245,247,250,.78);-webkit-backdrop-filter:blur(24px) saturate(1.4);backdrop-filter:blur(24px) saturate(1.4)}
-.cq-mini-composer{background:rgba(255,255,255,.88);border:1rpx solid rgba(255,255,255,.92);border-radius:32rpx;box-shadow:0 12rpx 38rpx rgba(31,48,76,.09),inset 0 1rpx 0 rgba(255,255,255,.96)}
-.cq-mini-composer--focused{border-color:rgba(57,120,213,.48);box-shadow:0 0 0 4rpx rgba(57,120,213,.10),0 14rpx 42rpx rgba(31,48,76,.10)}
-.cq-mini-composer__tool{background:rgba(241,244,248,.9)}
-@media(prefers-color-scheme:dark){.cq-mini-composer-wrap{background:rgba(21,28,39,.8)}.cq-mini-composer{background:rgba(37,47,62,.92);border-color:rgba(255,255,255,.09)}.cq-mini-composer__tool{background:rgba(255,255,255,.07)}}
+.cq-mini-composer-wrap{background:var(--cq-color-surface-muted);border-top:1rpx solid var(--cq-color-border);-webkit-backdrop-filter:blur(24px) saturate(1.4);backdrop-filter:blur(24px) saturate(1.4)}
+.cq-mini-composer{background:var(--cq-color-surface-strong);border:1rpx solid var(--cq-color-border);border-radius:32rpx;box-shadow:var(--cq-shadow-card)}
+.cq-mini-composer--focused{border-color:var(--cq-color-primary);box-shadow:0 0 0 4rpx var(--cq-color-primary-soft),var(--cq-shadow-card)}
+.cq-mini-composer__tool{background:var(--cq-color-surface-muted)}
+.cq-mini-composer-wrap--hero{background:transparent;border-top:0;-webkit-backdrop-filter:none;backdrop-filter:none}

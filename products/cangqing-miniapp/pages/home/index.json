@@ -1,9 +1,9 @@
 {
   "usingComponents": {
-    "chat-header": "/components/chat/chat-header/index",
     "welcome-panel": "/components/chat/welcome-panel/index",
     "chat-composer": "/components/chat/chat-composer/index",
-    "announcement-popup": "/components/announcement-popup/index"
+    "announcement-popup": "/components/announcement-popup/index",
+    "skeleton": "/components/skeleton/index"
   },
   "disableScroll": true
 }

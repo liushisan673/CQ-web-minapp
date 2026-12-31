@@ -17,6 +17,7 @@ Page({
     themeLabel: getThemeLabel(getThemeMode()),
     user: {} as UserInfo,
     loading: true,
+    error: '',
   },
 
   onLoad() {
@@ -37,12 +38,21 @@ Page({
   },
 
   async load() {
+    this.setData({ loading: true, error: '' });
     try {
       const state = await loadAuthState(true);
+      if (state.mode === 'error') {
+        this.setData({ loading: false, error: state.errorText || '账号信息加载失败' });
+        return;
+      }
       this.setData({ user: state.user || ({} as UserInfo), loading: false });
     } catch (error) {
-      this.setData({ loading: false });
+      this.setData({ loading: false, error: '账号信息加载失败' });
     }
+  },
+
+  handleRetry() {
+    void this.load();
   },
 
   handleThemeTap() {

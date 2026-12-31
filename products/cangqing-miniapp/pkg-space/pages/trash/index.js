@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 const constants_1 = require("../../../config/constants");
 const theme_1 = require("../../../utils/theme");
+const nav_1 = require("../../../utils/nav");
 const format_1 = require("../../../utils/format");
 const workspace_1 = require("../../../api/workspace");
 const TYPE_LABELS = {
@@ -33,7 +34,10 @@ Page({
         void this.loadTrash();
     },
     async loadTrash() {
-        this.setData({ loading: true, error: '' });
+        const silent = this.data.items.length > 0;
+        if (!silent) {
+            this.setData({ loading: true, error: '' });
+        }
         try {
             const result = await (0, workspace_1.workspaceTrash)();
             const items = (result.items || []).map((entry) => ({
@@ -51,9 +55,12 @@ Page({
                 items,
                 retentionLabel: retention > 0 ? `当前保留期 ${retention} 天（服务端配置）` : '',
                 loading: false,
+                error: '',
             });
         }
         catch (error) {
+            if (silent)
+                return;
             this.setData({ loading: false, error: (0, format_1.getErrorMessage)(error, '回收站加载失败') });
         }
     },
@@ -91,14 +98,13 @@ Page({
         }
     },
     handleGoProjects() {
-        wx.redirectTo({ url: constants_1.PAGES.SPACE_PROJECTS });
-    },
-    handleBack() {
-        const pages = getCurrentPages();
-        if (pages.length > 1) {
+        if ((0, nav_1.getPreviousRoute)() === constants_1.PAGES.SPACE_PROJECTS) {
             wx.navigateBack();
             return;
         }
-        wx.reLaunch({ url: constants_1.PAGES.MINE });
+        wx.redirectTo({ url: constants_1.PAGES.SPACE_PROJECTS });
+    },
+    handleBack() {
+        (0, nav_1.goBackOr)(constants_1.PAGES.MINE);
     },
 });

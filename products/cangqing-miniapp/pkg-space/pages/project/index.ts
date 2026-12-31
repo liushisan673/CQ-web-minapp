@@ -6,7 +6,6 @@ import {
   deleteWorkspaceFile,
   downloadWorkspaceFile,
   uploadWorkspaceFile,
-  workspaceFileText,
 } from '../../../api/workspace';
 import type { WorkspaceFile } from '../../../api/workspace';
 
@@ -84,6 +83,7 @@ Page({
   },
 
   handleUpload() {
+    if (this.data.uploading) return;
     const that = this;
     wx.chooseMessageFile({
       count: 5,
@@ -96,7 +96,7 @@ Page({
 
   async doUpload(filePaths: string[]) {
     const { projectId } = this.data;
-    if (!projectId || !filePaths.length) return;
+    if (!projectId || !filePaths.length || this.data.uploading) return;
     this.setData({ uploading: true });
     let failed = 0;
     for (const filePath of filePaths) {
@@ -164,7 +164,7 @@ Page({
       title: '删除文件？',
       content: '文件将移入回收站，保留期内可恢复；到期后系统清理消费端数据，Core 执行记录按现有机制保留。',
       confirmText: '移入回收站',
-      confirmColor: '#d4380d',
+      confirmColor: '#d84f61',
       success: (res) => {
         if (!res.confirm) return;
         void (async () => {
@@ -180,7 +180,7 @@ Page({
     });
   },
 
-  async handleVersions(event: WechatMiniprogram.TouchEvent) {
+  handleVersions(event: WechatMiniprogram.TouchEvent) {
     const fileId = String(event.currentTarget.dataset.fileId || '');
     const path = String(event.currentTarget.dataset.path || '');
     const { projectId } = this.data;
@@ -188,12 +188,7 @@ Page({
       wx.showToast({ title: '该文件暂无版本信息', icon: 'none' });
       return;
     }
-    // 仅输出文件可回退；版本页内回退入口受后端强校验（403 提示）
-    try {
-      await workspaceFileText(projectId, path).catch(() => null);
-    } catch {
-      // 预检失败不阻断
-    }
+    // 仅输出文件可回退；版本页内回退入口受后端强校验（403 提示），此处不做多余预检请求
     wx.navigateTo({
       url: `${PAGES.SPACE_FILE_VERSIONS}?project_id=${encodeURIComponent(projectId)}&file_id=${encodeURIComponent(fileId)}&path=${encodeURIComponent(path)}`,
     });

@@ -29,7 +29,7 @@ Page({
       themeClass: getThemeClass(getThemeMode()),
       projectId: String(query.project_id || ''),
       fileId: String(query.file_id || ''),
-      path: decodeURIComponent(String(query.path || '')),
+      path: String(query.path || ''),
     });
     void this.loadVersions();
   },

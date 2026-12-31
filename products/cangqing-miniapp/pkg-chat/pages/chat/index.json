@@ -1,6 +1,5 @@
 {
   "usingComponents": {
-    "chat-header": "/components/chat/chat-header/index",
     "chat-composer": "/components/chat/chat-composer/index",
     "process-block": "/components/chat/process-block/index",
     "markdown": "/components/chat/markdown/index",

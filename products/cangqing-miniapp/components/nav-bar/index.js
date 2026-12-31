@@ -24,6 +24,11 @@ Component({
             type: String,
             value: '',
         },
+        /** 为 true 时不执行默认返回，仅触发 back 事件由页面自行处理 */
+        customBack: {
+            type: Boolean,
+            value: false,
+        },
     },
     data: {
         metrics: (0, nav_1.getNavMetrics)(),
@@ -35,6 +40,10 @@ Component({
     },
     methods: {
         handleBack() {
+            if (this.data.customBack) {
+                this.triggerEvent('back');
+                return;
+            }
             const pages = getCurrentPages();
             if (pages.length > 1) {
                 wx.navigateBack();

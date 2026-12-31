@@ -32,6 +32,10 @@ Page({
         otpCooldown: 0,
         otpSending: false,
         otpSubmitting: false,
+        agreementShow: false,
+        agreementTitle: '',
+        agreementMeta: '',
+        agreementContent: '',
     },
     onLoad(options) {
         this._redirect = options && options.redirect ? decodeURIComponent(options.redirect) : '';
@@ -82,12 +86,11 @@ Page({
         try {
             const result = await (0, privacy_1.getCurrentDocument)(docType);
             const doc = result.document;
-            const content = `${doc.title || title}（版本 ${doc.version}，生效时间 ${doc.effective_at || '—'}）\n\n${doc.content || ''}`;
-            wx.showModal({
-                title,
-                content: content.length > 450 ? `${content.slice(0, 450)}…` : content,
-                showCancel: false,
-                confirmText: '我知道了',
+            this.setData({
+                agreementShow: true,
+                agreementTitle: doc.title || title,
+                agreementMeta: `版本 ${doc.version} · 生效时间 ${doc.effective_at || '—'}`,
+                agreementContent: doc.content || '',
             });
         }
         catch (error) {
@@ -99,6 +102,10 @@ Page({
             });
         }
     },
+    closeAgreement() {
+        this.setData({ agreementShow: false });
+    },
+    noop() { },
     async applyLoginResult(result) {
         if (result.need_phone_verification && result.login_ticket) {
             (0, auth_flow_1.setPendingLoginTicket)(result.login_ticket);

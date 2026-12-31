@@ -103,7 +103,6 @@
   font-size: 28rpx;
 }
 
-.ann-popup-mask{background:rgba(20,29,43,.32);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
-.ann-popup{background:rgba(255,255,255,.88);border:1rpx solid rgba(255,255,255,.9);border-radius:34rpx;box-shadow:var(--cq-shadow-popover);-webkit-backdrop-filter:blur(30px) saturate(1.45);backdrop-filter:blur(30px) saturate(1.45)}
-.ann-popup__body{background:rgba(242,245,249,.82);border:1rpx solid rgba(255,255,255,.8)}
-@media(prefers-color-scheme:dark){.ann-popup{background:rgba(37,47,62,.94);border-color:rgba(255,255,255,.1)}.ann-popup__body{background:rgba(255,255,255,.045);border-color:rgba(255,255,255,.06)}}
+.ann-popup-mask{background:var(--cq-color-overlay);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.ann-popup{background:var(--cq-color-surface-strong);border:1rpx solid var(--cq-color-border);border-radius:34rpx;box-shadow:var(--cq-shadow-popover);-webkit-backdrop-filter:blur(30px) saturate(1.45);backdrop-filter:blur(30px) saturate(1.45)}
+.ann-popup__body{background:var(--cq-color-surface-muted);border:1rpx solid var(--cq-color-border-subtle)}

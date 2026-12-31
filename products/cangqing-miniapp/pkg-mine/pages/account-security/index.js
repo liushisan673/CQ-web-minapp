@@ -46,6 +46,9 @@ Page({
         this.setData({ loading: true, error: '' });
         try {
             const state = await (0, auth_1.loadAuthState)(true);
+            if (state.mode === 'error') {
+                throw new Error(state.errorText || '账号信息加载失败');
+            }
             const user = state.user || {};
             this.setData({
                 user,

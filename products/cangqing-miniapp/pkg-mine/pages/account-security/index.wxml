@@ -6,7 +6,7 @@
       <view wx:if="{{loading}}" class="mine-empty">正在加载账号信息…</view>
       <block wx:elif="{{error}}">
         <view class="mine-error">{{error}}</view>
-        <view class="cq-mini-btn cq-mini-btn--primary" bindtap="loadAll">重试</view>
+        <view class="cq-mini-btn cq-mini-btn--primary" hover-class="cq-mini-pressed" bindtap="loadAll">重试</view>
       </block>
       <block wx:else>
         <view class="cq-mini-card mine-section">
@@ -18,7 +18,7 @@
             <view class="mine-item__title">登录密码</view>
             <view class="mine-item__desc">{{passwordUsable ? '已设置，可用手机号 + 密码登录' : '未设置（可用验证码登录）'}}</view>
             <view class="mine-btn-row">
-              <view class="cq-mini-btn mine-btn-sm cq-mini-btn--ghost" bindtap="togglePasswordForm">{{passwordEditing ? '取消' : (passwordUsable ? '修改密码' : '设置密码')}}</view>
+              <view class="cq-mini-btn mine-btn-sm cq-mini-btn--ghost" hover-class="cq-mini-pressed" bindtap="togglePasswordForm">{{passwordEditing ? '取消' : (passwordUsable ? '修改密码' : '设置密码')}}</view>
             </view>
             <view wx:if="{{passwordEditing}}">
               <view class="mine-form-field" style="margin-top: 16rpx;">
@@ -29,14 +29,14 @@
                 <text class="mine-label">确认新密码</text>
                 <input class="mine-input" password="{{true}}" value="{{confirmPassword}}" placeholder="再次输入新密码" bindinput="onConfirmPasswordInput" />
               </view>
-              <view class="cq-mini-btn cq-mini-btn--primary mine-btn-sm" bindtap="savePassword">保存密码（需二次验证）</view>
+              <view class="cq-mini-btn cq-mini-btn--primary mine-btn-sm" hover-class="cq-mini-pressed" bindtap="savePassword">保存密码（需二次验证）</view>
             </view>
           </view>
           <view class="mine-item">
             <view class="mine-item__title">换绑手机号</view>
             <view class="mine-item__desc">需二次验证 + 新手机号验证码；换绑后其他设备下线。</view>
             <view class="mine-btn-row">
-              <view class="cq-mini-btn mine-btn-sm cq-mini-btn--ghost" bindtap="togglePhoneForm">{{phoneEditing ? '取消' : '换绑手机号'}}</view>
+              <view class="cq-mini-btn mine-btn-sm cq-mini-btn--ghost" hover-class="cq-mini-pressed" bindtap="togglePhoneForm">{{phoneEditing ? '取消' : '换绑手机号'}}</view>
             </view>
             <view wx:if="{{phoneEditing}}">
               <view class="mine-form-field" style="margin-top: 16rpx;">
@@ -51,7 +51,7 @@
                 </view>
                 <view wx:if="{{changeDevCode}}" class="mine-hint">开发模式回显验证码：{{changeDevCode}}</view>
               </view>
-              <view class="cq-mini-btn cq-mini-btn--primary mine-btn-sm" bindtap="savePhoneChange">确认换绑（需二次验证）</view>
+              <view class="cq-mini-btn cq-mini-btn--primary mine-btn-sm" hover-class="cq-mini-pressed" bindtap="savePhoneChange">确认换绑（需二次验证）</view>
             </view>
           </view>
         </view>
@@ -67,18 +67,18 @@
             <view class="mine-item__desc">{{item.nickname || '微信用户'}} · {{item.openid_masked}}</view>
             <view class="mine-item__desc">绑定时间：{{item.bound_at}}</view>
             <view class="mine-btn-row">
-              <view class="cq-mini-btn mine-btn-sm cq-mini-btn--ghost {{item.can_unbind ? '' : 'cq-mini-btn--disabled'}}" data-id="{{item.identity_id}}" data-can="{{item.can_unbind ? 1 : 0}}" bindtap="unbindWechat">解绑微信（需二次验证）</view>
+              <view class="cq-mini-btn mine-btn-sm cq-mini-btn--ghost {{item.can_unbind ? '' : 'cq-mini-btn--disabled'}}" data-id="{{item.identity_id}}" data-can="{{item.can_unbind ? 1 : 0}}" hover-class="cq-mini-pressed" bindtap="unbindWechat">解绑微信（需二次验证）</view>
             </view>
           </view>
           <view class="mine-btn-row">
-            <view class="cq-mini-btn mine-btn-sm cq-mini-btn--primary" bindtap="bindWechat">绑定当前微信</view>
+            <view class="cq-mini-btn mine-btn-sm cq-mini-btn--primary" hover-class="cq-mini-pressed" bindtap="bindWechat">绑定当前微信</view>
           </view>
         </view>
 
         <view class="cq-mini-card mine-section">
           <view class="mine-row-between" style="margin-bottom: 10rpx;">
             <view class="mine-item__title">登录设备</view>
-            <view class="cq-mini-btn mine-btn-sm cq-mini-btn--ghost" bindtap="revokeOthers">退出其他设备</view>
+            <view class="cq-mini-btn mine-btn-sm cq-mini-btn--ghost" hover-class="cq-mini-pressed" bindtap="revokeOthers">退出其他设备</view>
           </view>
           <view wx:if="{{sessions.length === 0}}" class="mine-hint">暂无有效登录会话。</view>
           <view wx:for="{{sessions}}" wx:key="id" class="mine-item">
@@ -88,15 +88,15 @@
             </view>
             <view class="mine-item__desc">最近活跃：{{item.seenLabel}} · 登录时间：{{item.createdLabel}}</view>
             <view class="mine-btn-row">
-              <view class="cq-mini-btn mine-btn-sm cq-mini-btn--ghost" data-id="{{item.id}}" data-current="{{item.current}}" bindtap="revoke">退出该设备</view>
+              <view class="cq-mini-btn mine-btn-sm cq-mini-btn--ghost" data-id="{{item.id}}" data-current="{{item.current}}" hover-class="cq-mini-pressed" bindtap="revoke">退出该设备</view>
             </view>
           </view>
         </view>
 
         <view class="cq-mini-card mine-section">
           <view class="mine-btn-row">
-            <view class="cq-mini-btn mine-btn-sm" style="flex: 1;" bindtap="logout">退出登录</view>
-            <view class="cq-mini-btn mine-btn-sm" style="flex: 1; color: var(--cq-color-error);" bindtap="goDeleteAccount">注销账号</view>
+            <view class="cq-mini-btn mine-btn-sm" style="flex: 1;" hover-class="cq-mini-pressed" bindtap="logout">退出登录</view>
+            <view class="cq-mini-btn mine-btn-sm" style="flex: 1; color: var(--cq-color-error);" hover-class="cq-mini-pressed" bindtap="goDeleteAccount">注销账号</view>
           </view>
           <view class="mine-hint">注销进入冷静期且可撤销；消费端数据按规则清理，Core 执行数据保留，不承诺彻底删除。</view>
         </view>

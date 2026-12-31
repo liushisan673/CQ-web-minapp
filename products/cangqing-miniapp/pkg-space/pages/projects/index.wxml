@@ -1,5 +1,5 @@
 <view class="cq-mini-page space-page {{themeClass}}">
-  <nav-bar title="工作区" showBack="{{true}}" bind:back="handleBack" />
+  <nav-bar title="工作区" showBack="{{true}}" customBack="{{true}}" bind:back="handleBack" />
 
   <scroll-view class="space-scroll" scroll-y enhanced show-scrollbar="{{false}}">
     <view class="space-content">
@@ -50,7 +50,7 @@
           data-id="{{item.id}}"
           bindtap="handleOpen"
         >
-          <view class="space-item__main" data-id="{{item.id}}" bindtap="handleOpen">
+          <view class="space-item__main">
             <view class="space-item__title">
               {{item.name}}
               <text wx:if="{{item.isDefault}}" class="cq-mini-tag">默认</text>

@@ -10,6 +10,7 @@ Page({
         themeLabel: (0, theme_1.getThemeLabel)((0, theme_1.getThemeMode)()),
         user: {},
         loading: true,
+        error: '',
     },
     onLoad() {
         this.applyTheme();
@@ -26,13 +27,21 @@ Page({
         });
     },
     async load() {
+        this.setData({ loading: true, error: '' });
         try {
             const state = await (0, auth_1.loadAuthState)(true);
+            if (state.mode === 'error') {
+                this.setData({ loading: false, error: state.errorText || '账号信息加载失败' });
+                return;
+            }
             this.setData({ user: state.user || {}, loading: false });
         }
         catch (error) {
-            this.setData({ loading: false });
+            this.setData({ loading: false, error: '账号信息加载失败' });
         }
+    },
+    handleRetry() {
+        void this.load();
     },
     handleThemeTap() {
         const options = (0, theme_1.listThemeOptions)();

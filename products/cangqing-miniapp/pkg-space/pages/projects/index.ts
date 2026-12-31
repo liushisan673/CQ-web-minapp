@@ -1,5 +1,6 @@
 import { PAGES } from '../../../config/constants';
 import { getThemeClass, getThemeMode } from '../../../utils/theme';
+import { goBackOr } from '../../../utils/nav';
 import { formatDateTime, getErrorMessage } from '../../../utils/format';
 import {
   workspaceProjects,
@@ -43,8 +44,11 @@ Page({
     void this.loadProjects();
   },
 
-  async loadProjects() {
-    this.setData({ loading: true, error: '' });
+  async loadProjects(forceLoading = false) {
+    const silent = !forceLoading && this.data.items.length > 0;
+    if (!silent) {
+      this.setData({ loading: true, error: '' });
+    }
     try {
       const result = await workspaceProjects(this.data.includeArchived);
       const items = (result.items || []).map<ProjectView>((project: ProjectInfo) => ({
@@ -57,8 +61,9 @@ Page({
         sessionCount: Number((project as unknown as { session_count?: number }).session_count || 0),
         timeLabel: formatDateTime(project.updated_at || ''),
       }));
-      this.setData({ items, loading: false });
+      this.setData({ items, loading: false, error: '' });
     } catch (error) {
+      if (silent) return;
       this.setData({ loading: false, error: getErrorMessage(error, '工作区加载失败') });
     }
   },
@@ -69,7 +74,7 @@ Page({
 
   toggleArchived() {
     this.setData({ includeArchived: !this.data.includeArchived });
-    void this.loadProjects();
+    void this.loadProjects(true);
   },
 
   handleCreate() {
@@ -206,11 +211,6 @@ Page({
   },
 
   handleBack() {
-    const pages = getCurrentPages();
-    if (pages.length > 1) {
-      wx.navigateBack();
-      return;
-    }
-    wx.reLaunch({ url: PAGES.MINE });
+    goBackOr(PAGES.MINE);
   },
 });

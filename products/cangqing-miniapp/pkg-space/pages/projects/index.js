@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 const constants_1 = require("../../../config/constants");
 const theme_1 = require("../../../utils/theme");
+const nav_1 = require("../../../utils/nav");
 const format_1 = require("../../../utils/format");
 const workspace_1 = require("../../../api/workspace");
 Page({
@@ -25,8 +26,11 @@ Page({
         this.setData({ themeClass: (0, theme_1.getThemeClass)((0, theme_1.getThemeMode)()) });
         void this.loadProjects();
     },
-    async loadProjects() {
-        this.setData({ loading: true, error: '' });
+    async loadProjects(forceLoading = false) {
+        const silent = !forceLoading && this.data.items.length > 0;
+        if (!silent) {
+            this.setData({ loading: true, error: '' });
+        }
         try {
             const result = await (0, workspace_1.workspaceProjects)(this.data.includeArchived);
             const items = (result.items || []).map((project) => ({
@@ -39,9 +43,11 @@ Page({
                 sessionCount: Number(project.session_count || 0),
                 timeLabel: (0, format_1.formatDateTime)(project.updated_at || ''),
             }));
-            this.setData({ items, loading: false });
+            this.setData({ items, loading: false, error: '' });
         }
         catch (error) {
+            if (silent)
+                return;
             this.setData({ loading: false, error: (0, format_1.getErrorMessage)(error, '工作区加载失败') });
         }
     },
@@ -50,7 +56,7 @@ Page({
     },
     toggleArchived() {
         this.setData({ includeArchived: !this.data.includeArchived });
-        void this.loadProjects();
+        void this.loadProjects(true);
     },
     handleCreate() {
         this.setData({ createOpen: true, createName: '', createDesc: '' });
@@ -181,11 +187,6 @@ Page({
         wx.navigateTo({ url: constants_1.PAGES.SPACE_TRASH });
     },
     handleBack() {
-        const pages = getCurrentPages();
-        if (pages.length > 1) {
-            wx.navigateBack();
-            return;
-        }
-        wx.reLaunch({ url: constants_1.PAGES.MINE });
+        (0, nav_1.goBackOr)(constants_1.PAGES.MINE);
     },
 });

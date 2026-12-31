@@ -5,7 +5,7 @@
 .space-note { font-size: 24rpx; line-height: 1.6; margin-bottom: 20rpx; }
 .space-btn { padding: 10rpx 24rpx; font-size: 26rpx; }
 .space-card { padding: 8rpx 24rpx; }
-.space-item { display: flex; align-items: center; gap: 16rpx; padding: 24rpx 0; border-bottom: 1rpx solid var(--cq-border, rgba(0,0,0,0.08)); }
+.space-item { display: flex; align-items: center; gap: 16rpx; padding: 24rpx 0; border-bottom: 1rpx solid var(--cq-color-border-subtle); }
 .space-item--last { border-bottom: none; }
 .space-item__main { flex: 1; min-width: 0; }
 .space-item__title { font-size: 28rpx; font-weight: 600; display: flex; align-items: center; gap: 12rpx; word-break: break-all; }

@@ -2,10 +2,13 @@ import { AGENT_UI_CONFIG } from '../../config/agent-ui';
 import { PAGES } from '../../config/constants';
 import { loadAuthState, requireLogin } from '../../utils/auth';
 import { getThemeClass, getThemeMode } from '../../utils/theme';
+import { getNavMetrics, NavMetrics } from '../../utils/nav';
 import { formatDateTime, getErrorMessage } from '../../utils/format';
 import { ChatAttachment, putPendingChatInput } from '../../utils/chat-transfer';
 import {
   createProjectSession,
+  listProjects,
+  listProjectSessions,
   listRecentSessions,
   resolveActiveProjectId,
 } from '../../api/chat';
@@ -27,8 +30,23 @@ interface PopupAnnouncementView {
   publishedLabel: string;
 }
 
+interface DrawerProjectView {
+  id: string;
+  name: string;
+}
+
+interface DrawerSessionView {
+  sessionId: string;
+  projectId: string;
+  projectName: string;
+  title: string;
+  updatedAt: string;
+  timeLabel: string;
+}
+
 const CHAT_PAGE = '/pkg-chat/pages/chat/index';
 const SESSIONS_PAGE = '/pkg-chat/pages/sessions/index';
+const DRAWER_SESSION_LIMIT = 60;
 
 function fileExt(name: string): string {
   const base = name.split('/').pop() || name;
@@ -39,12 +57,20 @@ function fileExt(name: string): string {
 Page({
   data: {
     themeClass: '',
+    navMetrics: getNavMetrics() as NavMetrics,
     creating: false,
     uploading: false,
     recent: [] as RecentItemView[],
     attachments: [] as ChatAttachment[],
     popupVisible: false,
     popupAnnouncement: null as PopupAnnouncementView | null,
+    drawerOpen: false,
+    drawerLoading: false,
+    drawerError: '',
+    drawerProjects: [] as DrawerProjectView[],
+    drawerSessions: [] as DrawerSessionView[],
+    drawerActiveProject: '',
+    drawerTotal: 0,
   },
 
   onLoad() {
@@ -53,6 +79,9 @@ Page({
 
   onShow() {
     this.applyTheme();
+    if (this.data.drawerOpen) {
+      void this.loadDrawer();
+    }
     void this.syncLoginAndRecent();
     void this.checkPopupAnnouncement();
   },
@@ -251,6 +280,7 @@ Page({
       return;
     }
     if (!(await requireLogin(PAGES.HOME))) {
+      this.restoreComposerText(text);
       return;
     }
     this.setData({ creating: true });
@@ -266,6 +296,7 @@ Page({
         url: `${CHAT_PAGE}?session_id=${encodeURIComponent(sessionId)}&project_id=${encodeURIComponent(projectId)}&pending_id=${encodeURIComponent(pendingId)}`,
       });
     } catch (error) {
+      this.restoreComposerText(text);
       wx.showToast({ title: getErrorMessage(error, '创建对话失败，请稍后重试'), icon: 'none' });
     } finally {
       wx.hideLoading();
@@ -273,5 +304,159 @@ Page({
     }
   },
 
+  restoreComposerText(text: string) {
+    const composer = this.selectComponent('#composer') as unknown as { restoreValue?: (value: string) => void } | null;
+    if (composer && typeof composer.restoreValue === 'function') {
+      composer.restoreValue(text);
+    }
+  },
+
+  handleNewChat() {
+    wx.reLaunch({ url: PAGES.HOME });
+  },
+
+  // ---- 侧滑抽屉（真实项目/会话数据来自 BFF） ----
+  openDrawer() {
+    if (this.data.drawerOpen) return;
+    this.setData({ drawerOpen: true });
+    void this.loadDrawer();
+  },
+
+  closeDrawer() {
+    if (!this.data.drawerOpen) return;
+    this.setData({ drawerOpen: false });
+  },
+
+  noop() {},
+
+  async loadDrawer() {
+    if (this.data.drawerLoading) return;
+    this.setData({ drawerLoading: true, drawerError: '' });
+    try {
+      const result = await listProjects(false);
+      const projects = (result.items || []).filter((item) => item.status !== 'archived');
+      const drawerProjects: DrawerProjectView[] = projects.map((project) => ({
+        id: project.id,
+        name: project.name || '未命名项目',
+      }));
+      const groups = await Promise.all(
+        projects.map(async (project) => {
+          try {
+            const sessionsRes = await listProjectSessions(project.id);
+            return (sessionsRes.items || []).map<DrawerSessionView>((session) => ({
+              sessionId: session.session_id,
+              projectId: project.id,
+              projectName: project.name || '未命名项目',
+              title: String(session.title || '').trim() || '未命名对话',
+              updatedAt: String(session.updated_at || ''),
+              timeLabel: formatDateTime(session.updated_at || ''),
+            }));
+          } catch (error) {
+            return [] as DrawerSessionView[];
+          }
+        }),
+      );
+      const sessions = groups
+        .reduce<DrawerSessionView[]>((list, group) => list.concat(group), [])
+        .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+      this._drawerSessionsAll = sessions;
+      this.setData({ drawerProjects, drawerLoading: false });
+      this.applyDrawerFilter(this.data.drawerActiveProject);
+    } catch (error) {
+      this.setData({
+        drawerLoading: false,
+        drawerError: getErrorMessage(error, '会话列表加载失败'),
+      });
+    }
+  },
+
+  applyDrawerFilter(projectId: string) {
+    const all: DrawerSessionView[] = this._drawerSessionsAll || [];
+    const valid = projectId && this.data.drawerProjects.some((item) => item.id === projectId)
+      ? projectId
+      : '';
+    const visible = valid ? all.filter((item: DrawerSessionView) => item.projectId === valid) : all;
+    this.setData({
+      drawerActiveProject: valid,
+      drawerSessions: visible.slice(0, DRAWER_SESSION_LIMIT),
+      drawerTotal: visible.length,
+    });
+  },
+
+  handleDrawerRetry() {
+    void this.loadDrawer();
+  },
+
+  handleDrawerProjectTap(event: WechatMiniprogram.TouchEvent) {
+    const projectId = String(event.currentTarget.dataset.id || '');
+    this.applyDrawerFilter(projectId);
+  },
+
+  async handleDrawerSessionTap(event: WechatMiniprogram.TouchEvent) {
+    const sessionId = String(event.currentTarget.dataset.id || '');
+    const projectId = String(event.currentTarget.dataset.projectId || '');
+    if (!sessionId) return;
+    this.closeDrawer();
+    if (!(await requireLogin(PAGES.HOME))) return;
+    wx.navigateTo({
+      url: `${CHAT_PAGE}?session_id=${encodeURIComponent(sessionId)}&project_id=${encodeURIComponent(projectId)}`,
+    });
+  },
+
+  handleDrawerNewChat() {
+    this.closeDrawer();
+    this.handleNewChat();
+  },
+
+  handleDrawerSessionsPage() {
+    this.closeDrawer();
+    void this.handleHistory();
+  },
+
+  handleDrawerSchedules() {
+    this.closeDrawer();
+    wx.navigateTo({ url: PAGES.MORE_SCHEDULES });
+  },
+
+  handleDrawerWorkspace() {
+    this.closeDrawer();
+    wx.navigateTo({ url: PAGES.SPACE_PROJECTS });
+  },
+
+  handleDrawerMessages() {
+    this.closeDrawer();
+    wx.navigateTo({ url: PAGES.MORE_MESSAGES });
+  },
+
+  handleDrawerMine() {
+    this.closeDrawer();
+    wx.switchTab({ url: PAGES.MINE });
+  },
+
+  handleTouchStart(event: WechatMiniprogram.TouchEvent) {
+    const touch = (event.touches && event.touches[0]) || null;
+    if (!touch) return;
+    this._touchStartX = touch.clientX;
+    this._touchStartY = touch.clientY;
+  },
+
+  handleTouchEnd(event: WechatMiniprogram.TouchEvent) {
+    const touch = (event.changedTouches && event.changedTouches[0]) || null;
+    if (!touch) return;
+    const dx = touch.clientX - this._touchStartX;
+    const dy = touch.clientY - this._touchStartY;
+    if (Math.abs(dy) > Math.abs(dx) * 1.2) return;
+    if (!this.data.drawerOpen && this._touchStartX <= 28 && dx >= 60) {
+      this.openDrawer();
+      return;
+    }
+    if (this.data.drawerOpen && this._touchStartX > 300 && dx <= -60) {
+      this.closeDrawer();
+    }
+  },
+
+  _drawerSessionsAll: [] as DrawerSessionView[],
+  _touchStartX: 0,
+  _touchStartY: 0,
   _popupCheckedThisShow: false,
 });

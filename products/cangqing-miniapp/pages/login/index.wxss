@@ -234,7 +234,7 @@
 
 .login-otp-tab {
   flex: 1 1 40%;
-  min-height: 64rpx;
+  min-height: 72rpx;
   display: flex;
   align-items: center;
   justify-content: center;
