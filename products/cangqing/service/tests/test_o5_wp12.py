@@ -304,8 +304,12 @@ def test_wp12_manual_asset_lifecycle_relations_sources_and_scope(env):
         "to_asset_id": standard["id"], "relation_type": "cites_standard",
     })
     assert dup["id"] == rel["id"]
+    source_doc = _upload(
+        db, scene["id"], base["id"], filename="asset-source.md",
+        content="# 来源文档\n\n资产证据来源。\n",
+    )
     source = assets.add_asset_source(db, TENANT, scene["id"], image["id"], {
-        "source_type": "extracted", "source_ref_type": "document", "source_ref_id": "doc-x",
+        "source_type": "extracted", "source_ref_type": "document", "source_ref_id": source_doc["document_id"],
         "page_start": 12, "page_end": 12, "chapter_path": "第一章 > 第一节", "locator": "图1-1",
         "extractor": "docx_extract", "confidence": 0.92,
     })
