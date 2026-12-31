@@ -20,6 +20,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import logging
 import os
 import uuid
 from contextlib import contextmanager
@@ -40,6 +41,8 @@ from cangqing_product.ops import (
     _storage_unavailable,
 )
 from cangqing_product.ops_center import _decode_reason
+
+logger = logging.getLogger("cangqing_product.user_analytics")
 
 SHANGHAI_TZ = timezone(timedelta(hours=8))
 ANALYTICS_VERSION = "1.0"
@@ -792,6 +795,7 @@ def create_user_analytics_router() -> APIRouter:
                     "metrics": metrics,
                 })
         except Exception:  # noqa: BLE001
+            logger.exception("运营分析总览查询失败")
             return _storage_unavailable()
 
     # ---------------------------------------------------- 指标趋势
