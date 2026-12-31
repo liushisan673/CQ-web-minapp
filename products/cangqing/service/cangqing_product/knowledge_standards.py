@@ -1417,8 +1417,8 @@ def classify_document(
     existing_links = db.query(
         "SELECT da.id, da.directory_id, da.created_by, d.node_type FROM knowledge_directory_asset da "
         "JOIN knowledge_directory d ON d.id = da.directory_id "
-        "WHERE da.tenant_id = ? AND da.scene_id = ? AND da.asset_id = ?",
-        (tenant_id, scene_id, asset_id),
+        "WHERE da.tenant_id = ? AND da.scene_id = ? AND da.asset_id = ? AND d.knowledge_base_id = ?",
+        (tenant_id, scene_id, asset_id, knowledge_base_id),
     )
     manual_links = [
         (str(link_id), str(dir_id))
@@ -1531,7 +1531,7 @@ def classify_document(
     if textbook_node is None:
         textbook_node = _create_directory_node(
             db, tenant_id, scene_id, actor, parent_id=subject_node["id"], name=textbook_version,
-            node_type="textbook",
+            node_type="textbook", knowledge_base_id=knowledge_base_id,
             metadata={"textbook_version": textbook_version, "subject": subject, "auto_created": True},
         )
         created_nodes.append(textbook_node)
@@ -1552,9 +1552,9 @@ def classify_document(
             )
             removed += 1
     linked = _link_directory_asset(
-        db, tenant_id, scene_id, textbook_node["id"], asset_id, AUTO_LINK_ACTOR,
+        db, tenant_id, scene_id, textbook_node["id"], asset_id, AUTO_LINK_ACTOR, knowledge_base_id,
     )
-    rows2 = _directory_rows(db, tenant_id, scene_id)
+    rows2 = _directory_rows(db, tenant_id, scene_id, knowledge_base_id)
     return {
         "classified": True,
         "mode": "auto",
