@@ -18,6 +18,7 @@ from cangqing_product import knowledge_assets as assets
 from cangqing_product import knowledge_exams as exams
 from cangqing_product import knowledge_images as images
 from cangqing_product import knowledge_scenes as scenes
+from cangqing_product import knowledge_standards as standards
 from cangqing_product.knowledge_scenes import O5Error
 from cangqing_product.knowledge_storage import get_knowledge_storage
 from cangqing_product.ops import OPS_SESSION_COOKIE, create_ops_account
@@ -885,3 +886,19 @@ def test_wp15_exam_apis_reject_general_scenes(env):
     with pytest.raises(O5Error) as list_error:
         exams.list_papers(db, TENANT, scene["id"])
     assert list_error.value.code == "KNOWLEDGE_EDUCATION_FEATURE_DISABLED"
+
+
+def test_wp15_education_textbook_apis_reject_general_scenes(env):
+    db, _tmp = env
+    scene = scenes.create_scene(db, TENANT, "ops-1", {
+        "scene_key": "s-wp15-general-textbook", "name": "通用知识场景", "scene_type": "general",
+    })
+    with pytest.raises(O5Error) as classify_error:
+        standards.classify_document(db, TENANT, scene["id"], "missing-document")
+    assert classify_error.value.code == "KNOWLEDGE_EDUCATION_FEATURE_DISABLED"
+    with pytest.raises(O5Error) as classify_all_error:
+        standards.classify_scene_documents(db, TENANT, scene["id"])
+    assert classify_all_error.value.code == "KNOWLEDGE_EDUCATION_FEATURE_DISABLED"
+    with pytest.raises(O5Error) as tree_error:
+        standards.get_textbook_tree(db, TENANT, scene["id"])
+    assert tree_error.value.code == "KNOWLEDGE_EDUCATION_FEATURE_DISABLED"
