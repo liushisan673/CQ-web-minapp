@@ -411,10 +411,7 @@ def create_directory(
     db: Any, tenant_id: str, scene_id: str, actor: str, body: dict[str, Any],
     knowledge_base_id: str = "",
 ) -> dict[str, Any]:
-    require_scene(db, tenant_id, scene_id)
-    if knowledge_base_id:
-        from cangqing_product.knowledge_scenes import require_base
-        require_base(db, tenant_id, scene_id, knowledge_base_id)
+    require_writable_scope(db, tenant_id, scene_id, str(knowledge_base_id or ""))
     name = _validate_name(body.get("name"), field="目录名称", max_len=80)
     parent_id = str(body.get("parent_id") or "").strip()
     node_type = str(body.get("node_type") or "custom").strip().lower()
@@ -454,6 +451,7 @@ def update_directory(
     knowledge_base_id: str = "",
 ) -> dict[str, Any]:
     node = _require_directory(db, tenant_id, scene_id, directory_id, knowledge_base_id)
+    require_writable_scope(db, tenant_id, scene_id, str(node.get("knowledge_base_id") or ""))
     name = node["name"]
     node_type = node["node_type"]
     parent_id = node["parent_id"]
@@ -501,9 +499,9 @@ def update_directory(
         db.execute(
             "UPDATE knowledge_directory SET parent_id = ?, name = ?, node_type = ?, "
             "order_index = ?, metadata = ?, updated_by = ?, updated_at = ? "
-            "WHERE id = ? AND tenant_id = ? AND scene_id = ?",
+            "WHERE id = ? AND tenant_id = ? AND scene_id = ? AND knowledge_base_id = ?",
             (parent_id, name, node_type, order_index, dumps(metadata), actor[:128], now,
-             directory_id, tenant_id, scene_id),
+             directory_id, tenant_id, scene_id, node["knowledge_base_id"]),
         )
     except Exception as exc:  # noqa: BLE001
         text = str(exc).lower()
@@ -517,6 +515,7 @@ def delete_directory(
     db: Any, tenant_id: str, scene_id: str, directory_id: str, knowledge_base_id: str = "",
 ) -> dict[str, Any]:
     node = _require_directory(db, tenant_id, scene_id, directory_id, knowledge_base_id)
+    require_writable_scope(db, tenant_id, scene_id, str(node.get("knowledge_base_id") or ""))
     if node["is_system"]:
         raise O5Error("KNOWLEDGE_DIRECTORY_SYSTEM_PROTECTED", "系统默认目录不可删除，可重命名或在其下创建目录", 409)
     children = int(db.query(
@@ -532,8 +531,8 @@ def delete_directory(
     if linked > 0:
         raise O5Error("KNOWLEDGE_DIRECTORY_HAS_ASSETS", "目录下仍关联资产，请先解除关联", 409)
     db.execute(
-        "DELETE FROM knowledge_directory WHERE id = ? AND tenant_id = ? AND scene_id = ?",
-        (directory_id, tenant_id, scene_id),
+        "DELETE FROM knowledge_directory WHERE id = ? AND tenant_id = ? AND scene_id = ? AND knowledge_base_id = ?",
+        (directory_id, tenant_id, scene_id, node["knowledge_base_id"]),
     )
     return {"deleted": True, "id": directory_id}
 
@@ -543,6 +542,7 @@ def link_asset_to_directory(
     knowledge_base_id: str = "",
 ) -> dict[str, Any]:
     directory = _require_directory(db, tenant_id, scene_id, directory_id, knowledge_base_id)
+    require_writable_scope(db, tenant_id, scene_id, str(directory.get("knowledge_base_id") or ""))
     _require_asset(db, tenant_id, scene_id, asset_id)
     asset_rows = db.query(
         "SELECT knowledge_base_id FROM knowledge_asset WHERE id = ? AND tenant_id = ? AND scene_id = ?",
@@ -573,7 +573,8 @@ def unlink_asset_from_directory(
     db: Any, tenant_id: str, scene_id: str, directory_id: str, asset_id: str,
     knowledge_base_id: str = "",
 ) -> dict[str, Any]:
-    _require_directory(db, tenant_id, scene_id, directory_id, knowledge_base_id)
+    directory = _require_directory(db, tenant_id, scene_id, directory_id, knowledge_base_id)
+    require_writable_scope(db, tenant_id, scene_id, str(directory.get("knowledge_base_id") or ""))
     rows = db.query(
         "SELECT id FROM knowledge_directory_asset "
         "WHERE tenant_id = ? AND scene_id = ? AND directory_id = ? AND asset_id = ?",
