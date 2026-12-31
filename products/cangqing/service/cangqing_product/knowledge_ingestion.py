@@ -1337,6 +1337,10 @@ def rebuild_base_index(db: Any, tenant_id: str, scene_id: str, base_id: str, *,
     # search 端口对不存在/不可读集合可能返回空列表，因此必须显式失败，保留旧索引。
     if total_chunks > 0:
         if validation_vector is None:
+            try:
+                store.delete_collection(temp_collection)
+            except Exception:  # noqa: BLE001
+                logger.warning("清理未通过验证的临时索引失败 collection=%s", temp_collection, exc_info=True)
             raise O5Error("KNOWLEDGE_INDEX_VALIDATION_FAILED", "新向量索引没有可验证的向量", 503)
         validation_hits = store.search(temp_collection, validation_vector, top_k=min(5, total_chunks))
         if not any(
@@ -1344,6 +1348,10 @@ def rebuild_base_index(db: Any, tenant_id: str, scene_id: str, base_id: str, *,
             and str(hit.get("payload", {}).get("embedding_profile_id") or "") == profile_id
             for hit in validation_hits
         ):
+            try:
+                store.delete_collection(temp_collection)
+            except Exception:  # noqa: BLE001
+                logger.warning("清理未通过验证的临时索引失败 collection=%s", temp_collection, exc_info=True)
             raise O5Error(
                 "KNOWLEDGE_INDEX_VALIDATION_FAILED",
                 "新向量索引写入后读取验证失败，保留旧索引不切换",
