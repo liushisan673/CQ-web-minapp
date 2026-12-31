@@ -764,3 +764,38 @@ async def test_wp13_ops_api_permissions_reason_reauth_and_audit(env):
             f"/api/ops/knowledge/scenes/{scene['id']}/quality/checks",
         )
         assert denied_check.status_code == 403
+
+
+def test_wp13_textbook_auto_classification_is_base_scoped_and_education_only(env):
+    db, _store, _tmp = env
+    scene, base1 = _scene_base(db, key="s-wp13-multi-base", name="多知识库教育场景")
+    base2 = scenes.create_base(db, TENANT, "ops-1", scene["id"], {
+        "base_key": "kb-second", "name": "第二知识库",
+    })
+    metadata = {
+        "stage": "初中", "grade": "初中二年级", "subject": "数学",
+        "textbook_version": "同名教材版本",
+    }
+    up1 = _upload(db, scene["id"], base1["id"], filename="base-one.md", metadata=metadata)
+    up2 = _upload(db, scene["id"], base2["id"], filename="base-two.md", metadata=metadata)
+    ingestion.process_ingest_run(db, TENANT, up1["ingest_run_id"])
+    ingestion.process_ingest_run(db, TENANT, up2["ingest_run_id"])
+
+    tree = standards.get_textbook_tree(db, TENANT, scene["id"])
+    same_name_roots = [item for item in tree["items"] if item["name"] == "初中"]
+    assert len(same_name_roots) == 2
+    assert {item["knowledge_base_id"] for item in same_name_roots} == {base1["id"], base2["id"]}
+    assert all(item["asset_count"] == 0 for item in same_name_roots)
+
+    general = scenes.create_scene(db, TENANT, "ops-1", {
+        "scene_key": "s-wp13-general-no-education-tree", "name": "通用知识场景", "scene_type": "general",
+    })
+    general_base = scenes.create_base(db, TENANT, "ops-1", general["id"], {
+        "base_key": "kb-general", "name": "通用知识库",
+    })
+    general_doc = _upload(db, general["id"], general_base["id"], filename="general.md", metadata=metadata)
+    ingestion.process_ingest_run(db, TENANT, general_doc["ingest_run_id"])
+    general_tree = standards.get_textbook_tree(db, TENANT, general["id"])
+    assert general_tree["items"] == []
+    result = standards.classify_document(db, TENANT, general["id"], general_doc["document_id"], "ops-1")
+    assert result["classified"] is False and result["reason"] == "scene_not_education"
