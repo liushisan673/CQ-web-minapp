@@ -702,6 +702,9 @@ def create_ops_agents_router(
             with _ops_db() as db:
                 if not db.query("SELECT 1 FROM o5_knowledge_scene WHERE tenant_id=? AND scene_id=?",(tenant,scene_id)):
                     return _o5_error(404,"知识场景不存在")
+                for employee_id, _mode in clean:
+                    if not db.query("SELECT 1 FROM employee WHERE id=?", (employee_id,)):
+                        return _o5_error(404, "智能体不存在：" + employee_id)
                 db.execute("DELETE FROM o5_scene_agent_binding WHERE tenant_id=? AND scene_id=?",(tenant,scene_id))
                 for employee_id,mode in clean:
                     db.execute("INSERT INTO o5_scene_agent_binding(tenant_id,scene_id,employee_id,knowledge_access_mode,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?)",(tenant,scene_id,employee_id,mode,"active",now,now))
@@ -762,7 +765,7 @@ def create_ops_agents_router(
                 return _o5_error(422,"知识库名称、存储范围或所属智能体无效")
             kb_id,now=uuid.uuid4().hex,_o5_now()
             with _ops_db() as db:
-                if not db.query("SELECT 1 FROM employee WHERE id=? AND tenant_id=?",(owner,tenant)):
+                if not db.query("SELECT 1 FROM employee WHERE id=?",(owner,)):
                     return _o5_error(404,"所属智能体不存在")
                 db.execute("INSERT INTO o5_knowledge_base(knowledge_base_id,tenant_id,name,description,storage_scope,owner_employee_id,status,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)",(kb_id,tenant,name,description,scope,owner,"active",account["username"],now,now))
                 _audit(db,request,account_id=account["account_id"],account_name=account["username"],action="ops.knowledge.base_create",target_type="o5_knowledge_base",target_id=kb_id,after={"name":name,"storage_scope":scope,"owner_employee_id":owner})

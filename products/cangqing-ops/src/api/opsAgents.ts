@@ -281,7 +281,7 @@ export type O5KnowledgeScene = {
 }
 export type O5KnowledgeBase = {
   knowledge_base_id: string; name: string; description: string;
-  storage_scope: 'employee_legacy' | 'dedicated'; owner_employee_id: string; status: string;
+  storage_scope: 'employee_legacy'; owner_employee_id: string; status: string;
 }
 export const o5KnowledgeApi = {
   scenes: (signal?: AbortSignal) => request<{ items: O5KnowledgeScene[] }>('/api/ops/knowledge/scenes', { signal }),
