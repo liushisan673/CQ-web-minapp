@@ -482,6 +482,7 @@ def create_ops_agents_router(
                             profile_data = {}
                         profile_data['pack_import_document_ids'] = document_ids
                         profile_data['pack_import_summary'] = dict(result)
+                        profile_data['pack_import_document_failed'] = result['document_failed'] > 0
                         complete = not document_ids and result['document_failed'] == 0 and result['skipped'] == 0
                         if document_ids and result['document_failed'] == 0:
                             placeholders = ','.join('?' for _ in document_ids)
