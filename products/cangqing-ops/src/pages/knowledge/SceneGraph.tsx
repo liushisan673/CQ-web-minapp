@@ -503,6 +503,32 @@ export default function SceneGraph({
     }
   }, [bases, selectedBaseId])
 
+  useEffect(() => {
+    // 切换知识库时清空上一库的图谱与详情，避免旧实体留在画布或详情抽屉中。
+    setGraphView({ nodes: [], edges: [] })
+    setSelectedEntityId('')
+    setEntityDetail(null)
+    setEntityDetailOpen(false)
+    setRelationDetail(null)
+    setRelationDetailOpen(false)
+    setEntityModalOpen(false)
+    setEntityEditing(null)
+    entityForm.resetFields()
+    setRelationModalOpen(false)
+    setRelationEditing(null)
+    relationForm.resetFields()
+    setMergeOpen(false)
+    mergeForm.resetFields()
+    setSplitOpen(false)
+    splitForm.resetFields()
+    setEvidenceOpen(false)
+    evidenceForm.resetFields()
+    setExtractOpen(false)
+    extractForm.resetFields()
+    setEntityPage(1)
+    setRelationPage(1)
+  }, [activeBaseId, entityForm, relationForm, mergeForm, splitForm, evidenceForm, extractForm])
+
   useEffect(() => { void loadMeta() }, [loadMeta])
   useEffect(() => { void loadEntities() }, [loadEntities])
   useEffect(() => { void loadRelations() }, [loadRelations])
