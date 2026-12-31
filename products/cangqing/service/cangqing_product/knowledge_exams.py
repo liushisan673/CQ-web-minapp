@@ -1668,7 +1668,7 @@ def import_questions_json(
     require_scene(db, tenant_id, scene_id)
     if not isinstance(body, dict):
         raise O5Error("KNOWLEDGE_EXAM_INVALID_BODY", "导入数据必须为对象", 422)
-    allowed = {"paper_id", "questions", "mode", "source_version_id", "license_type", "source_note"}
+    allowed = {"paper_id", "knowledge_base_id", "questions", "mode", "source_version_id", "license_type", "source_note"}
     unknown = set(body) - allowed
     if unknown:
         raise _invalid(f"不支持字段: {', '.join(sorted(unknown))}")
@@ -1678,6 +1678,15 @@ def import_questions_json(
         paper = _require_paper(db, tenant_id, scene_id, paper_id)
         if paper["status"] == "archived":
             raise O5Error("KNOWLEDGE_EXAM_IMMUTABLE", "已归档试卷不可导入试题", 409)
+        base_id = paper["knowledge_base_id"]
+        requested_base_id = str(body.get("knowledge_base_id") or "")
+        if requested_base_id and requested_base_id != base_id:
+            raise O5Error("KNOWLEDGE_ASSET_SCOPE_MISMATCH", "导入试题必须归属试卷所在知识库", 409)
+    else:
+        base_id = str(body.get("knowledge_base_id") or "").strip()
+    if not base_id:
+        raise O5Error("KNOWLEDGE_BASE_REQUIRED", "导入试题必须选择知识库", 422)
+    require_base(db, tenant_id, scene_id, base_id)
     mode = str(body.get("mode") or "skip_existing").strip().lower()
     if mode not in IMPORT_MODES:
         raise _invalid(f"mode 仅支持 {'/'.join(IMPORT_MODES)}", "mode")
@@ -1705,10 +1714,13 @@ def import_questions_json(
                 item["license_type"] = defaults_license
             if defaults_note and not item.get("source_note"):
                 item["source_note"] = defaults_note
+            if "knowledge_base_id" in item and str(item.get("knowledge_base_id") or "") != base_id:
+                raise O5Error("KNOWLEDGE_ASSET_SCOPE_MISMATCH", "单条试题不能指定其他知识库", 409)
+            item["knowledge_base_id"] = base_id
             parsed = _question_payload_for_import(
                 item, config, paper_id=paper_id, default_source_version_id=default_version,
             )
-            _validate_image_refs(db, tenant_id, scene_id, parsed["image_ids"])
+            _validate_image_refs(db, tenant_id, scene_id, parsed["image_ids"], base_id)
             key: tuple[str, ...]
             if paper_id:
                 key = (paper_id, parsed["question_no"])
