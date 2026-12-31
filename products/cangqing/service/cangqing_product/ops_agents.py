@@ -681,7 +681,21 @@ def create_ops_agents_router(
                 if response.status_code >= 400:
                     return
                 payload = response.json()
-                documents = payload.get('items', []) if isinstance(payload, dict) else []
+                documents = list(payload.get('items', [])) if isinstance(payload, dict) else []
+                total = int(payload.get('total') or len(documents)) if isinstance(payload, dict) else len(documents)
+                for page in range(2, (total + 99) // 100 + 1):
+                    page_response = await client.get(
+                        '/knowledge/documents',
+                        params={'employee_id': employee_id, 'page': page, 'page_size': 100},
+                        headers=headers,
+                    )
+                    if page_response.status_code >= 400:
+                        break
+                    page_payload = page_response.json()
+                    page_items = page_payload.get('items', []) if isinstance(page_payload, dict) else []
+                    if not isinstance(page_items, list) or not page_items:
+                        break
+                    documents.extend(page_items)
                 pack_documents = [
                     item for item in documents
                     if isinstance(item, dict) and str(item.get('source') or '').lower() in {'pack', 'scene_pack', 'agent_pack'}
