@@ -395,14 +395,14 @@ async def test_wp14_ops_api_upload_content_review_process_permissions(env):
         data = upload.json()["data"]
         image_id = data["image_id"]
         assert data["deduplicated"] is False and data["width"] == 80
-        assert data["content_url"].endswith(f"/images/{image_id}/content")
+        assert data["content_url"].endswith(f"/images/{image_id}/content?knowledge_base_id={base['id']}")
         # 列表 / facets / 内容读取（授权接口）
         listed = await client.get(
-            f"/api/ops/knowledge/scenes/{scene['id']}/images", params={"subject": "数学", "q": "配图"},
+            f"/api/ops/knowledge/scenes/{scene['id']}/images", params={"subject": "数学", "q": "配图", "knowledge_base_id": base["id"]},
         )
         assert listed.status_code == 200 and listed.json()["page"]["total"] == 1
         assert listed.json()["data"][0]["content_url"]
-        facets = await client.get(f"/api/ops/knowledge/scenes/{scene['id']}/images/facets")
+        facets = await client.get(f"/api/ops/knowledge/scenes/{scene['id']}/images/facets", params={"knowledge_base_id": base["id"]})
         assert facets.status_code == 200 and facets.json()["data"]["totals"]["images"] == 1
         content = await client.get(data["content_url"])
         assert content.status_code == 200, content.text
@@ -414,6 +414,7 @@ async def test_wp14_ops_api_upload_content_review_process_permissions(env):
         # 编辑元数据
         patch = await client.patch(
             f"/api/ops/knowledge/scenes/{scene['id']}/images/{image_id}",
+            params={"knowledge_base_id": base["id"]},
             json={"description": "更新描述", "image_type": "textbook_figure", "tags": ["函数", "更新"]},
         )
         assert patch.status_code == 200, patch.text
@@ -421,23 +422,27 @@ async def test_wp14_ops_api_upload_content_review_process_permissions(env):
         # 审核/发布：原因、reauth 校验
         action_no_reason = await client.post(
             f"/api/ops/knowledge/scenes/{scene['id']}/images/{image_id}/actions",
+            params={"knowledge_base_id": base["id"]},
             json={"action": "submit_review"},
         )
         assert action_no_reason.status_code == 400
         submit = await client.post(
             f"/api/ops/knowledge/scenes/{scene['id']}/images/{image_id}/actions",
+            params={"knowledge_base_id": base["id"]},
             json={"action": "submit_review"},
             headers={"X-Ops-Reason": quote("提交图片审核")},
         )
         assert submit.status_code == 200 and submit.json()["data"]["status"] == "pending_review"
         approve = await client.post(
             f"/api/ops/knowledge/scenes/{scene['id']}/images/{image_id}/actions",
+            params={"knowledge_base_id": base["id"]},
             json={"action": "approve"},
             headers={"X-Ops-Reason": quote("图片审核通过")},
         )
         assert approve.status_code == 200 and approve.json()["data"]["status"] == "ready"
         publish_no_reauth = await client.post(
             f"/api/ops/knowledge/scenes/{scene['id']}/images/{image_id}/actions",
+            params={"knowledge_base_id": base["id"]},
             json={"action": "publish"},
             headers={"X-Ops-Reason": quote("发布图片")},
         )
@@ -446,6 +451,7 @@ async def test_wp14_ops_api_upload_content_review_process_permissions(env):
         token = (await client.post("/api/ops/auth/reauth", json={"password": PASSWORD})).json()["token"]
         publish = await client.post(
             f"/api/ops/knowledge/scenes/{scene['id']}/images/{image_id}/actions",
+            params={"knowledge_base_id": base["id"]},
             json={"action": "publish"},
             headers={"X-Ops-Reason": quote("发布图片"), "X-Ops-Reauth": token},
         )
@@ -460,7 +466,7 @@ async def test_wp14_ops_api_upload_content_review_process_permissions(env):
         second_id = second.json()["data"]["image_id"]
         batch = await client.post(
             f"/api/ops/knowledge/scenes/{scene['id']}/images/review",
-            json={"image_ids": [second_id, "not-exist-id"], "action": "submit_review"},
+            json={"image_ids": [second_id, "not-exist-id"], "action": "submit_review", "knowledge_base_id": base["id"]},
             headers={"X-Ops-Reason": quote("批量提交审核")},
         )
         assert batch.status_code == 200, batch.text
@@ -488,11 +494,11 @@ async def test_wp14_ops_api_upload_content_review_process_permissions(env):
         assert cfg_ok.json()["data"]["description_enabled"] is True
         # 发起处理任务：未配置外部能力 → not_configured，不伪造描述/分类
         process_resp = await client.post(
-            f"/api/ops/knowledge/scenes/{scene['id']}/images/{image_id}/process",
+            f"/api/ops/knowledge/scenes/{scene['id']}/images/{image_id}/process", params={"knowledge_base_id": base["id"]},
         )
         assert process_resp.status_code == 200 and process_resp.json()["data"]["job_id"]
         jobs.run_due_for_tenant(TENANT, db=db, limit=10)
-        processed = await client.get(f"/api/ops/knowledge/scenes/{scene['id']}/images/{image_id}")
+        processed = await client.get(f"/api/ops/knowledge/scenes/{scene['id']}/images/{image_id}", params={"knowledge_base_id": base["id"]})
         assert processed.status_code == 200
         pdata = processed.json()["data"]
         proc = (pdata["metadata"] or {}).get("processing") or {}
@@ -533,6 +539,7 @@ async def test_wp14_ops_api_upload_content_review_process_permissions(env):
         assert denied_upload.json()["error"]["code"] == "KNOWLEDGE_PERMISSION_DENIED"
         denied_action = await readonly.post(
             f"/api/ops/knowledge/scenes/{scene['id']}/images/{image_id}/actions",
+            params={"knowledge_base_id": base["id"]},
             json={"action": "archive"},
             headers={"X-Ops-Reason": quote("尝试归档")},
         )
