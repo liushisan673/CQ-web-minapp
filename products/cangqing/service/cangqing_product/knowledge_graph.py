@@ -1030,7 +1030,9 @@ def get_entity_detail(
     )
     relations: list[dict[str, Any]] = []
     for row in rel_rows:
-        rel = _relation_public(_relation_dict(row))
+        rel_data = _relation_dict(row)
+        rel_data["knowledge_base_id"] = entity["knowledge_base_id"]
+        rel = _relation_public(rel_data)
         rel["direction"] = "out" if rel["source_entity_id"] == entity_id else "in"
         other_id = (
             rel["target_entity_id"] if rel["source_entity_id"] == entity_id
@@ -1041,7 +1043,12 @@ def get_entity_detail(
             "WHERE id = ? AND tenant_id = ? AND scene_id = ?",
             (other_id, tenant_id, scene_id),
         )
-        rel["other_entity"] = _entity_summary(_entity_dict(rows[0])) if rows else None
+        if rows:
+            other = _entity_dict(rows[0])
+            other["knowledge_base_id"] = entity["knowledge_base_id"]
+            rel["other_entity"] = _entity_summary(other)
+        else:
+            rel["other_entity"] = None
         relations.append(rel)
     out["relations"] = relations
     merged_rows = db.query(
@@ -1050,7 +1057,11 @@ def get_entity_detail(
         "AND asset_id IN (SELECT id FROM knowledge_asset WHERE knowledge_base_id = ?) ORDER BY created_at ASC",
         (tenant_id, scene_id, entity_id, entity["knowledge_base_id"]),
     )
-    out["merged_from"] = [_entity_summary(_entity_dict(r)) for r in merged_rows]
+    out["merged_from"] = []
+    for row in merged_rows:
+        merged = _entity_dict(row)
+        merged["knowledge_base_id"] = entity["knowledge_base_id"]
+        out["merged_from"].append(_entity_summary(merged))
     return out
 
 
@@ -1311,7 +1322,12 @@ def get_relation_detail(
             "WHERE id = ? AND tenant_id = ? AND scene_id = ?",
             (entity_id, tenant_id, scene_id),
         )
-        out[key] = _entity_summary(_entity_dict(rows[0])) if rows else None
+        if rows:
+            entity = _entity_dict(rows[0])
+            entity["knowledge_base_id"] = relation["knowledge_base_id"]
+            out[key] = _entity_summary(entity)
+        else:
+            out[key] = None
     out["evidence"] = _evidence_reviews(db, tenant_id, scene_id, relation_id=relation_id)
     out["reviews"] = _reviews_for(db, tenant_id, scene_id, relation_id)
     return out
@@ -1405,7 +1421,8 @@ def list_relations(
             )
             item[key] = (
                 {"id": str(e_rows[0][0]), "name": str(e_rows[0][1] or ""),
-                 "entity_type": str(e_rows[0][2] or ""), "status": str(e_rows[0][3] or "")}
+                 "entity_type": str(e_rows[0][2] or ""), "status": str(e_rows[0][3] or ""),
+                 "knowledge_base_id": rel["knowledge_base_id"]}
                 if e_rows else None
             )
         items.append(item)
@@ -2007,6 +2024,7 @@ def get_neighborhood(
         next_frontier: set[str] = set()
         for row in rows:
             rel = _relation_dict(row)
+            rel["knowledge_base_id"] = start["knowledge_base_id"]
             other_id = (
                 rel["target_entity_id"] if rel["source_entity_id"] in frontier
                 else rel["source_entity_id"]
