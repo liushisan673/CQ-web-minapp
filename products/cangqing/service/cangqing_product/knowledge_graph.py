@@ -553,7 +553,7 @@ def _require_entity(
         raise O5Error("KG_ENTITY_NOT_FOUND", "图谱实体不存在", 404)
     entity = _entity_dict(rows[0])
     entity["knowledge_base_id"] = _asset_base_id(db, tenant_id, scene_id, entity["asset_id"])
-    if knowledge_base_id is not None and entity["knowledge_base_id"] != str(knowledge_base_id):
+    if knowledge_base_id and entity["knowledge_base_id"] != str(knowledge_base_id):
         raise O5Error("KG_ENTITY_NOT_FOUND", "图谱实体不存在", 404)
     return entity
 
@@ -575,7 +575,7 @@ def _require_relation(
     if source["knowledge_base_id"] != target["knowledge_base_id"]:
         raise O5Error("KNOWLEDGE_ASSET_SCOPE_MISMATCH", "图谱关系两端必须属于同一个知识库", 409)
     relation["knowledge_base_id"] = source["knowledge_base_id"]
-    if knowledge_base_id is not None and relation["knowledge_base_id"] != str(knowledge_base_id):
+    if knowledge_base_id and relation["knowledge_base_id"] != str(knowledge_base_id):
         raise O5Error("KG_RELATION_NOT_FOUND", "图谱关系不存在", 404)
     return relation
 

@@ -582,25 +582,29 @@ export default function SceneGraph({
     if (open) setEntityDetailOpen(true)
     setEntityDetailLoading(true)
     try {
-      setEntityDetail(await knowledgeApi.getGraphEntity(sceneId, entityId, activeBaseId))
+      const listed = entityItems.find((item) => item.id === entityId)
+      const knowledgeBaseId = listed?.knowledge_base_id ?? entityDetail?.knowledge_base_id ?? activeBaseId
+      setEntityDetail(await knowledgeApi.getGraphEntity(sceneId, entityId, knowledgeBaseId))
     } catch (err) {
       message.error(errorMessage(err, '加载实体详情失败'))
     } finally {
       setEntityDetailLoading(false)
     }
-  }, [sceneId, activeBaseId, message])
+  }, [sceneId, activeBaseId, entityItems, entityDetail?.knowledge_base_id, message])
 
   const loadRelationDetail = useCallback(async (relationId: string, open = true) => {
     if (open) setRelationDetailOpen(true)
     setRelationDetailLoading(true)
     try {
-      setRelationDetail(await knowledgeApi.getGraphRelation(sceneId, relationId, activeBaseId))
+      const listed = relationItems.find((item) => item.id === relationId)
+      const knowledgeBaseId = listed?.knowledge_base_id ?? relationDetail?.knowledge_base_id ?? activeBaseId
+      setRelationDetail(await knowledgeApi.getGraphRelation(sceneId, relationId, knowledgeBaseId))
     } catch (err) {
       message.error(errorMessage(err, '加载关系详情失败'))
     } finally {
       setRelationDetailLoading(false)
     }
-  }, [sceneId, activeBaseId, message])
+  }, [sceneId, activeBaseId, relationItems, relationDetail?.knowledge_base_id, message])
 
   async function selectEntity(entityId: string, openDetail = false) {
     setSelectedEntityId(entityId)
