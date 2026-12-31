@@ -55,7 +55,7 @@ def test_default_settings_are_local_onnx_and_chroma(db) -> None:
     assert get_vector_store(db=db).backend == "chroma"
 
 
-def test_legacy_minilm_config_is_forced_to_bge_profile(db) -> None:
+def test_legacy_local_model_config_is_forced_to_bge_profile(db) -> None:
     db.execute(
         "INSERT INTO system_setting (tenant_id, key, value, updated_at) VALUES (?,?,?,?)",
         (
@@ -64,8 +64,8 @@ def test_legacy_minilm_config_is_forced_to_bge_profile(db) -> None:
             json.dumps({
                 "embedding": {
                     "provider": "local_onnx",
-                    "model": "all-MiniLM-L6-v2",
-                    "model_dir": "/old/models/all-MiniLM-L6-v2/onnx",
+                    "model": "legacy-local-embedding-v0",
+                    "model_dir": "/old/models/legacy-local-embedding-v0/onnx",
                     "max_tokens": 256,
                     "dimension": 384,
                     "pooling": "mean",
@@ -84,7 +84,7 @@ def test_legacy_minilm_config_is_forced_to_bge_profile(db) -> None:
     assert config["dimension"] == 512
     assert config["pooling"] == "cls"
     assert config["query_prefix"]
-    assert list(store.get()["embedding"]["model_presets"]) == ["BAAI/bge-small-zh-v1.5"]
+    assert [item["id"] for item in store.get()["embedding"]["model_presets"]] == ["BAAI/bge-small-zh-v1.5"]
 
 
 def test_legacy_hash_local_config_mapped(db) -> None:
