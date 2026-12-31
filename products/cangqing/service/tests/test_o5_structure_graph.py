@@ -118,14 +118,14 @@ def test_structure_graph_generation_idempotent_lock_and_batch_publish(env):
         "properties": {"manual_note": "人工确认"}, "reason": "人工校对",
     })
     assert edited["manual_locked"] is True
-    rerun2 = graph.build_structure_graph(db, TENANT, scene_id, "ops-1", {})
+    rerun2 = graph.build_structure_graph(db, TENANT, scene_id, "ops-1", {"knowledge_base_id": base_id})
     assert rerun2["entities_created"] == 0
     after = graph.get_entity_detail(db, TENANT, scene_id, section["id"])
     assert after["properties"] == {"manual_note": "人工确认"}
 
     # 批量审核发布（kind=all，filter=import）：逐条写审核留痕并发布
     batch = graph.batch_graph_action(db, TENANT, scene_id, "ops-1", {
-        "kind": "all", "action": "approve_publish", "filter": {"source_kind": "import"}, "knowledge_base_id": base_id, "knowledge_base_id": base_id,
+        "kind": "all", "action": "approve_publish", "filter": {"source_kind": "import"}, "knowledge_base_id": base_id,
         "reason": "批量审核导入候选",
     })
     assert batch["total"] == 7 and batch["succeeded"] == 7 and batch["failed"] == 0
@@ -218,12 +218,12 @@ async def test_structure_graph_ops_api_permissions_reason_reauth_audit(env):
 
         batch_url = f"/api/ops/knowledge/scenes/{scene['id']}/graph/batch-action"
         no_reason = await client.post(batch_url, json={
-            "kind": "all", "action": "approve_publish", "filter": {"source_kind": "import"},
+            "kind": "all", "action": "approve_publish", "filter": {"source_kind": "import"}, "knowledge_base_id": base_id,
         })
         assert no_reason.status_code == 400
         no_reauth = await client.post(
             batch_url, json={
-                "kind": "all", "action": "approve_publish", "filter": {"source_kind": "import"},
+                "kind": "all", "action": "approve_publish", "filter": {"source_kind": "import"}, "knowledge_base_id": base_id,
             },
             headers={"X-Ops-Reason": quote("批量审核发布候选")},
         )
@@ -255,7 +255,7 @@ async def test_structure_graph_ops_api_permissions_reason_reauth_audit(env):
         )
         assert denied_build.status_code == 403
         denied_batch = await readonly.post(
-            batch_url, json={"kind": "all", "action": "approve_publish", "filter": {"source_kind": "import"}},
+            batch_url, json={"kind": "all", "action": "approve_publish", "filter": {"source_kind": "import"}, "knowledge_base_id": base_id},
             headers={"X-Ops-Reason": quote("尝试批量发布")},
         )
         assert denied_batch.status_code == 403
