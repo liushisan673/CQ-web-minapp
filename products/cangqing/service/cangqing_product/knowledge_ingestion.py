@@ -1358,6 +1358,25 @@ def rebuild_base_index(db: Any, tenant_id: str, scene_id: str, base_id: str, *,
     from cangqing_product.knowledge_runtime import compute_base_health
 
     base_health = compute_base_health(db, tenant_id, scene_id, base_id)
+    if not fts_ok:
+        # 全量重建时 FTS 暂不可用，向量索引仍可切换为 vector_only；
+        # 为每个已就绪版本登记可重试的 FTS 修复任务，恢复后自动补齐混合检索。
+        for doc_id, version_id, _file_name in docs:
+            repair_outbox_id = _upsert_outbox(
+                db, tenant_id=tenant_id, scene_id=scene_id, base_id=base_id,
+                document_id=str(doc_id), version_id=str(version_id), operation="upsert",
+                operation_key=f"rebuild-fts:{version_id}:{profile_id}",
+                status="pending",
+                payload={
+                    "document_id": str(doc_id), "document_version_id": str(version_id),
+                    "pipeline_version": PIPELINE_VERSION, "target": "fts",
+                },
+                last_error="FTS 索引重建暂不可用，等待后台修复",
+            )
+            _enqueue_repair_if_needed(
+                db, tenant_id=tenant_id, scene_id=scene_id, base_id=base_id,
+                document_id=str(doc_id), version_id=str(version_id), outbox_id=repair_outbox_id,
+            )
     if outbox_id:
         _outbox_update(db, tenant_id, outbox_id, status="succeeded", attempt=1)
     return {
