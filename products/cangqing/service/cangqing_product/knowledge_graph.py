@@ -1533,9 +1533,10 @@ def add_evidence(
     base_id = entity["knowledge_base_id"] if entity else relation["knowledge_base_id"]
     if entity and relation and entity["knowledge_base_id"] != relation["knowledge_base_id"]:
         raise O5Error("KNOWLEDGE_ASSET_SCOPE_MISMATCH", "证据关联的实体和关系必须属于同一个知识库", 409)
-    source_base_id = _asset_base_id(db, tenant_id, scene_id, fields["source_asset_id"])
-    if source_base_id != base_id:
-        raise O5Error("KNOWLEDGE_ASSET_SCOPE_MISMATCH", "证据来源文档必须属于目标图谱所在知识库", 409)
+    if fields["source_asset_id"]:
+        source_base_id = _asset_base_id(db, tenant_id, scene_id, fields["source_asset_id"])
+        if source_base_id != base_id:
+            raise O5Error("KNOWLEDGE_ASSET_SCOPE_MISMATCH", "证据来源文档必须属于目标图谱所在知识库", 409)
     require_writable_scope(db, tenant_id, scene_id, base_id)
     evidence = _insert_evidence_row(db, tenant_id, scene_id, actor, fields)
     if fields["entity_id"]:
