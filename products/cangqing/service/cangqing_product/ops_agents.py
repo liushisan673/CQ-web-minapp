@@ -283,7 +283,7 @@ def create_ops_agents_router(
     async def upload_agent_knowledge_document(request: Request, employee_id: str) -> Response:
         return await _forward(
             request, "POST",
-            f"/knowledge/upload?employee_id={_quote(employee_id)}",
+            "/knowledge/upload",
             permission="ops.knowledge.manage",
             action="ops.knowledge.document_upload",
             target_type="ops_knowledge_document",
@@ -294,7 +294,7 @@ def create_ops_agents_router(
     async def create_agent_knowledge_folder(request: Request, employee_id: str) -> Response:
         return await _forward(
             request, "POST",
-            f"/knowledge/folders?employee_id={_quote(employee_id)}",
+            "/knowledge/folders",
             permission="ops.knowledge.manage",
             action="ops.knowledge.folder_create",
             target_type="ops_knowledge_folder",
@@ -316,7 +316,7 @@ def create_ops_agents_router(
     async def move_agent_knowledge_document(request: Request, employee_id: str, doc_id: str) -> Response:
         return await _forward(
             request, "POST",
-            f"/knowledge/documents/{_quote(doc_id)}/move?employee_id={_quote(employee_id)}",
+            f"/knowledge/documents/{_quote(doc_id)}/move",
             permission="ops.knowledge.manage",
             action="ops.knowledge.document_move",
             target_type="ops_knowledge_document",
@@ -338,7 +338,7 @@ def create_ops_agents_router(
     async def rebuild_agent_knowledge(request: Request, employee_id: str) -> Response:
         return await _forward(
             request, "POST",
-            f"/knowledge/rebuild?employee_id={_quote(employee_id)}",
+            "/knowledge/rebuild",
             permission="ops.knowledge.manage",
             action="ops.knowledge.rebuild",
             target_type="ops_knowledge",
@@ -349,7 +349,7 @@ def create_ops_agents_router(
     async def get_agent_knowledge_retrieval(request: Request, employee_id: str) -> Response:
         return await _forward(
             request, "GET",
-            f"/knowledge/retrieval?employee_id={_quote(employee_id)}",
+            "/knowledge/retrieval",
             permission="ops.knowledge.read",
             action="ops.knowledge.retrieval_read",
             target_type="ops_knowledge",
@@ -360,7 +360,7 @@ def create_ops_agents_router(
     async def update_agent_knowledge_retrieval(request: Request, employee_id: str) -> Response:
         return await _forward(
             request, "PUT",
-            f"/knowledge/retrieval?employee_id={_quote(employee_id)}",
+            "/knowledge/retrieval",
             permission="ops.knowledge.manage",
             action="ops.knowledge.retrieval_update",
             target_type="ops_knowledge",
@@ -371,7 +371,7 @@ def create_ops_agents_router(
     async def test_agent_knowledge_retrieval(request: Request, employee_id: str) -> Response:
         return await _forward(
             request, "POST",
-            f"/knowledge/retrieval/test?employee_id={_quote(employee_id)}",
+            "/knowledge/retrieval/test",
             permission="ops.knowledge.read",
             action="ops.knowledge.retrieval_test",
             target_type="ops_knowledge",
