@@ -2495,23 +2495,26 @@ def unregister_graph_extractor(provider: str) -> None:
 
 def _load_graph_source_documents(
     db: Any, tenant_id: str, scene_id: str, source_asset_ids: list[str],
+    knowledge_base_id: str,
 ) -> list[dict[str, Any]]:
     """Load current, successfully processed document chunks for grounded extraction."""
     if source_asset_ids:
         placeholders = ",".join("?" for _ in source_asset_ids)
         asset_rows = db.query(
-            "SELECT id, asset_type, status FROM knowledge_asset WHERE tenant_id = ? AND scene_id = ? "
+            "SELECT id, asset_type, status, knowledge_base_id FROM knowledge_asset WHERE tenant_id = ? AND scene_id = ? "
             f"AND id IN ({placeholders})",
             (tenant_id, scene_id, *source_asset_ids),
         )
-        asset_map = {str(row[0]): (str(row[1] or ""), str(row[2] or "")) for row in asset_rows}
+        asset_map = {str(row[0]): (str(row[1] or ""), str(row[2] or ""), str(row[3] or "")) for row in asset_rows}
         missing = [asset_id for asset_id in source_asset_ids if asset_id not in asset_map]
         if missing:
             raise RuntimeError("graph_extract_source_asset_not_found")
-        if any(asset_map.get(asset_id, ("", ""))[0] != "document" for asset_id in source_asset_ids):
+        if any(asset_map.get(asset_id, ("", "", ""))[0] != "document" for asset_id in source_asset_ids):
             raise RuntimeError("graph_extract_source_must_be_document")
-        if any(asset_map.get(asset_id, ("", ""))[1] == "archived" for asset_id in source_asset_ids):
+        if any(asset_map.get(asset_id, ("", "", ""))[1] == "archived" for asset_id in source_asset_ids):
             raise RuntimeError("graph_extract_source_asset_archived")
+        if any(asset_map.get(asset_id, ("", "", ""))[2] != knowledge_base_id for asset_id in source_asset_ids):
+            raise RuntimeError("graph_extract_sources_must_share_knowledge_base")
         selected_ids = source_asset_ids
     else:
         rows = db.query(
@@ -2520,8 +2523,8 @@ def _load_graph_source_documents(
             "JOIN knowledge_document_version v ON v.id = d.current_version_id AND v.tenant_id = d.tenant_id "
             "WHERE a.tenant_id = ? AND a.scene_id = ? AND a.asset_type = 'document' "
             "AND d.deleted_at IS NULL AND d.status = 'ready' AND v.status = 'ready' AND a.status <> 'archived' "
-            "ORDER BY d.updated_at DESC LIMIT 20",
-            (tenant_id, scene_id),
+            "AND a.knowledge_base_id = ? ORDER BY d.updated_at DESC LIMIT 20",
+            (tenant_id, scene_id, knowledge_base_id),
         )
         selected_ids = [str(row[0]) for row in rows]
 
@@ -2535,10 +2538,10 @@ def _load_graph_source_documents(
             "JOIN knowledge_document_version v ON v.id = d.current_version_id AND v.tenant_id = d.tenant_id "
             "JOIN knowledge_scene_chunk c ON c.document_id = d.id AND c.tenant_id = d.tenant_id "
             "AND c.document_version_id = v.id "
-            "WHERE a.id = ? AND a.tenant_id = ? AND a.scene_id = ? "
+            "WHERE a.id = ? AND a.tenant_id = ? AND a.scene_id = ? AND a.knowledge_base_id = ? "
             "AND d.deleted_at IS NULL AND d.status = 'ready' AND v.status = 'ready' "
             "AND a.status <> 'archived' ORDER BY c.chunk_no ASC LIMIT 80",
-            (asset_id, tenant_id, scene_id),
+            (asset_id, tenant_id, scene_id, knowledge_base_id),
         )
         if not rows:
             continue
@@ -2563,6 +2566,7 @@ def _load_graph_source_documents(
         total_chars += len(source_text)
         documents.append({
             "source_asset_id": asset_id,
+            "knowledge_base_id": knowledge_base_id,
             "source_version_id": version_id,
             "document_id": str(first[0]),
             "file_name": str(first[1] or "未命名文档"),
@@ -2623,6 +2627,7 @@ def _default_graph_extractor(context: dict[str, Any]) -> dict[str, Any]:
     sources = _load_graph_source_documents(
         db, str(context.get("tenant_id") or "default"),
         str(context.get("scene_id") or ""), source_asset_ids,
+        str(payload.get("knowledge_base_id") or ""),
     )
     model_client, actual_provider, actual_model = _resolve_graph_model(context)
     entity_types = [item.get("value") for item in (config.get("entity_types") or []) if item.get("value")]
@@ -2775,10 +2780,14 @@ def enqueue_graph_extract(
                 {"status": "model_unavailable"},
             ) from exc
     payload_in = body if isinstance(body, dict) else {}
-    allowed = {"idempotency_key", "instructions", "source_asset_ids", "max_entities", "max_relations"}
+    allowed = {"idempotency_key", "instructions", "source_asset_ids", "max_entities", "max_relations", "knowledge_base_id"}
     unknown = set(payload_in) - allowed
     if unknown:
         raise _invalid(f"不支持字段: {', '.join(sorted(unknown))}")
+    base_id = str(payload_in.get("knowledge_base_id") or "").strip()
+    if not base_id:
+        raise O5Error("KNOWLEDGE_BASE_REQUIRED", "启动图谱抽取必须选择知识库", 422)
+    require_writable_scope(db, tenant_id, scene_id, base_id)
     idempotency_key = str(payload_in.get("idempotency_key") or uuid.uuid4().hex).strip()[:128]
     instructions = str(payload_in.get("instructions") or "").strip()[:4000]
     source_asset_ids: list[str] = []
@@ -2812,6 +2821,7 @@ def enqueue_graph_extract(
     payload = {
         "tenant_id": tenant_id, "scene_id": scene_id, "actor": actor,
         "idempotency_key": idempotency_key, "instructions": instructions,
+        "knowledge_base_id": base_id,
         "source_asset_ids": source_asset_ids, "max_entities": max_entities,
         "max_relations": max_relations,
     }
@@ -2827,7 +2837,7 @@ def enqueue_graph_extract(
 
 
 def list_graph_extract_jobs(
-    db: Any, tenant_id: str, scene_id: str, *, limit: Any = 20,
+    db: Any, tenant_id: str, scene_id: str, *, knowledge_base_id: str = "", limit: Any = 20,
 ) -> list[dict[str, Any]]:
     require_scene(db, tenant_id, scene_id)
     try:
@@ -2845,6 +2855,8 @@ def list_graph_extract_jobs(
         payload = loads(row[4], {})
         if str(payload.get("scene_id") or "") != scene_id:
             continue
+        if knowledge_base_id and str(payload.get("knowledge_base_id") or "") != knowledge_base_id:
+            continue
         items.append({
             "job_id": str(row[0]),
             "job_type": str(row[1]),
@@ -2859,6 +2871,7 @@ def list_graph_extract_jobs(
                 "idempotency_key": payload.get("idempotency_key", ""),
                 "instructions": payload.get("instructions", ""),
                 "source_asset_ids": payload.get("source_asset_ids", []),
+                "knowledge_base_id": payload.get("knowledge_base_id", ""),
                 "max_entities": payload.get("max_entities"),
                 "max_relations": payload.get("max_relations"),
             },
