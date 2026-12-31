@@ -1398,6 +1398,8 @@ export type TextbookAsset = {
 
 export type TextbookNode = {
   id: string
+  knowledge_base_id: string
+  knowledge_base_name?: string
   name: string
   node_type: string
   parent_id: string
