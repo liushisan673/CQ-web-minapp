@@ -149,14 +149,14 @@ def create_ops_assets_router() -> APIRouter:
             return _ok(request, data)
 
     @router.get("/api/ops/knowledge/scenes/{scene_id}/assets/{asset_id}")
-    async def get_asset(scene_id: str, asset_id: str, request: Request) -> JSONResponse:
+    async def get_asset(scene_id: str, asset_id: str, request: Request, knowledge_base_id: str = "") -> JSONResponse:
         tenant = platform_tenant()
         with _ops_db() as db:
             _auth(db, request, "ops.knowledge.read")
             return _ok(request, assets.get_asset_detail(db, tenant, scene_id, asset_id))
 
     @router.patch("/api/ops/knowledge/scenes/{scene_id}/assets/{asset_id}")
-    async def update_asset(scene_id: str, asset_id: str, request: Request) -> JSONResponse:
+    async def update_asset(scene_id: str, asset_id: str, request: Request, knowledge_base_id: str = "") -> JSONResponse:
         body = await _json_body(request)
         tenant = platform_tenant()
         with _ops_db() as db:
@@ -172,7 +172,7 @@ def create_ops_assets_router() -> APIRouter:
             return _ok(request, data)
 
     @router.post("/api/ops/knowledge/scenes/{scene_id}/assets/{asset_id}/reviews")
-    async def add_asset_review(scene_id: str, asset_id: str, request: Request) -> JSONResponse:
+    async def add_asset_review(scene_id: str, asset_id: str, request: Request, knowledge_base_id: str = "") -> JSONResponse:
         body = await _json_body(request)
         tenant = platform_tenant()
         with _ops_db() as db:
@@ -186,7 +186,7 @@ def create_ops_assets_router() -> APIRouter:
             return _ok(request, data)
 
     @router.post("/api/ops/knowledge/scenes/{scene_id}/assets/{asset_id}/relations")
-    async def add_asset_relation(scene_id: str, asset_id: str, request: Request) -> JSONResponse:
+    async def add_asset_relation(scene_id: str, asset_id: str, request: Request, knowledge_base_id: str = "") -> JSONResponse:
         body = await _json_body(request)
         tenant = platform_tenant()
         with _ops_db() as db:
@@ -199,7 +199,7 @@ def create_ops_assets_router() -> APIRouter:
             return _ok(request, data)
 
     @router.delete("/api/ops/knowledge/scenes/{scene_id}/assets/{asset_id}/relations/{relation_id}")
-    async def delete_asset_relation(scene_id: str, asset_id: str, relation_id: str, request: Request) -> JSONResponse:
+    async def delete_asset_relation(scene_id: str, asset_id: str, relation_id: str, request: Request, knowledge_base_id: str = "") -> JSONResponse:
         tenant = platform_tenant()
         with _ops_db() as db:
             context, _reason = _auth(db, request, "ops.knowledge.manage")
@@ -210,7 +210,7 @@ def create_ops_assets_router() -> APIRouter:
             return _ok(request, data)
 
     @router.post("/api/ops/knowledge/scenes/{scene_id}/assets/{asset_id}/sources")
-    async def add_asset_source(scene_id: str, asset_id: str, request: Request) -> JSONResponse:
+    async def add_asset_source(scene_id: str, asset_id: str, request: Request, knowledge_base_id: str = "") -> JSONResponse:
         body = await _json_body(request)
         tenant = platform_tenant()
         with _ops_db() as db:
