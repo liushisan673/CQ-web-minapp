@@ -480,7 +480,7 @@ export default function SceneExams({
     } finally {
       setPaperDetailLoading(false)
     }
-  }, [sceneId, activeBaseId, message])
+  }, [sceneId, activeBaseId, paperItems, paperDetail?.knowledge_base_id, message])
 
   // ------------------------------------------------------------ 试题详情
   const loadQuestionDetail = useCallback(async (questionId: string, open = true) => {
@@ -493,7 +493,7 @@ export default function SceneExams({
     } finally {
       setQuestionDetailLoading(false)
     }
-  }, [sceneId, activeBaseId, message])
+  }, [sceneId, activeBaseId, questionItems, questionDetail?.knowledge_base_id, message])
 
   // ------------------------------------------------------------ 试卷创建/编辑
   function openCreatePaper() {
