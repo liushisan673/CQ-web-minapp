@@ -1103,6 +1103,7 @@ def update_paper(
 ) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
     paper = _require_paper(db, tenant_id, scene_id, paper_id, knowledge_base_id)
+    require_writable_scope(db, tenant_id, scene_id, paper["knowledge_base_id"])
     if paper["status"] != "draft":
         raise O5Error("KNOWLEDGE_EXAM_IMMUTABLE", "仅草稿状态试卷可编辑（已提交审核/发布/归档不可修改）", 409)
     config = get_exam_config(db)
@@ -1652,6 +1653,7 @@ def update_question(
 ) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
     question = _require_question(db, tenant_id, scene_id, question_id, knowledge_base_id)
+    require_writable_scope(db, tenant_id, scene_id, question["knowledge_base_id"])
     if question["status"] != "draft":
         raise O5Error("KNOWLEDGE_EXAM_IMMUTABLE", "仅草稿状态试题可编辑（已提交审核/发布/归档不可修改）", 409)
     payload = dict(body) if isinstance(body, dict) else {}
