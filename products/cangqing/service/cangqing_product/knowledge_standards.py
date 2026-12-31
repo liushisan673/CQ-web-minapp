@@ -408,6 +408,17 @@ def _require_standard(
     return _standard_dict(rows[0])
 
 
+def _require_education_scene(db: Any, tenant_id: str, scene_id: str) -> dict[str, Any]:
+    scene = require_scene(db, tenant_id, scene_id)
+    if str(scene.get("scene_type") or "education") != "education":
+        raise O5Error(
+            "KNOWLEDGE_EDUCATION_FEATURE_DISABLED",
+            "标准知识仅在教育场景中启用",
+            409,
+        )
+    return scene
+
+
 def _standard_base_id(db: Any, tenant_id: str, scene_id: str, standard: dict[str, Any]) -> str:
     asset_id = str(standard.get("asset_id") or "")
     if standard.get("knowledge_base_id") is not None:
@@ -493,7 +504,7 @@ def _insert_standard_review(
 def create_standard(
     db: Any, tenant_id: str, scene_id: str, actor: str, body: dict[str, Any],
 ) -> dict[str, Any]:
-    require_scene(db, tenant_id, scene_id)
+    _require_education_scene(db, tenant_id, scene_id)
     standard_type = validate_standard_type(body.get("standard_type"))
     title = _text(body.get("title"), field="标准标题", max_len=200, required=True)
     summary = _text(body.get("summary") or body.get("description"), field="标准说明", max_len=2000)
@@ -693,7 +704,7 @@ def list_standards(
 def update_standard(
     db: Any, tenant_id: str, scene_id: str, standard_id: str, actor: str, body: dict[str, Any],
 ) -> dict[str, Any]:
-    require_scene(db, tenant_id, scene_id)
+    _require_education_scene(db, tenant_id, scene_id)
     std = _require_standard(db, tenant_id, scene_id, standard_id)
     standard_base_id = _standard_base_id(db, tenant_id, scene_id, std)
     require_writable_scope(db, tenant_id, scene_id, standard_base_id)
@@ -799,7 +810,7 @@ def update_standard(
 def standard_action(
     db: Any, tenant_id: str, scene_id: str, standard_id: str, actor: str, body: dict[str, Any],
 ) -> dict[str, Any]:
-    require_scene(db, tenant_id, scene_id)
+    _require_education_scene(db, tenant_id, scene_id)
     std = _require_standard(db, tenant_id, scene_id, standard_id)
     standard_base_id = _standard_base_id(db, tenant_id, scene_id, std)
     require_writable_scope(db, tenant_id, scene_id, standard_base_id)
@@ -895,6 +906,7 @@ def _new_standard_version(
     db: Any, tenant_id: str, scene_id: str, std: dict[str, Any], actor: str,
     body: dict[str, Any], reason: str, now: str,
 ) -> dict[str, Any]:
+    _require_education_scene(db, tenant_id, scene_id)
     standard_base_id = _standard_base_id(db, tenant_id, scene_id, std)
     require_writable_scope(db, tenant_id, scene_id, standard_base_id)
     document_id = str(body.get("document_id") or std["document_id"] or "").strip()
