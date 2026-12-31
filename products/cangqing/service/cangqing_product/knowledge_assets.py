@@ -728,8 +728,12 @@ def create_asset_manual(
     description = str(body.get("description") or "")[:2000]
     metadata = body.get("metadata") if isinstance(body.get("metadata"), dict) else {}
     status = str(body.get("status") or "draft").strip()
-    if status not in ASSET_STATUSES:
-        raise O5Error("KNOWLEDGE_INVALID_INPUT", "未知资产状态", 422)
+    if status != "draft":
+        raise O5Error(
+            "KNOWLEDGE_ASSET_STATUS_MANAGED",
+            "新建知识资产必须从草稿开始，并通过审核流程发布",
+            409,
+        )
     asset_id = new_id()
     now = _now()
     knowledge_base_id = str(body.get("knowledge_base_id") or "").strip()
@@ -1015,18 +1019,22 @@ def update_asset(
         candidate = str(body.get("status") or "").strip()
         if candidate not in ASSET_STATUSES:
             raise O5Error("KNOWLEDGE_INVALID_INPUT", "未知资产状态", 422)
-        if asset["asset_type"] == "document" and candidate != asset["status"]:
+        if candidate != asset["status"]:
             raise O5Error(
                 "KNOWLEDGE_ASSET_STATUS_MANAGED",
-                "文档资产状态由文档加工流水线管理，不支持手工修改；可通过审核记录留痕",
+                "资产状态必须通过提交审核、审核通过、发布或归档操作变更",
                 409,
             )
-        status = candidate
     if "review_status" in body:
         candidate = str(body.get("review_status") or "").strip()
         if candidate not in REVIEW_STATUSES:
             raise O5Error("KNOWLEDGE_INVALID_INPUT", "未知审核状态", 422)
-        review_status = candidate
+        if candidate != asset["review_status"]:
+            raise O5Error(
+                "KNOWLEDGE_ASSET_REVIEW_MANAGED",
+                "审核状态必须通过审核流程操作变更",
+                409,
+            )
     now = _now()
     db.execute(
         "UPDATE knowledge_asset SET title = ?, description = ?, metadata = ?, status = ?, "
@@ -1063,18 +1071,20 @@ def add_asset_review(
     if action == "submit_review":
         if is_doc and asset["status"] != "ready":
             raise O5Error("KNOWLEDGE_DOCUMENT_NOT_READY", "文档加工与索引完成后才能提交审核", 409)
+        if new_status not in ("draft", "ready"):
+            raise O5Error("KNOWLEDGE_REVIEW_STATE_INVALID", "当前资产状态不能提交审核", 409)
         new_review = "pending"
         new_status = "pending_review"
     elif action == "approve":
-        if is_doc and (asset["status"] != "pending_review" or asset["review_status"] != "pending"):
-            raise O5Error("KNOWLEDGE_REVIEW_STATE_INVALID", "文档必须先提交审核才能审核通过", 409)
+        if new_status != "pending_review" or new_review != "pending":
+            raise O5Error("KNOWLEDGE_REVIEW_STATE_INVALID", "资产必须先提交审核才能审核通过", 409)
         new_review = "approved"
-        if new_status in ("draft", "pending_review"):
-            new_status = "ready"
+        new_status = "ready"
     elif action == "reject":
+        if new_status != "pending_review" or new_review != "pending":
+            raise O5Error("KNOWLEDGE_REVIEW_STATE_INVALID", "资产必须处于待审核状态才能驳回", 409)
         new_review = "rejected"
-        if new_status == "pending_review":
-            new_status = "ready" if is_doc else "draft"
+        new_status = "ready" if is_doc else "draft"
     elif action == "publish":
         if new_review != "approved":
             raise O5Error("KNOWLEDGE_ASSET_REVIEW_REQUIRED", "需先审核通过后才能发布", 409)
