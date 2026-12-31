@@ -26,6 +26,7 @@ from cangqing_product.knowledge_scenes import (
     loads,
     new_id,
     require_scene,
+    require_writable_scope,
 )
 
 logger = logging.getLogger("cangqing_product.knowledge_standards")
@@ -404,19 +405,31 @@ def _require_standard(
     return _standard_dict(rows[0])
 
 
+def _standard_base_id(db: Any, tenant_id: str, scene_id: str, standard: dict[str, Any]) -> str:
+    asset_id = str(standard.get("asset_id") or "")
+    rows = db.query(
+        "SELECT knowledge_base_id FROM knowledge_asset "
+        "WHERE id = ? AND tenant_id = ? AND scene_id = ? AND asset_type = 'standard'",
+        (asset_id, tenant_id, scene_id),
+    )
+    if not rows:
+        raise O5Error("KNOWLEDGE_STANDARD_ASSET_NOT_FOUND", "标准知识资产不存在", 404)
+    return str(rows[0][0] or "")
+
+
 def _create_standard_asset(
     db: Any, tenant_id: str, scene_id: str, actor: str, standard_id: str,
     *, title: str, summary: str, standard_type: str, document_id: str,
-    doc_version_id: str, now: str,
+    doc_version_id: str, knowledge_base_id: str, now: str,
 ) -> str:
     asset_id = new_id()
     db.execute(
         "INSERT INTO knowledge_asset "
-        "(id, tenant_id, scene_id, asset_type, source_type, source_ref_type, source_ref_id, "
+        "(id, tenant_id, scene_id, knowledge_base_id, asset_type, source_type, source_ref_type, source_ref_id, "
         "title, description, status, review_status, version, metadata, created_by, updated_by, "
-        "created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (
-            asset_id, tenant_id, scene_id, "standard", "document", "standard", standard_id,
+            asset_id, tenant_id, scene_id, knowledge_base_id, "standard", "document", "standard", standard_id,
             title, summary, "draft", "none", 1,
             dumps({"standard_type": standard_type, "document_id": document_id}),
             actor[:128], actor[:128], now, now,
@@ -480,6 +493,7 @@ def create_standard(
     summary = _text(body.get("summary") or body.get("description"), field="标准说明", max_len=2000)
     document_id = _text(body.get("document_id"), field="document_id", max_len=128, required=True)
     doc = _require_scene_document(db, tenant_id, scene_id, document_id)
+    require_writable_scope(db, tenant_id, scene_id, doc["knowledge_base_id"])
     scope = validate_scope(body.get("scope"))
     eff_from, eff_to = validate_effective_window(body.get("effective_from"), body.get("effective_to"))
     metadata = body.get("metadata") if isinstance(body.get("metadata"), dict) else {}
@@ -494,7 +508,8 @@ def create_standard(
         asset_id = _create_standard_asset(
             db, tenant_id, scene_id, actor, standard_id,
             title=title, summary=summary, standard_type=standard_type,
-            document_id=document_id, doc_version_id=doc.get("current_version_id") or "", now=now,
+            document_id=document_id, doc_version_id=doc.get("current_version_id") or "",
+            knowledge_base_id=doc["knowledge_base_id"], now=now,
         )
         db.execute(
             "INSERT INTO knowledge_standard "
@@ -674,6 +689,8 @@ def update_standard(
 ) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
     std = _require_standard(db, tenant_id, scene_id, standard_id)
+    standard_base_id = _standard_base_id(db, tenant_id, scene_id, std)
+    require_writable_scope(db, tenant_id, scene_id, standard_base_id)
     if std["status"] != "draft":
         raise O5Error(
             "KNOWLEDGE_STANDARD_IMMUTABLE",
@@ -710,6 +727,8 @@ def update_standard(
         raise O5Error("KNOWLEDGE_INVALID_INPUT", "document_id 不能为空", 422)
     doc_changed = document_id != std["document_id"]
     doc = _require_scene_document(db, tenant_id, scene_id, document_id)
+    if doc["knowledge_base_id"] != standard_base_id:
+        raise O5Error("KNOWLEDGE_ASSET_SCOPE_MISMATCH", "标准与关联文档必须属于同一个知识库", 409)
     if doc_changed:
         try:
             assets_mod.sync_document_asset(db, tenant_id, scene_id, document_id, actor=actor)
@@ -732,7 +751,7 @@ def update_standard(
             (
                 title, summary,
                 dumps({"standard_type": standard_type, "document_id": document_id}),
-                actor[:128], now, std["asset_id"], tenant_id, scene_id,
+                actor[:128], now, std["asset_id"], tenant_id, scene_id, standard_base_id,
             ),
         )
         if doc_changed and std["asset_id"]:
@@ -756,6 +775,8 @@ def standard_action(
 ) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
     std = _require_standard(db, tenant_id, scene_id, standard_id)
+    standard_base_id = _standard_base_id(db, tenant_id, scene_id, std)
+    require_writable_scope(db, tenant_id, scene_id, standard_base_id)
     action = str(body.get("action") or "").strip().lower()
     if action not in STANDARD_ACTIONS:
         raise O5Error(
@@ -810,8 +831,8 @@ def standard_action(
         if std["asset_id"]:
             db.execute(
                 "UPDATE knowledge_asset SET status = ?, review_status = ?, updated_by = ?, updated_at = ? "
-                "WHERE id = ? AND tenant_id = ? AND scene_id = ?",
-                (new_status, new_review, actor[:128], now, std["asset_id"], tenant_id, scene_id),
+                "WHERE id = ? AND tenant_id = ? AND scene_id = ? AND knowledge_base_id = ?",
+                (new_status, new_review, actor[:128], now, std["asset_id"], tenant_id, scene_id, standard_base_id),
             )
             if action == "publish":
                 # 同一版本谱系下其他已发布版本自动归档，保证同时只有一个生效发布版本
@@ -848,8 +869,12 @@ def _new_standard_version(
     db: Any, tenant_id: str, scene_id: str, std: dict[str, Any], actor: str,
     body: dict[str, Any], reason: str, now: str,
 ) -> dict[str, Any]:
+    standard_base_id = _standard_base_id(db, tenant_id, scene_id, std)
+    require_writable_scope(db, tenant_id, scene_id, standard_base_id)
     document_id = str(body.get("document_id") or std["document_id"] or "").strip()
     doc = _require_scene_document(db, tenant_id, scene_id, document_id)
+    if doc["knowledge_base_id"] != standard_base_id:
+        raise O5Error("KNOWLEDGE_ASSET_SCOPE_MISMATCH", "标准新版本必须沿用同一个知识库", 409)
     try:
         assets_mod.sync_document_asset(db, tenant_id, scene_id, document_id, actor=actor)
     except Exception:  # noqa: BLE001
@@ -875,7 +900,8 @@ def _new_standard_version(
         asset_id = _create_standard_asset(
             db, tenant_id, scene_id, actor, new_id_value,
             title=title, summary=summary, standard_type=std["standard_type"],
-            document_id=document_id, doc_version_id=doc.get("current_version_id") or "", now=now,
+            document_id=document_id, doc_version_id=doc.get("current_version_id") or "",
+            knowledge_base_id=standard_base_id, now=now,
         )
         db.execute(
             "INSERT INTO knowledge_standard "
