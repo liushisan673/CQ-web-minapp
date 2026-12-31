@@ -75,7 +75,7 @@ def create_ops_exams_router() -> APIRouter:
         scene_id: str, request: Request,
         q: str = "", year: str = "", region: str = "", exam_type: str = "",
         subject: str = "", stage: str = "", grade: str = "", status: str = "",
-        review_status: str = "", limit: str = "20", offset: str = "0",
+        review_status: str = "", knowledge_base_id: str = "", limit: str = "20", offset: str = "0",
     ) -> JSONResponse:
         tenant = platform_tenant()
         with _ops_db() as db:
@@ -83,16 +83,16 @@ def create_ops_exams_router() -> APIRouter:
             items, page = exams_mod.list_papers(
                 db, tenant, scene_id, q=q, year=year, region=region,
                 exam_type=exam_type, subject=subject, stage=stage, grade=grade,
-                status=status, review_status=review_status, limit=limit, offset=offset,
+                status=status, review_status=review_status, knowledge_base_id=knowledge_base_id, limit=limit, offset=offset,
             )
             return _page(request, items, page)
 
     @router.get("/api/ops/knowledge/scenes/{scene_id}/papers/facets")
-    async def paper_facets(scene_id: str, request: Request) -> JSONResponse:
+    async def paper_facets(scene_id: str, request: Request, knowledge_base_id: str = "") -> JSONResponse:
         tenant = platform_tenant()
         with _ops_db() as db:
             _auth(db, request, "ops.knowledge.read")
-            return _ok(request, exams_mod.get_paper_facets(db, tenant, scene_id))
+            return _ok(request, exams_mod.get_paper_facets(db, tenant, scene_id, knowledge_base_id))
 
     @router.post("/api/ops/knowledge/scenes/{scene_id}/papers")
     async def create_paper(scene_id: str, request: Request) -> JSONResponse:
@@ -113,23 +113,23 @@ def create_ops_exams_router() -> APIRouter:
             return _ok(request, data)
 
     @router.get("/api/ops/knowledge/scenes/{scene_id}/papers/{paper_id}")
-    async def get_paper(scene_id: str, paper_id: str, request: Request) -> JSONResponse:
+    async def get_paper(scene_id: str, paper_id: str, request: Request, knowledge_base_id: str = "") -> JSONResponse:
         tenant = platform_tenant()
         with _ops_db() as db:
             _auth(db, request, "ops.knowledge.read")
-            return _ok(request, exams_mod.get_paper_detail(db, tenant, scene_id, paper_id))
+            return _ok(request, exams_mod.get_paper_detail(db, tenant, scene_id, paper_id, knowledge_base_id))
 
     @router.patch("/api/ops/knowledge/scenes/{scene_id}/papers/{paper_id}")
     async def update_paper(
-        scene_id: str, paper_id: str, request: Request,
+        scene_id: str, paper_id: str, request: Request, knowledge_base_id: str = "",
     ) -> JSONResponse:
         body = await _json_body(request)
         tenant = platform_tenant()
         with _ops_db() as db:
             context, _reason = _auth(db, request, "ops.knowledge.manage")
-            before = exams_mod.get_paper_detail(db, tenant, scene_id, paper_id)
+            before = exams_mod.get_paper_detail(db, tenant, scene_id, paper_id, knowledge_base_id)
             data = exams_mod.update_paper(
-                db, tenant, scene_id, paper_id, _actor(context), body,
+                db, tenant, scene_id, paper_id, _actor(context), body, knowledge_base_id,
             )
             _audit_ok(
                 db, request, context, action="knowledge.exam.paper.update",
@@ -150,6 +150,7 @@ def create_ops_exams_router() -> APIRouter:
     @router.post("/api/ops/knowledge/scenes/{scene_id}/papers/{paper_id}/file")
     async def upload_paper_file(
         scene_id: str, paper_id: str, request: Request, file: UploadFile = File(...),
+        knowledge_base_id: str = Form(""),
     ) -> JSONResponse:
         tenant = platform_tenant()
         with _ops_db() as db:
@@ -159,7 +160,7 @@ def create_ops_exams_router() -> APIRouter:
             raw = await file.read(max_bytes + 1)
             data = exams_mod.upload_paper_file(
                 db, tenant, scene_id, paper_id, _actor(context),
-                raw=raw, file_name=file.filename or "",
+                raw=raw, file_name=file.filename or "", knowledge_base_id=knowledge_base_id,
             )
             _audit_ok(
                 db, request, context, action="knowledge.exam.paper.upload_file",
@@ -174,13 +175,13 @@ def create_ops_exams_router() -> APIRouter:
 
     @router.get("/api/ops/knowledge/scenes/{scene_id}/papers/{paper_id}/file")
     async def download_paper_file(
-        scene_id: str, paper_id: str, request: Request,
+        scene_id: str, paper_id: str, request: Request, knowledge_base_id: str = "",
     ) -> StreamingResponse:
         tenant = platform_tenant()
         with _ops_db() as db:
             _auth(db, request, "ops.knowledge.read")
             stream, file_name, mime, _size = exams_mod.paper_file_stream(
-                db, tenant, scene_id, paper_id,
+                db, tenant, scene_id, paper_id, knowledge_base_id,
             )
         encoded = quote(file_name)
         ascii_name = "".join(
@@ -198,7 +199,7 @@ def create_ops_exams_router() -> APIRouter:
 
     @router.post("/api/ops/knowledge/scenes/{scene_id}/papers/{paper_id}/actions")
     async def paper_action(
-        scene_id: str, paper_id: str, request: Request,
+        scene_id: str, paper_id: str, request: Request, knowledge_base_id: str = "",
     ) -> JSONResponse:
         body = await _json_body(request)
         action = str(body.get("action") or "").strip().lower()
@@ -211,7 +212,7 @@ def create_ops_exams_router() -> APIRouter:
             if not str(body.get("reason") or "").strip():
                 body = {**body, "reason": reason}
             data = exams_mod.paper_action(
-                db, tenant, scene_id, paper_id, _actor(context), body,
+                db, tenant, scene_id, paper_id, _actor(context), body, knowledge_base_id,
             )
             _audit_ok(
                 db, request, context, action=f"knowledge.exam.paper.{action}",
@@ -222,12 +223,12 @@ def create_ops_exams_router() -> APIRouter:
 
     @router.post("/api/ops/knowledge/scenes/{scene_id}/papers/{paper_id}/auto-extract")
     async def auto_extract_paper(
-        scene_id: str, paper_id: str, request: Request,
+        scene_id: str, paper_id: str, request: Request, knowledge_base_id: str = "",
     ) -> JSONResponse:
         tenant = platform_tenant()
         with _ops_db() as db:
             _auth(db, request, "ops.knowledge.manage")
-            return _ok(request, exams_mod.auto_extract_paper(db, tenant, scene_id, paper_id))
+            return _ok(request, exams_mod.auto_extract_paper(db, tenant, scene_id, paper_id, knowledge_base_id))
 
     # ============================================================ 试题
     @router.get("/api/ops/knowledge/scenes/{scene_id}/questions")
@@ -235,7 +236,7 @@ def create_ops_exams_router() -> APIRouter:
         scene_id: str, request: Request,
         q: str = "", paper_id: str = "", standalone: str = "",
         question_type: str = "", difficulty: str = "", status: str = "",
-        review_status: str = "", knowledge_point: str = "",
+        review_status: str = "", knowledge_point: str = "", knowledge_base_id: str = "",
         limit: str = "20", offset: str = "0",
     ) -> JSONResponse:
         tenant = platform_tenant()
@@ -246,7 +247,7 @@ def create_ops_exams_router() -> APIRouter:
                 standalone=str(standalone or "").strip().lower() in ("1", "true", "yes"),
                 question_type=question_type, difficulty=difficulty, status=status,
                 review_status=review_status, knowledge_point=knowledge_point,
-                limit=limit, offset=offset,
+                knowledge_base_id=knowledge_base_id, limit=limit, offset=offset,
             )
             return _page(request, items, page)
 
@@ -295,26 +296,26 @@ def create_ops_exams_router() -> APIRouter:
 
     @router.get("/api/ops/knowledge/scenes/{scene_id}/questions/{question_id}")
     async def get_question(
-        scene_id: str, question_id: str, request: Request,
+        scene_id: str, question_id: str, request: Request, knowledge_base_id: str = "",
     ) -> JSONResponse:
         tenant = platform_tenant()
         with _ops_db() as db:
             _auth(db, request, "ops.knowledge.read")
             return _ok(
-                request, exams_mod.get_question_detail(db, tenant, scene_id, question_id),
+                request, exams_mod.get_question_detail(db, tenant, scene_id, question_id, knowledge_base_id),
             )
 
     @router.patch("/api/ops/knowledge/scenes/{scene_id}/questions/{question_id}")
     async def update_question(
-        scene_id: str, question_id: str, request: Request,
+        scene_id: str, question_id: str, request: Request, knowledge_base_id: str = "",
     ) -> JSONResponse:
         body = await _json_body(request)
         tenant = platform_tenant()
         with _ops_db() as db:
             context, _reason = _auth(db, request, "ops.knowledge.manage")
-            before = exams_mod.get_question_detail(db, tenant, scene_id, question_id)
+            before = exams_mod.get_question_detail(db, tenant, scene_id, question_id, knowledge_base_id)
             data = exams_mod.update_question(
-                db, tenant, scene_id, question_id, _actor(context), body,
+                db, tenant, scene_id, question_id, _actor(context), body, knowledge_base_id,
             )
             _audit_ok(
                 db, request, context, action="knowledge.exam.question.update",
@@ -336,7 +337,7 @@ def create_ops_exams_router() -> APIRouter:
 
     @router.post("/api/ops/knowledge/scenes/{scene_id}/questions/{question_id}/actions")
     async def question_action(
-        scene_id: str, question_id: str, request: Request,
+        scene_id: str, question_id: str, request: Request, knowledge_base_id: str = "",
     ) -> JSONResponse:
         body = await _json_body(request)
         action = str(body.get("action") or "").strip().lower()
@@ -349,7 +350,7 @@ def create_ops_exams_router() -> APIRouter:
             if not str(body.get("reason") or "").strip():
                 body = {**body, "reason": reason}
             data = exams_mod.question_action(
-                db, tenant, scene_id, question_id, _actor(context), body,
+                db, tenant, scene_id, question_id, _actor(context), body, knowledge_base_id,
             )
             _audit_ok(
                 db, request, context, action=f"knowledge.exam.question.{action}",
