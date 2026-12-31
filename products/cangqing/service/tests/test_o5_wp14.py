@@ -103,7 +103,7 @@ def test_wp14_migration_upload_dedupe_metadata_lifecycle_and_isolation(env):
     db, _store, _tmp = env
     from cangqing_product.runtime.storage import db as db_mod
 
-    assert db_mod.CURRENT_VERSION == "092"
+    assert db_mod.CURRENT_VERSION == "093"
     assert "knowledge_image_asset" in db_mod.TABLES
     scene, _base = _scene_base(db, key="s-wp14-up", name="上传场景")
     raw = _png("#3366cc", (64, 48))
