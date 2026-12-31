@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Alert,
   App,
-  AutoComplete,
   Button,
   Card,
   Collapse,
@@ -2099,16 +2098,6 @@ function EmbeddingSettingsCard() {
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [form] = Form.useForm<{
-    embedding_provider: string
-    embedding_model: string
-    embedding_model_dir?: string
-    embedding_base_url?: string
-    embedding_timeout?: number
-    embedding_max_tokens?: number
-    embedding_dimension?: number
-    embedding_pooling?: string
-    embedding_query_prefix?: string
-    embedding_model_version?: string
     max_pdf_pages?: number
     max_chunks_per_doc?: number
     parse_concurrency?: number
@@ -2131,16 +2120,6 @@ function EmbeddingSettingsCard() {
       const emb = data.embedding
       const parsing = data.parsing
       form.setFieldsValue({
-        embedding_provider: emb.provider,
-        embedding_model: emb.model,
-        embedding_model_dir: emb.model_dir,
-        embedding_base_url: emb.base_url,
-        embedding_timeout: emb.timeout,
-        embedding_max_tokens: emb.max_tokens,
-        embedding_dimension: emb.dimension,
-        embedding_pooling: emb.pooling,
-        embedding_query_prefix: emb.query_prefix,
-        embedding_model_version: emb.model_version,
         ...(parsing ? {
           max_pdf_pages: parsing.max_pdf_pages,
           max_chunks_per_doc: parsing.max_chunks_per_doc,
@@ -2169,12 +2148,6 @@ function EmbeddingSettingsCard() {
 
   if (!canManage) return null
 
-  const presets = config?.embedding.model_presets ?? []
-  const modelOptions = presets.map((p) => ({
-    value: String(p.id),
-    label: `${String(p.display_name ?? p.id)}${p.dimension ? ` · ${String(p.dimension)} 维` : ''}`,
-  }))
-
   async function handleSave() {
     let values
     try {
@@ -2184,7 +2157,17 @@ function EmbeddingSettingsCard() {
     }
     setSaving(true)
     try {
-      const updated = await knowledgeApi.putEmbeddingConfig(values as Record<string, unknown>)
+      const updated = await knowledgeApi.putEmbeddingConfig({
+        ...(values as Record<string, unknown>),
+        embedding_provider: 'local_onnx',
+        embedding_model: 'BAAI/bge-small-zh-v1.5',
+        embedding_model_dir: '',
+        embedding_max_tokens: 512,
+        embedding_dimension: 512,
+        embedding_pooling: 'cls',
+        embedding_query_prefix: '',
+        embedding_model_version: 'BAAI/bge-small-zh-v1.5',
+      })
       setConfig(updated)
       message.success('Embedding/解析配置已更新；如更换模型或维度，请到各知识库执行「重建索引」（切换成功后会清理旧索引）')
     } catch (err) {
@@ -2225,59 +2208,16 @@ function EmbeddingSettingsCard() {
             ]}
           />
         )}
-        <Alert
-          type="info"
-          showIcon
-          title="本地嵌入模型已统一为 BGE small zh v1.5（512 维）"
-          description="MiniLM 模型文件和本地模型预设已移除。历史 384 维配置会自动归一为 BGE；原有向量索引需通过知识库重建完成模型空间切换，不能与新向量混用。"
+        <Descriptions
+          size="small"
+          column={3}
+          items={[
+            { key: 'model', label: '固定模型', children: <span className="cq-ops-code">BAAI/bge-small-zh-v1.5</span> },
+            { key: 'dimension', label: '向量维度', children: '512' },
+            { key: 'runtime', label: '运行方式', children: '本地 ONNX · CLS 池化' },
+          ]}
         />
         <Form form={form} layout="vertical">
-          <div className="cq-ops-form-grid">
-            <Form.Item name="embedding_provider" label="Embedding Provider" rules={[{ required: true, message: '请选择 Provider' }]}>
-              <Select options={(config?.embedding.providers ?? []).map((p) => ({ value: p.id, label: p.name }))} />
-            </Form.Item>
-            <Form.Item name="embedding_model" label="模型名称" rules={[{ required: true, message: '请输入模型名称' }]}>
-              <AutoComplete
-                options={modelOptions}
-                placeholder="例如 BAAI/bge-small-zh-v1.5"
-                filterOption={(input, option) => String(option?.value ?? '').toLowerCase().includes(input.toLowerCase())}
-              />
-            </Form.Item>
-          </div>
-          <div className="cq-ops-form-grid">
-            <Form.Item name="embedding_dimension" label="向量维度（0=按预设/自动）">
-              <InputNumber min={0} max={16384} style={{ width: '100%' }} />
-            </Form.Item>
-            <Form.Item name="embedding_pooling" label="池化方式">
-              <Select options={[
-                { value: '', label: '按模型预设' },
-                { value: 'mean', label: 'mean（均值池化）' },
-                { value: 'cls', label: 'cls（[CLS] 池化，BGE 常用）' },
-              ]} />
-            </Form.Item>
-            <Form.Item name="embedding_max_tokens" label="最大 Token">
-              <InputNumber min={16} max={8192} style={{ width: '100%' }} />
-            </Form.Item>
-          </div>
-          <div className="cq-ops-form-grid">
-            <Form.Item name="embedding_model_dir" label="本地模型目录（可选）">
-              <Input placeholder="留空使用 deploy/models/<model>/onnx" />
-            </Form.Item>
-            <Form.Item name="embedding_base_url" label="Ollama 地址（provider=ollama 时）">
-              <Input placeholder="http://localhost:11434" />
-            </Form.Item>
-            <Form.Item name="embedding_timeout" label="超时（秒）">
-              <InputNumber min={3} max={120} style={{ width: '100%' }} />
-            </Form.Item>
-          </div>
-          <div className="cq-ops-form-grid">
-            <Form.Item name="embedding_query_prefix" label="Query 前缀（检索向量专用，可留空）">
-              <Input placeholder="例如 BGE 中文检索指令" />
-            </Form.Item>
-            <Form.Item name="embedding_model_version" label="模型版本标识">
-              <Input placeholder="例如 bge-small-zh-v1.5" />
-            </Form.Item>
-          </div>
           <Alert
             type="info"
             showIcon

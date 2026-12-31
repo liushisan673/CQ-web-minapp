@@ -66,8 +66,6 @@ export type EmbeddingConfigResponse = {
   embedding: {
     provider: string
     model: string
-    base_url: string
-    timeout: number
     model_dir: string
     max_tokens: number
     dimension: number
