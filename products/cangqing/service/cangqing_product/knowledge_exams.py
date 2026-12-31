@@ -32,6 +32,7 @@ from cangqing_product.knowledge_scenes import (
     new_id,
     require_scene,
     require_base,
+    require_writable_scope,
 )
 from cangqing_product.knowledge_storage import (
     KnowledgeStorageError,
@@ -1088,7 +1089,7 @@ def create_paper(
     base_id = str((body or {}).get("knowledge_base_id") or "").strip()
     if not base_id:
         raise O5Error("KNOWLEDGE_BASE_REQUIRED", "新建试卷必须选择知识库", 422)
-    require_base(db, tenant_id, scene_id, base_id)
+    require_writable_scope(db, tenant_id, scene_id, base_id)
     fields = _parse_paper_payload(body, config)
     fields["knowledge_base_id"] = base_id
     with db.transaction():
@@ -1625,7 +1626,7 @@ def create_question(
         base_id = requested_base_id
     if not base_id:
         raise O5Error("KNOWLEDGE_BASE_REQUIRED", "新建试题必须选择知识库", 422)
-    require_base(db, tenant_id, scene_id, base_id)
+    require_writable_scope(db, tenant_id, scene_id, base_id)
     payload["knowledge_base_id"] = base_id
     config = get_exam_config(db)
     default_version = paper["source_version_id"] if paper_id else ""
@@ -1712,7 +1713,7 @@ def import_questions_json(
         base_id = str(body.get("knowledge_base_id") or "").strip()
     if not base_id:
         raise O5Error("KNOWLEDGE_BASE_REQUIRED", "导入试题必须选择知识库", 422)
-    require_base(db, tenant_id, scene_id, base_id)
+    require_writable_scope(db, tenant_id, scene_id, base_id)
     mode = str(body.get("mode") or "skip_existing").strip().lower()
     if mode not in IMPORT_MODES:
         raise _invalid(f"mode 仅支持 {'/'.join(IMPORT_MODES)}", "mode")

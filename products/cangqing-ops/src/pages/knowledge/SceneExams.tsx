@@ -1055,7 +1055,7 @@ export default function SceneExams({
         <Card
           title="试卷目录"
           size="small"
-          extra={<Button size="small" icon={<SettingOutlined />} onClick={openConfig}>考试配置</Button>}
+          extra={canManage ? <Button size="small" icon={<SettingOutlined />} onClick={openConfig}>考试配置</Button> : null}
         >
           <div className="cq-ops-stack-tight">
             <Button
