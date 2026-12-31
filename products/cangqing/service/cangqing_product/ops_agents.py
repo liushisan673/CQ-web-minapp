@@ -281,16 +281,6 @@ def create_ops_agents_router(
             action="ops.knowledge.agent_list",
             target_type="ops_knowledge",
         )
-        _ensure_agent_metadata_from_response(response)
-        account, _account_error = _require_ops(request, 'ops.knowledge.read')
-        actor = str(account['username']) if account is not None else 'ops-o5-sync'
-        try:
-            payload = json.loads(response.body or b'{}')
-            for item in payload.get('items', []) if isinstance(payload, dict) else []:
-                if isinstance(item, dict):
-                    await _ensure_pack_knowledge_folder(str(item.get('employee_id') or ''), actor)
-        except (ValueError, TypeError):
-            pass
         return response
 
     # ------------------------------------------------------- 智能体（员工）
@@ -318,7 +308,7 @@ def create_ops_agents_router(
 
     @router.post("/api/ops/agents/import")
     async def import_agent(request: Request) -> Response:
-        return await _forward(
+        response = await _forward(
             request,
             "POST",
             "/employees/import",
@@ -326,10 +316,21 @@ def create_ops_agents_router(
             action="ops.agent.import_pack",
             target_type="ops_agent",
         )
+        _ensure_agent_metadata_from_response(response)
+        if response.status_code < 400:
+            account, _error = _require_ops(request, 'ops.agent.manage')
+            actor = str(account['username']) if account is not None else 'ops-agent-import'
+            try:
+                payload = json.loads(response.body or b'{}')
+                employee = payload.get('employee', {}) if isinstance(payload, dict) else {}
+                await _ensure_pack_knowledge_folder(str(employee.get('employee_id') or ''), actor)
+            except (ValueError, TypeError):
+                pass
+        return response
 
     @router.post("/api/ops/agents/import-demo")
     async def import_demo_agent(request: Request) -> Response:
-        return await _forward(
+        response = await _forward(
             request,
             "POST",
             "/employees/import-demo",
@@ -337,6 +338,17 @@ def create_ops_agents_router(
             action="ops.agent.import_demo",
             target_type="ops_agent",
         )
+        _ensure_agent_metadata_from_response(response)
+        if response.status_code < 400:
+            account, _error = _require_ops(request, 'ops.agent.manage')
+            actor = str(account['username']) if account is not None else 'ops-agent-import'
+            try:
+                payload = json.loads(response.body or b'{}')
+                employee = payload.get('employee', {}) if isinstance(payload, dict) else {}
+                await _ensure_pack_knowledge_folder(str(employee.get('employee_id') or ''), actor)
+            except (ValueError, TypeError):
+                pass
+        return response
 
     @router.get("/api/ops/agents/{employee_id}/knowledge-sources")
     async def get_agent_knowledge_sources(request: Request, employee_id: str) -> Response:
