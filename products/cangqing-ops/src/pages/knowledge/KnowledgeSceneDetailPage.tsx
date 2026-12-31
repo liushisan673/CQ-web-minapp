@@ -47,18 +47,20 @@ import EmptyState from '../../components/common/EmptyState'
 import ErrorState from '../../components/common/ErrorState'
 import SensitiveAction from '../../components/sensitive/SensitiveAction'
 import SceneAssets from './SceneAssets'
+import SceneStandards from './SceneStandards'
 import SceneGraph from './SceneGraph'
 import SceneAssetQuality from './SceneAssetQuality'
 import SceneQualityBoard from './SceneQualityBoard'
 import { navigate } from '../../router/hash'
 import { formatDateTime } from '../../utils/format'
 
-type SectionKey = 'overview' | 'bases' | 'assets' | 'graph' | 'jobs' | 'retrieval-test' | 'agents' | 'settings' | 'quality'
+type SectionKey = 'overview' | 'bases' | 'assets' | 'standards' | 'graph' | 'jobs' | 'retrieval-test' | 'agents' | 'settings' | 'quality'
 
 const SECTIONS: Array<{ key: SectionKey; label: string }> = [
   { key: 'overview', label: '概览' },
   { key: 'bases', label: '知识库' },
-  { key: 'assets', label: '资产库' },
+  { key: 'assets', label: '内容管理' },
+  { key: 'standards', label: '标准知识' },
   { key: 'graph', label: '知识图谱' },
   { key: 'jobs', label: '加工任务' },
   { key: 'retrieval-test', label: '检索测试' },
@@ -258,7 +260,7 @@ export default function KnowledgeSceneDetailPage({ sceneId, baseId, section }: P
         const sectionGroups: Array<{ key: string; label: string; sections: SectionKey[] }> = [
           { key: 'workbench', label: '工作台', sections: ['overview'] },
           { key: 'knowledge', label: '知识库', sections: ['bases'] },
-          { key: 'assets', label: '内容管理', sections: ['assets'] },
+          { key: 'assets', label: '内容管理', sections: ['assets', 'standards'] },
           { key: 'graph', label: '知识图谱', sections: ['graph'] },
           { key: 'applications', label: '知识应用', sections: ['retrieval-test', 'agents'] },
           { key: 'governance', label: '运行治理', sections: ['jobs', 'settings', 'quality'] },
@@ -301,6 +303,7 @@ export default function KnowledgeSceneDetailPage({ sceneId, baseId, section }: P
         <SceneBases scene={scene} bases={bases} baseId={baseId} reloadAll={refresh} reloadBases={refresh} />
       )}
       {sectionKey === 'assets' && <SceneAssets sceneId={sceneId} bases={bases} />}
+      {sectionKey === 'standards' && <SceneStandards sceneId={sceneId} />}
       {sectionKey === 'graph' && <SceneGraph sceneId={sceneId} bases={bases} />}
       {sectionKey === 'jobs' && <SceneJobs sceneId={sceneId} bases={bases} />}
       {sectionKey === 'retrieval-test' && <SceneRetrievalTest scene={scene} bases={bases} />}
