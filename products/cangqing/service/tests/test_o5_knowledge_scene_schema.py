@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import pytest
 
+from cangqing_product.runtime.kernel.runner.builtin_tools import _kb_scope_employee_ids
 from cangqing_product.runtime.storage.db import Database
+from cangqing_product.runtime.storage.tenant import tenant_scope
 
 
 def test_o5_scene_schema_supports_scene_base_and_agent_bindings(tmp_path, monkeypatch):
@@ -22,7 +24,7 @@ def test_o5_scene_schema_supports_scene_base_and_agent_bindings(tmp_path, monkey
             "INSERT INTO o5_knowledge_base "
             "(knowledge_base_id,tenant_id,name,description,storage_scope,owner_employee_id,status,created_by,created_at,updated_at) "
             "VALUES (?,?,?,?,?,?,?,?,?,?)",
-            ("kb-1", "tenant-a", "数学标准知识", "", "employee_legacy", "agent-1", "active", "tester", "now", "now"),
+            ("kb-1", "tenant-a", "数学标准知识", "", "employee_legacy", "agent-owner", "active", "tester", "now", "now"),
         )
         db.execute(
             "INSERT INTO o5_scene_knowledge_base(tenant_id,scene_id,knowledge_base_id,created_at) "
@@ -45,12 +47,26 @@ def test_o5_scene_schema_supports_scene_base_and_agent_bindings(tmp_path, monkey
             ("tenant-a", "scene-1"),
         )
         assert rows == [("初中数学", "数学标准知识", "scene")]
+        with tenant_scope("tenant-a"):
+            # 草稿场景不授权检索，scene 模式不会静默回退到 agent 自身知识库。
+            assert _kb_scope_employee_ids(db, "agent-1") == []
+            db.execute(
+                "UPDATE o5_knowledge_scene SET status='active' WHERE tenant_id=? AND scene_id=?",
+                ("tenant-a", "scene-1"),
+            )
+            assert _kb_scope_employee_ids(db, "agent-1") == ["agent-owner"]
+            db.execute(
+                "UPDATE o5_scene_agent_binding SET knowledge_access_mode='hybrid' "
+                "WHERE tenant_id=? AND scene_id=? AND employee_id=?",
+                ("tenant-a", "scene-1", "agent-1"),
+            )
+            assert _kb_scope_employee_ids(db, "agent-1") == ["agent-1", "agent-owner"]
         with pytest.raises(Exception):
             db.execute(
                 "INSERT INTO o5_knowledge_base "
                 "(knowledge_base_id,tenant_id,name,description,storage_scope,owner_employee_id,status,created_by,created_at,updated_at) "
                 "VALUES (?,?,?,?,?,?,?,?,?,?)",
-                ("kb-duplicate", "tenant-a", "重复知识库", "", "employee_legacy", "agent-1", "active", "tester", "now", "now"),
+                ("kb-duplicate", "tenant-a", "重复知识库", "", "employee_legacy", "agent-owner", "active", "tester", "now", "now"),
             )
     finally:
         db.close()
