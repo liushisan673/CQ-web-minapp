@@ -1535,7 +1535,7 @@ def merge_entities(
     require_scene(db, tenant_id, scene_id)
     if not isinstance(body, dict):
         raise O5Error("KG_INVALID_BODY", "合并请求必须为对象", 422)
-    unknown = set(body) - {"target_entity_id", "source_entity_ids", "reason", "metadata"}
+    unknown = set(body) - {"target_entity_id", "source_entity_ids", "reason", "metadata", "knowledge_base_id"}
     if unknown:
         raise _invalid(f"不支持字段: {', '.join(sorted(unknown))}")
     target_id = str(body.get("target_entity_id") or "").strip()
@@ -1552,10 +1552,15 @@ def merge_entities(
     if target_id in source_ids:
         raise _invalid("目标实体不能同时作为被合并实体", "source_entity_ids")
     target = _require_entity(db, tenant_id, scene_id, target_id)
+    require_writable_scope(db, tenant_id, scene_id, target["knowledge_base_id"])
+    if body.get("knowledge_base_id") and str(body.get("knowledge_base_id")) != target["knowledge_base_id"]:
+        raise O5Error("KNOWLEDGE_ASSET_SCOPE_MISMATCH", "合并操作必须在同一个知识库内完成", 409)
     if target["status"] in ("merged", "archived"):
         raise O5Error("KG_ENTITY_IMMUTABLE", "目标实体已合并或已归档，不可作为合并目标", 409)
     sources = [_require_entity(db, tenant_id, scene_id, sid) for sid in source_ids]
     for source in sources:
+        if source["knowledge_base_id"] != target["knowledge_base_id"]:
+            raise O5Error("KNOWLEDGE_ASSET_SCOPE_MISMATCH", "不能跨知识库合并图谱实体", 409)
         if source["status"] in ("merged", "archived"):
             raise O5Error(
                 "KG_ENTITY_IMMUTABLE", f"被合并实体「{source['name']}」已合并或已归档", 409,
@@ -1736,7 +1741,7 @@ def split_entity(
         raise O5Error("KG_INVALID_BODY", "拆分请求必须为对象", 422)
     unknown = set(body) - {
         "entity_id", "source_entity_id", "name", "entity_type", "canonical_key",
-        "aliases", "properties", "metadata", "confidence", "relation_ids", "reason",
+        "aliases", "properties", "metadata", "confidence", "relation_ids", "reason", "knowledge_base_id",
     }
     if unknown:
         raise _invalid(f"不支持字段: {', '.join(sorted(unknown))}")
@@ -1744,6 +1749,9 @@ def split_entity(
     if not source_id:
         raise _invalid("entity_id 不能为空", "entity_id")
     source = _require_entity(db, tenant_id, scene_id, source_id)
+    require_writable_scope(db, tenant_id, scene_id, source["knowledge_base_id"])
+    if body.get("knowledge_base_id") and str(body.get("knowledge_base_id")) != source["knowledge_base_id"]:
+        raise O5Error("KNOWLEDGE_ASSET_SCOPE_MISMATCH", "拆分操作必须在原知识库内完成", 409)
     if source["status"] in ("merged", "archived"):
         raise O5Error("KG_ENTITY_IMMUTABLE", "已合并或已归档实体不可拆分", 409)
     config = get_graph_config(db)
@@ -1757,7 +1765,10 @@ def split_entity(
     canonical_key = normalize_canonical_key(body.get("canonical_key")) or normalize_canonical_key(name)
     if not canonical_key:
         raise _invalid("canonical_key 不能为空（无法从名称归一化）", "canonical_key")
-    _check_entity_duplicate(db, tenant_id, scene_id, entity_type, canonical_key)
+    _check_entity_duplicate(
+        db, tenant_id, scene_id, entity_type, canonical_key,
+        knowledge_base_id=source["knowledge_base_id"],
+    )
     aliases = _string_list(body.get("aliases"), "aliases", max_items=100)
     aliases = [alias for alias in aliases if alias and alias != name]
     properties = (
@@ -1784,6 +1795,7 @@ def split_entity(
         new_entity_id = _create_entity_record(
             db, tenant_id, scene_id, actor,
             {
+                "knowledge_base_id": source["knowledge_base_id"],
                 "name": name, "entity_type": entity_type, "canonical_key": canonical_key,
                 "aliases": aliases, "properties": properties, "confidence": confidence,
                 "metadata": metadata, "manual_locked": True,
