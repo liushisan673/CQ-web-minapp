@@ -1389,11 +1389,7 @@ def classify_document(
         }
 
     # ------------- 自动归类：按 metadata 约定字段匹配/创建学段→年级→科目→教材版本
-    if str(scene.get("scene_type") or "education") == "education":
-        try:
-            assets_mod.ensure_default_directories(db, tenant_id, scene_id, str(scene.get("scene_type") or "education"))
-        except Exception:  # noqa: BLE001
-            logger.debug("初始化默认目录失败（不阻断自动归类）", exc_info=True)
+    # 不自动创建场景级默认目录；只有明确提供教育元数据时才在当前知识库内执行自动归类。
     meta = doc.get("metadata") if isinstance(doc.get("metadata"), dict) else {}
     raw_stage = str(meta.get("stage") or "").strip()
     raw_grade = str(meta.get("grade") or "").strip()
