@@ -201,6 +201,39 @@ def create_ops_agents_router(
 
         _ensure_native_agent_knowledge_scope(employee_id, display_name)
 
+    def _ensure_native_agent_knowledge_scene() -> str:
+        """确保 O5 原生领域中始终只有一个固定智能体场景。"""
+        from cangqing_product import knowledge_scenes
+
+        now = datetime.now(timezone.utc).isoformat()
+        with _ops_db() as db:
+            rows = db.query(
+                'SELECT id FROM knowledge_scene WHERE tenant_id=? AND scene_key=? LIMIT 1',
+                (tenant, 'agent-knowledge'),
+            )
+            if rows:
+                scene_id = str(rows[0][0])
+            else:
+                scene = knowledge_scenes.create_scene(
+                    db,
+                    tenant,
+                    'system:agent-knowledge-sync',
+                    {
+                        'scene_key': 'agent-knowledge',
+                        'name': '智能体场景',
+                        'description': '全平台智能体共用的固定知识场景；每个智能体自动拥有独立知识库。',
+                        'scene_type': 'education',
+                        'metadata_schema': {'fields': []},
+                        'retrieval_config': {},
+                    },
+                )
+                scene_id = str(scene['id'])
+            db.execute(
+                "UPDATE knowledge_scene SET status='active',updated_by=?,updated_at=? WHERE tenant_id=? AND id=?",
+                ('system:agent-knowledge-sync', now, tenant, scene_id),
+            )
+            return scene_id
+
     def _ensure_native_agent_knowledge_scope(employee_id: str, display_name: str = '') -> None:
         """在 O5 原生知识域创建固定场景、智能体专属知识库和身份绑定。
 
@@ -376,6 +409,7 @@ def create_ops_agents_router(
         )
         if response.status_code >= 400:
             return response
+        _ensure_native_agent_knowledge_scene()
         _ensure_agent_metadata_from_response(response)
         account, _error = _require_ops(request, "ops.knowledge.manage")
         actor = str(account["username"]) if account is not None else "ops-agent-sync"
