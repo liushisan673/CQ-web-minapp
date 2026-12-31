@@ -55,7 +55,7 @@ _CHAPTER_COLUMNS = (
     "title, page_start, page_end, order_index, block_count, metadata, created_at, updated_at"
 )
 _DIR_COLUMNS = (
-    "id, tenant_id, scene_id, parent_id, name, node_type, order_index, is_system, metadata, "
+    "id, tenant_id, scene_id, knowledge_base_id, parent_id, name, node_type, order_index, is_system, metadata, "
     "created_by, updated_by, created_at, updated_at"
 )
 
@@ -1227,20 +1227,24 @@ def list_document_chapters(
 
 
 # ================================================================ 教材目录与自动归类
-def _directory_rows(db: Any, tenant_id: str, scene_id: str) -> list[dict[str, Any]]:
-    rows = db.query(
-        f"SELECT {_DIR_COLUMNS} FROM knowledge_directory "
-        "WHERE tenant_id = ? AND scene_id = ? ORDER BY order_index ASC, created_at ASC, id ASC",
-        (tenant_id, scene_id),
-    )
+def _directory_rows(
+    db: Any, tenant_id: str, scene_id: str, knowledge_base_id: str | None = None,
+) -> list[dict[str, Any]]:
+    sql = f"SELECT {_DIR_COLUMNS} FROM knowledge_directory WHERE tenant_id = ? AND scene_id = ?"
+    params: tuple[Any, ...] = (tenant_id, scene_id)
+    if knowledge_base_id is not None:
+        sql += " AND knowledge_base_id = ?"
+        params += (str(knowledge_base_id),)
+    rows = db.query(sql + " ORDER BY order_index ASC, created_at ASC, id ASC", params)
     out: list[dict[str, Any]] = []
     for row in rows:
         (
-            did, _tid, _sid, parent_id, name, node_type, order_index, is_system,
+            did, _tid, _sid, base_id, parent_id, name, node_type, order_index, is_system,
             metadata, created_by, updated_by, created_at, updated_at,
         ) = row
         out.append({
             "id": str(did),
+            "knowledge_base_id": str(base_id or ""),
             "parent_id": str(parent_id or ""),
             "name": str(name),
             "node_type": str(node_type or "custom"),
@@ -1267,9 +1271,11 @@ def _dir_path(rows: list[dict[str, Any]], directory_id: str) -> str:
 
 def _create_directory_node(
     db: Any, tenant_id: str, scene_id: str, actor: str, *,
-    parent_id: str, name: str, node_type: str, metadata: dict[str, Any] | None = None,
+    parent_id: str, name: str, node_type: str, knowledge_base_id: str,
+    metadata: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    rows = _directory_rows(db, tenant_id, scene_id)
+    require_writable_scope(db, tenant_id, scene_id, knowledge_base_id)
+    rows = _directory_rows(db, tenant_id, scene_id, knowledge_base_id)
     siblings = [r for r in rows if r["parent_id"] == parent_id]
     order_index = max((int(r.get("order_index") or 0) for r in siblings), default=0) + 10
     directory_id = new_id()
@@ -1278,15 +1284,15 @@ def _create_directory_node(
     meta.setdefault("auto_created", True)
     db.execute(
         "INSERT INTO knowledge_directory "
-        "(id, tenant_id, scene_id, parent_id, name, node_type, order_index, is_system, metadata, "
-        "created_by, updated_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,0,?,?,?,?,?)",
+        "(id, tenant_id, scene_id, knowledge_base_id, parent_id, name, node_type, order_index, is_system, metadata, "
+        "created_by, updated_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,0,?,?,?,?,?)",
         (
-            directory_id, tenant_id, scene_id, parent_id, name, node_type, order_index,
+            directory_id, tenant_id, scene_id, knowledge_base_id, parent_id, name, node_type, order_index,
             dumps(meta), actor[:128], actor[:128], now, now,
         ),
     )
     return {
-        "id": directory_id, "parent_id": parent_id, "name": name,
+        "id": directory_id, "knowledge_base_id": knowledge_base_id, "parent_id": parent_id, "name": name,
         "node_type": node_type, "order_index": order_index, "is_system": False,
         "metadata": meta,
     }
@@ -1294,7 +1300,11 @@ def _create_directory_node(
 
 def _link_directory_asset(
     db: Any, tenant_id: str, scene_id: str, directory_id: str, asset_id: str, actor: str,
+    knowledge_base_id: str,
 ) -> bool:
+    require_writable_scope(db, tenant_id, scene_id, knowledge_base_id)
+    directory = assets_mod._require_directory(db, tenant_id, scene_id, directory_id, knowledge_base_id)
+    assets_mod._require_asset(db, tenant_id, scene_id, asset_id, knowledge_base_id)
     existing = db.query(
         "SELECT id FROM knowledge_directory_asset "
         "WHERE tenant_id = ? AND scene_id = ? AND directory_id = ? AND asset_id = ?",
@@ -1326,6 +1336,8 @@ def classify_document(
 ) -> dict[str, Any]:
     scene = require_scene(db, tenant_id, scene_id)
     doc = _require_scene_document(db, tenant_id, scene_id, document_id)
+    require_writable_scope(db, tenant_id, scene_id, doc["knowledge_base_id"])
+    knowledge_base_id = doc["knowledge_base_id"]
     mode_value = str(mode or "auto").strip().lower()
     if mode_value not in ("auto", "manual"):
         raise O5Error("KNOWLEDGE_INVALID_INPUT", "mode 仅支持 auto/manual", 422)
@@ -1336,15 +1348,15 @@ def classify_document(
     if not asset:
         raise O5Error("KNOWLEDGE_ASSET_NOT_FOUND", "文档资产不存在", 404)
     asset_id = asset["id"]
-    rows = _directory_rows(db, tenant_id, scene_id)
+    rows = _directory_rows(db, tenant_id, scene_id, knowledge_base_id)
     by_id = {r["id"]: r for r in rows}
 
     def _unlink_non_auto_textbook() -> int:
         links = db.query(
             "SELECT da.id, d.node_type, d.id FROM knowledge_directory_asset da "
             "JOIN knowledge_directory d ON d.id = da.directory_id "
-            "WHERE da.tenant_id = ? AND da.scene_id = ? AND da.asset_id = ?",
-            (tenant_id, scene_id, asset_id),
+            "WHERE da.tenant_id = ? AND da.scene_id = ? AND da.asset_id = ? AND d.knowledge_base_id = ?",
+            (tenant_id, scene_id, asset_id, knowledge_base_id),
         )
         removed = 0
         for link_id, node_type, _dir_id in links:
@@ -1363,8 +1375,8 @@ def classify_document(
         if target_id not in by_id:
             raise O5Error("KNOWLEDGE_DIRECTORY_NOT_FOUND", "目标目录不存在", 404)
         removed = _unlink_non_auto_textbook()
-        created = _link_directory_asset(db, tenant_id, scene_id, target_id, asset_id, actor)
-        rows2 = _directory_rows(db, tenant_id, scene_id)
+        created = _link_directory_asset(db, tenant_id, scene_id, target_id, asset_id, actor, knowledge_base_id)
+        rows2 = _directory_rows(db, tenant_id, scene_id, knowledge_base_id)
         return {
             "classified": True,
             "mode": "manual",
@@ -1423,7 +1435,7 @@ def classify_document(
             "manual_directory_ids": [d for _l, d in manual_links],
         }
 
-    rows = _directory_rows(db, tenant_id, scene_id)
+    rows = _directory_rows(db, tenant_id, scene_id, knowledge_base_id)
     created_nodes: list[dict[str, Any]] = []
 
     # 学段：未提供时按年级推导
@@ -1453,7 +1465,7 @@ def classify_document(
             stage_name = "初中" if ("初中" in stage_candidates) else ("高中" if ("高中" in stage_candidates) else raw_stage)
         stage_node = _create_directory_node(
             db, tenant_id, scene_id, actor, parent_id="", name=stage_name, node_type="stage",
-            metadata={"stage": raw_stage, "auto_created": True},
+            knowledge_base_id=knowledge_base_id, metadata={"stage": raw_stage, "auto_created": True},
         )
         created_nodes.append(stage_node)
         rows.append({**stage_node, "scene_id": scene_id})
@@ -1484,7 +1496,8 @@ def classify_document(
     if grade_node is None:
         grade_node = _create_directory_node(
             db, tenant_id, scene_id, actor, parent_id=stage_node["id"], name=grade_label,
-            node_type="grade", metadata={"grade_value": raw_grade, "auto_created": True},
+            node_type="grade", knowledge_base_id=knowledge_base_id,
+            metadata={"grade_value": raw_grade, "auto_created": True},
         )
         created_nodes.append(grade_node)
         rows.append({**grade_node, "scene_id": scene_id})
@@ -1500,7 +1513,8 @@ def classify_document(
     if subject_node is None:
         subject_node = _create_directory_node(
             db, tenant_id, scene_id, actor, parent_id=grade_node["id"], name=subject,
-            node_type="subject", metadata={"subject": subject, "auto_created": True},
+            node_type="subject", knowledge_base_id=knowledge_base_id,
+            metadata={"subject": subject, "auto_created": True},
         )
         created_nodes.append(subject_node)
         rows.append({**subject_node, "scene_id": scene_id})
