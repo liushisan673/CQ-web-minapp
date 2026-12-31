@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Alert, App, Button, DatePicker, Select, Table, Tag } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
 import type { ColumnsType } from 'antd/es/table'
@@ -172,6 +172,8 @@ export default function DashboardPage() {
   const [devices, setDevices] = useState<DevicesResponse | null>(null)
   const [loading, setLoading] = useState(!devMode)
   const [error, setError] = useState<string | null>(null)
+  const loadAllRequestId = useRef(0)
+  const loadTrendsRequestId = useRef(0)
 
   const filters = useMemo<AnalyticsFilters>(() => ({
     from: range?.[0]?.format('YYYY-MM-DD'),
@@ -190,6 +192,7 @@ export default function DashboardPage() {
   }
 
   const loadAll = useCallback(async (signal?: AbortSignal) => {
+    const requestId = ++loadAllRequestId.current
     setLoading(true)
     setError(null)
     try {
@@ -203,7 +206,7 @@ export default function DashboardPage() {
         analyticsApi.distribution(filters, signal),
         analyticsApi.devices(filters, signal),
       ])
-      if (signal?.aborted) return
+      if (signal?.aborted || requestId !== loadAllRequestId.current) return
       const failed: string[] = []
       const [ov, act, ret, conv, cred, costRes, dist, dev] = results
       // 筛选条件变化后，失败区块必须清空旧结果，避免把上一次筛选的数据误显示为当前数据。
@@ -217,14 +220,15 @@ export default function DashboardPage() {
       if (dev.status === 'fulfilled') setDevices(dev.value); else { setDevices(null); failed.push('设备分布') }
       setError(failed.length ? `部分数据区块加载失败：${failed.join('、')}` : null)
     } catch (err) {
-      if (signal?.aborted) return
+      if (signal?.aborted || requestId !== loadAllRequestId.current) return
       setError(errorMessage(err, '可视化面板数据加载失败'))
     } finally {
-      if (!signal?.aborted) setLoading(false)
+      if (!signal?.aborted && requestId === loadAllRequestId.current) setLoading(false)
     }
   }, [filters])
 
   const loadTrends = useCallback(async (signal?: AbortSignal) => {
+    const requestId = ++loadTrendsRequestId.current
     setTrendLoading(true)
     setTrendError(null)
     try {
@@ -232,13 +236,14 @@ export default function DashboardPage() {
         metric: trendMetric, granularity,
         from: filters.from, to: filters.to, client: filters.client,
       }, signal)
+      if (signal?.aborted || requestId !== loadTrendsRequestId.current) return
       setTrends(res)
     } catch (err) {
-      if (signal?.aborted) return
+      if (signal?.aborted || requestId !== loadTrendsRequestId.current) return
       setTrendError(errorMessage(err, '趋势数据加载失败'))
       setTrends(null)
     } finally {
-      if (!signal?.aborted) setTrendLoading(false)
+      if (!signal?.aborted && requestId === loadTrendsRequestId.current) setTrendLoading(false)
     }
   }, [trendMetric, granularity, filters])
 
