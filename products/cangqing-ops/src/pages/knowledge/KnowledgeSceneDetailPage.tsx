@@ -174,7 +174,6 @@ type PageProps = {
 }
 
 export default function KnowledgeSceneDetailPage({ sceneId, baseId, section }: PageProps) {
-  const { message } = App.useApp()
   const { hasPerm } = useAuth()
   const canRead = hasPerm('ops.knowledge.read')
   const [scene, setScene] = useState<KnowledgeScene | null>(null)
@@ -249,16 +248,6 @@ export default function KnowledgeSceneDetailPage({ sceneId, baseId, section }: P
 
   const sectionKey: SectionKey = SECTIONS.some((item) => item.key === section) ? (section as SectionKey) : 'overview'
   const go = (key: SectionKey) => navigate(`/knowledge/${encodeURIComponent(sceneId)}/${key}`)
-
-  async function runAction(action: () => Promise<unknown>, okText: string) {
-    try {
-      await action()
-      message.success(okText)
-      refresh()
-    } catch (err) {
-      message.error(errorMessage(err, '操作失败'))
-    }
-  }
 
   return (
     <div className="cq-ops-page cq-ops-knowledge-detail-page">
