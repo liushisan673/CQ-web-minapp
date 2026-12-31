@@ -306,6 +306,7 @@ def test_wp17_ingestion_queues_optional_graph_extraction(env, monkeypatch):
     queued = captured[0]
     assert queued["tenant_id"] == TENANT and queued["scene_id"] == scene["id"]
     assert queued["body"]["source_asset_ids"]
+    assert queued["body"]["knowledge_base_id"] == base["id"]
     assert queued["body"]["idempotency_key"] == f"ingest:{up['document_id']}:{up['version_id']}"
     asset = db.query(
         "SELECT status FROM knowledge_asset WHERE id = ? AND tenant_id = ?",
