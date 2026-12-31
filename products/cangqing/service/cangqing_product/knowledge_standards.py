@@ -448,8 +448,9 @@ def _create_standard_asset(
     # 标准资产与文档资产建立 derived_from 关系（若文档资产已存在）
     doc_asset_rows = db.query(
         "SELECT id FROM knowledge_asset WHERE tenant_id = ? AND scene_id = ? "
-        "AND asset_type = 'document' AND source_ref_type = 'document' AND source_ref_id = ?",
-        (tenant_id, scene_id, document_id),
+        "AND knowledge_base_id = ? AND asset_type = 'document' "
+        "AND source_ref_type = 'document' AND source_ref_id = ?",
+        (tenant_id, scene_id, knowledge_base_id, document_id),
     )
     if doc_asset_rows:
         try:
@@ -851,8 +852,8 @@ def standard_action(
                     if sib_asset:
                         db.execute(
                             "UPDATE knowledge_asset SET status = 'archived', updated_by = ?, updated_at = ? "
-                            "WHERE id = ? AND tenant_id = ? AND scene_id = ?",
-                            (actor[:128], now, str(sib_asset), tenant_id, scene_id),
+                            "WHERE id = ? AND tenant_id = ? AND scene_id = ? AND knowledge_base_id = ?",
+                            (actor[:128], now, str(sib_asset), tenant_id, scene_id, standard_base_id),
                         )
         if std["asset_id"]:
             _insert_standard_review(
