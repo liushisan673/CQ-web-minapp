@@ -191,13 +191,13 @@ def create_ops_agents_router(
                 (tenant, scene_id, employee_id, 'legacy', 'active', now, now),
             )
 
-    async def _ensure_pack_knowledge_folder(employee_id: str) -> None:
+    async def _ensure_pack_knowledge_folder(employee_id: str, actor: str) -> None:
         """在产品层把场景包来源文档归入固定的智能体标准知识目录。"""
         employee_id = str(employee_id or '').strip()
         if not employee_id:
             return
         headers = {
-            'x-cq-user': 'ops-o5-sync',
+            'x-cq-user': actor,
             'x-cq-role': 'admin',
             'x-cq-tenant-id': tenant,
         }
@@ -282,11 +282,13 @@ def create_ops_agents_router(
             target_type="ops_knowledge",
         )
         _ensure_agent_metadata_from_response(response)
+        account, _account_error = _require_ops(request, 'ops.knowledge.read')
+        actor = str(account['username']) if account is not None else 'ops-o5-sync'
         try:
             payload = json.loads(response.body or b'{}')
             for item in payload.get('items', []) if isinstance(payload, dict) else []:
                 if isinstance(item, dict):
-                    await _ensure_pack_knowledge_folder(str(item.get('employee_id') or ''))
+                    await _ensure_pack_knowledge_folder(str(item.get('employee_id') or ''), actor)
         except (ValueError, TypeError):
             pass
         return response
