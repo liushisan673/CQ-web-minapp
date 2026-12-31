@@ -984,6 +984,7 @@ def create_ops_agents_router(
         account, error = _require_ops(request, "ops.knowledge.manage")
         if error is not None:
             return error
+        return _o5_error(409, "智能体场景的知识库由系统按智能体自动维护，不支持手动关联")
         try:
             body=await request.json()
             ids=body.get("knowledge_base_ids",[])
@@ -1033,6 +1034,7 @@ def create_ops_agents_router(
         account, error = _require_ops(request, "ops.knowledge.manage")
         if error is not None:
             return error
+        return _o5_error(409, "智能体场景的智能体绑定由系统自动维护，不支持手动授权")
         try:
             body=await request.json()
             items=body.get("agents",[])
@@ -1109,6 +1111,7 @@ def create_ops_agents_router(
     async def create_knowledge_base(request: Request) -> Response:
         account,error=_require_ops(request,"ops.knowledge.manage")
         if error is not None: return error
+        return _o5_error(409, "知识库随智能体自动创建，不支持手动新建")
         try:
             body=await request.json()
             name=str(body.get("name") or "").strip()
