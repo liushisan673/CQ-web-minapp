@@ -310,7 +310,7 @@ def test_wp17_migration_unified_search_read_and_authorization(env):
     db, _store = env
     from cangqing_product.runtime.storage import db as db_mod
 
-    assert db_mod.CURRENT_VERSION == "092"
+    assert db_mod.CURRENT_VERSION == "093"
     assert "knowledge_asset_call_log" in db_mod.TABLES
     assert "knowledge_asset_call_log" in db.table_names()
     service_root = Path(__file__).resolve().parents[1]
