@@ -40,3 +40,21 @@ def test_pack_documents_are_placed_in_idempotent_standard_folder(tmp_path, monke
     second_folder_id = _place_pack_documents_in_standard_folder(store, "agent-1")
     assert second_folder_id == folder_id
     assert len(store.list_folders("agent-1")) == 1
+
+
+
+def test_no_pack_documents_does_not_create_empty_folder(tmp_path, monkeypatch):
+    monkeypatch.setenv("CQ_DB_URL", f"sqlite:///{tmp_path}/empty-pack-kb.db")
+    monkeypatch.setenv("CQ_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.delenv("CQ_CHROMA_DIR", raising=False)
+    monkeypatch.delenv("CQ_KB_FTS_PATH", raising=False)
+    db = Database()
+    db.init()
+    db.execute(
+        "INSERT INTO employee (id, name, pack_id, pack_version, status, config) "
+        "VALUES (?,?,?,?,?,?)",
+        ("agent-empty", "空知识智能体", "pack-empty", "1.0.0", "active", "{}"),
+    )
+    store = KnowledgeStore(db)
+    assert _place_pack_documents_in_standard_folder(store, "agent-empty") == ""
+    assert store.list_folders("agent-empty") == []

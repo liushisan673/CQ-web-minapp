@@ -359,14 +359,20 @@ def _ingest_library(
 def _place_pack_documents_in_standard_folder(store: Any, employee_id: str) -> str:
     """把场景包知识资料归档到智能体专属目录；重复导入时复用目录与文档。"""
     folder_name = "智能体标准知识"
+    pack_documents = [
+        item for item in store.list_documents(employee_id)
+        if item.get("source") == "pack"
+    ]
+    if not pack_documents:
+        return ""
     folders = store.list_folders(employee_id)
     folder = next((item for item in folders if item.get("name") == folder_name
                    and not item.get("parent_id")), None)
     if folder is None:
         folder = store.create_folder(employee_id, folder_name)
     folder_id = str(folder["id"])
-    for document in store.list_documents(employee_id):
-        if document.get("source") == "pack" and str(document.get("folder_id") or "") != folder_id:
+    for document in pack_documents:
+        if str(document.get("folder_id") or "") != folder_id:
             store.move_document(employee_id, str(document["id"]), folder_id)
     return folder_id
 
