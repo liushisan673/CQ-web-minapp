@@ -364,6 +364,14 @@ def test_ops_agents_real_upload_import_pack(ops_db):
             )
             assert json.loads(employee_config[0][0])["knowledge_access_mode"] == "hybrid"
 
+            legacy_overview = await client.get(f"/api/ops/agents/{employee_id}/knowledge-overview")
+            assert legacy_overview.status_code == 200
+            legacy_payload = legacy_overview.json()
+            assert any(
+                folder.get("name") == "智能体标准知识"
+                for folder in legacy_payload.get("folders", {}).get("items", [])
+            )
+
             detail = await client.get(f"/api/ops/agents/{employee_id}")
             assert detail.status_code == 200
             assert "persona.system_prompt" in detail.json()["official"]
