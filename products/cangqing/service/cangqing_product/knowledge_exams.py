@@ -1170,7 +1170,7 @@ def list_papers(
     db: Any, tenant_id: str, scene_id: str, *,
     q: str = "", year: Any = "", region: str = "", exam_type: str = "",
     subject: str = "", stage: str = "", grade: str = "", status: str = "",
-    review_status: str = "", limit: Any = 20, offset: Any = 0,
+    review_status: str = "", knowledge_base_id: str = "", limit: Any = 20, offset: Any = 0,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     require_scene(db, tenant_id, scene_id)
     try:
@@ -1183,6 +1183,9 @@ def list_papers(
         off = 0
     where = ["tenant_id = ?", "scene_id = ?"]
     params: list[Any] = [tenant_id, scene_id]
+    if knowledge_base_id:
+        where.append("asset_id IN (SELECT id FROM knowledge_asset WHERE tenant_id = ? AND scene_id = ? AND knowledge_base_id = ?)")
+        params.extend([tenant_id, scene_id, knowledge_base_id])
     if str(year or "").strip():
         where.append("year = ?")
         params.append(_parse_year(year))
@@ -1230,7 +1233,9 @@ def list_papers(
     }
     items = []
     for row in rows:
-        item = _paper_public(_paper_dict(row))
+        paper = _paper_dict(row)
+        paper["knowledge_base_id"] = _asset_base_id(db, tenant_id, scene_id, paper["asset_id"])
+        item = _paper_public(paper)
         item["question_count"] = counts.get(item["id"], 0)
         item["file_url"] = (
             f"/api/ops/knowledge/scenes/{scene_id}/papers/{item['id']}/file"
@@ -1250,16 +1255,22 @@ def _sort_key_factory(order: list[str]):
     return _key
 
 
-def get_paper_facets(db: Any, tenant_id: str, scene_id: str) -> dict[str, Any]:
+def get_paper_facets(
+    db: Any, tenant_id: str, scene_id: str, knowledge_base_id: str = "",
+) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
     config = get_exam_config(db)
     exam_order = [str(e["value"]) for e in config.get("exam_types") or []]
     subject_order = [str(s) for s in config.get("subjects") or []]
-    rows = db.query(
+    sql = (
         "SELECT year, region, exam_type, subject, COUNT(*) FROM knowledge_exam_paper "
-        "WHERE tenant_id = ? AND scene_id = ? GROUP BY year, region, exam_type, subject",
-        (tenant_id, scene_id),
+        "WHERE tenant_id = ? AND scene_id = ?"
     )
+    params: tuple[Any, ...] = (tenant_id, scene_id)
+    if knowledge_base_id:
+        sql += " AND asset_id IN (SELECT id FROM knowledge_asset WHERE tenant_id = ? AND scene_id = ? AND knowledge_base_id = ?)"
+        params += (tenant_id, scene_id, knowledge_base_id)
+    rows = db.query(sql + " GROUP BY year, region, exam_type, subject", params)
     tree: dict[int, dict[str, Any]] = {}
     for year_raw, region_raw, exam_raw, subject_raw, count in rows:
         year = int(year_raw or 0)
@@ -1821,7 +1832,7 @@ def list_questions(
     db: Any, tenant_id: str, scene_id: str, *,
     q: str = "", paper_id: str = "", standalone: bool = False,
     question_type: str = "", difficulty: str = "", status: str = "",
-    review_status: str = "", knowledge_point: str = "",
+    review_status: str = "", knowledge_point: str = "", knowledge_base_id: str = "",
     limit: Any = 20, offset: Any = 0,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     require_scene(db, tenant_id, scene_id)
@@ -1835,6 +1846,9 @@ def list_questions(
         off = 0
     where = ["tenant_id = ?", "scene_id = ?"]
     params: list[Any] = [tenant_id, scene_id]
+    if knowledge_base_id:
+        where.append("asset_id IN (SELECT id FROM knowledge_asset WHERE tenant_id = ? AND scene_id = ? AND knowledge_base_id = ?)")
+        params.extend([tenant_id, scene_id, knowledge_base_id])
     if paper_id == "__standalone__" or standalone:
         where.append("paper_id = ''")
     elif paper_id:
@@ -1885,7 +1899,9 @@ def list_questions(
     }
     items = []
     for row in rows:
-        item = _question_public(_question_dict(row))
+        question = _question_dict(row)
+        question["knowledge_base_id"] = _asset_base_id(db, tenant_id, scene_id, question["asset_id"])
+        item = _question_public(question)
         item["paper_title"] = paper_titles.get(item["paper_id"], "")
         items.append(item)
     return items, {
