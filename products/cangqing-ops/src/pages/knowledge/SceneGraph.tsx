@@ -549,7 +549,8 @@ export default function SceneGraph({
     }
   }, [sceneId, activeBaseId, graphDepth, graphOnlyPublished, message])
 
-  useEffect(() => { void loadSubgraphFromQuery() }, []) // 首次加载子图
+  // 场景筛选、知识库切换或发布状态变化时，图谱画布必须同步刷新，不能残留上一个知识库的节点。
+  useEffect(() => { void loadSubgraphFromQuery() }, [loadSubgraphFromQuery])
 
   const loadEntityDetail = useCallback(async (entityId: string, open = true) => {
     if (open) setEntityDetailOpen(true)
