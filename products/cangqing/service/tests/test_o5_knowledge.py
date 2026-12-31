@@ -66,7 +66,7 @@ def env(tmp_path, monkeypatch):
     import cangqing_product.runtime.storage.vector as vector_mod
 
     class _FakeModel:
-        model = "all-MiniLM-L6-v2"
+        model = "BAAI/bge-small-zh-v1.5"
         dim = 64
         max_tokens = 256
         model_version = "fake-test"
@@ -109,7 +109,7 @@ def _publish_document(db, scene_id, document_id):
 
 def test_migration_082_creates_independent_tables_and_keeps_legacy(env):
     db, _store = env
-    assert CURRENT_VERSION == "092"
+    assert CURRENT_VERSION == "093"
     tables = db.table_names()
     for name in (
         "knowledge_scene", "knowledge_base", "knowledge_scene_document",
