@@ -270,6 +270,37 @@ def create_ops_agents_router(
         except (ValueError, TypeError, KeyError):
             return
 
+    @router.post("/api/ops/knowledge/sync-agents")
+    async def sync_knowledge_agents(request: Request) -> Response:
+        response = await _forward(
+            request,
+            "GET",
+            "/employees",
+            permission="ops.knowledge.manage",
+            action="ops.knowledge.agent_sync",
+            target_type="ops_knowledge",
+        )
+        if response.status_code >= 400:
+            return response
+        _ensure_agent_metadata_from_response(response)
+        account, _error = _require_ops(request, "ops.knowledge.manage")
+        actor = str(account["username"]) if account is not None else "ops-agent-sync"
+        try:
+            payload = json.loads(response.body or b"{}")
+            items = payload.get("items", []) if isinstance(payload, dict) else []
+            synced = 0
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                employee_id = str(item.get("employee_id") or "")
+                if not employee_id:
+                    continue
+                await _ensure_pack_knowledge_folder(employee_id, actor)
+                synced += 1
+            return JSONResponse({"synced": synced, "scene_name": "智能体场景"})
+        except (ValueError, TypeError):
+            return JSONResponse({"detail": "智能体场景同步响应格式异常"}, status_code=502)
+
     # O5：知识场景只读智能体清单，使用知识权限，不要求拥有智能体配置权限。
     @router.get("/api/ops/knowledge/agents")
     async def list_knowledge_agents(request: Request) -> Response:
@@ -905,12 +936,21 @@ def create_ops_agents_router(
             body = await request.json()
             name = str(body.get("name") or "").strip()
             description = str(body.get("description") or "").strip()
-            if not name or len(name) > 80 or len(description) > 500:
-                return _o5_error(422, "场景名称必填且不超过 80 字，描述不超过 500 字")
-            scene_id, now = uuid.uuid4().hex, _o5_now()
+            if name != "智能体场景":
+                return _o5_error(409, "平台仅提供固定的“智能体场景”，不支持创建其他知识场景")
+            if len(description) > 500:
+                return _o5_error(422, "场景描述不能超过 500 字")
             with _ops_db() as db:
+                existing = db.query(
+                    "SELECT scene_id,name,description,status FROM o5_knowledge_scene WHERE tenant_id=? AND name=? LIMIT 1",
+                    (tenant, "智能体场景"),
+                )
+                if existing:
+                    row = existing[0]
+                    return JSONResponse({"scene_id": str(row[0]), "name": str(row[1]), "description": str(row[2] or ""), "status": str(row[3])})
+                scene_id, now = uuid.uuid4().hex, _o5_now()
                 db.execute("INSERT INTO o5_knowledge_scene(scene_id,tenant_id,name,description,status,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",
-                           (scene_id,tenant,name,description,"draft",account["username"],now,now))
+                           (scene_id,tenant,name,description,"active",account["username"],now,now))
                 _audit(db,request,account_id=account["account_id"],account_name=account["username"],action="ops.knowledge.scene_create",target_type="o5_knowledge_scene",target_id=scene_id,after={"name":name})
             return JSONResponse({"scene_id":scene_id,"name":name,"description":description,"status":"draft"},status_code=201)
         except Exception as exc:
