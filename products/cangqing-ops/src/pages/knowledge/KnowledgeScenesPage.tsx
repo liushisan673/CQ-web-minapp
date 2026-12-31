@@ -22,6 +22,7 @@ export default function KnowledgeScenesPage() {
   const [allBases, setAllBases] = useState<Array<{ knowledge_base_id: string; name: string }>>([])
   const [selectedKbIds, setSelectedKbIds] = useState<string[]>([])
   const [selectedAgentIds, setSelectedAgentIds] = useState<string[]>([])
+  const [accessMode, setAccessMode] = useState<'legacy' | 'scene' | 'hybrid'>('scene')
   const [bindingSaving, setBindingSaving] = useState(false)
   const [baseModal, setBaseModal] = useState(false)
   const [baseName, setBaseName] = useState('')
@@ -41,6 +42,7 @@ export default function KnowledgeScenesPage() {
       setSceneDetail(detail); setAllBases(bases.items ?? [])
       setSelectedKbIds(detail.knowledge_bases.map(item => item.knowledge_base_id))
       setSelectedAgentIds(detail.agents.map(item => item.employee_id))
+      setAccessMode(detail.agents[0]?.knowledge_access_mode ?? 'scene')
     } catch (err) { message.error(err instanceof Error ? err.message : '场景详情读取失败'); setDetailOpen(false) }
     finally { setDetailLoading(false) }
   }, [])
@@ -61,12 +63,12 @@ export default function KnowledgeScenesPage() {
     setBindingSaving(true)
     try {
       await o5KnowledgeApi.setSceneKnowledgeBases(sceneDetail.scene.scene_id, selectedKbIds)
-      await o5KnowledgeApi.setSceneAgents(sceneDetail.scene.scene_id, selectedAgentIds.map(employee_id => ({ employee_id, knowledge_access_mode: 'scene' as const })))
+      await o5KnowledgeApi.setSceneAgents(sceneDetail.scene.scene_id, selectedAgentIds.map(employee_id => ({ employee_id, knowledge_access_mode: accessMode })))
       message.success('场景知识库与智能体授权已保存')
       const detail = await o5KnowledgeApi.scene(sceneDetail.scene.scene_id); setSceneDetail(detail); await loadScenes()
     } catch (err) { message.error(err instanceof Error ? err.message : '保存授权失败') }
     finally { setBindingSaving(false) }
-  }, [sceneDetail, selectedKbIds, selectedAgentIds, loadScenes])
+  }, [sceneDetail, selectedKbIds, selectedAgentIds, accessMode, loadScenes])
   const createScene = useCallback(async () => {
     if (!sceneName.trim()) { message.warning('请填写知识场景名称'); return }
     setSceneSaving(true)
