@@ -112,7 +112,8 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
 
   const [baseId, setBaseId] = useState<string | null>(null)
   const activeBaseId = baseId ?? ''
-  const canManageBase = canManage && Boolean(baseId)
+  const activeBase = bases.find((base) => base.id === activeBaseId)
+  const canManageBase = canManage && Boolean(baseId) && activeBase?.status === 'active'
   const [dirs, setDirs] = useState<KnowledgeDirectory[]>([])
   const [dirLoading, setDirLoading] = useState(false)
   const [selectedDirId, setSelectedDirId] = useState('')
@@ -193,7 +194,7 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
   const loadDetail = useCallback(async (assetId: string) => {
     setDetailLoading(true)
     try {
-      const data = await knowledgeApi.getAsset(sceneId, assetId)
+      const data = await knowledgeApi.getAsset(sceneId, assetId, activeBaseId)
       setDetail(data)
       editForm.setFieldsValue({ title: data.title, description: data.description })
     } catch (err) {
@@ -264,6 +265,7 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
       await knowledgeApi.createAsset(sceneId, {
         knowledge_base_id: baseId || undefined,
         asset_type: values.asset_type,
+        knowledge_base_id: activeBaseId,
         title: values.title,
         description: values.description || '',
       })
@@ -305,7 +307,7 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
     if (!baseId || !detail || !reviewModal) return
     if (!reviewModal.reason.trim()) { message.warning('请填写审核原因'); return }
     try {
-      await knowledgeApi.reviewAsset(sceneId, detail.id, { action: reviewModal.action, reason: reviewModal.reason.trim() }, reviewModal.reason.trim())
+      await knowledgeApi.reviewAsset(sceneId, detail.id, { action: reviewModal.action, reason: reviewModal.reason.trim() }, reviewModal.reason.trim(), activeBaseId)
       message.success('审核已提交')
       setReviewModal(null)
       await loadDetail(detail.id)
@@ -320,7 +322,7 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
     let values
     try { values = await editForm.validateFields() } catch { return }
     try {
-      await knowledgeApi.updateAsset(sceneId, detail.id, { title: values.title, description: values.description || '' })
+      await knowledgeApi.updateAsset(sceneId, detail.id, { title: values.title, description: values.description || '' }, activeBaseId)
       message.success('资产已更新')
       setEditModal(false)
       await loadDetail(detail.id)
@@ -338,7 +340,7 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
       await knowledgeApi.addAssetRelation(sceneId, detail.id, {
         to_asset_id: values.to_asset_id,
         relation_type: values.relation_type,
-      })
+      }, activeBaseId)
       message.success('关联已添加')
       relationForm.resetFields()
       await loadDetail(detail.id)
@@ -351,7 +353,7 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
   async function deleteRelation(relationId: string) {
     if (!baseId || !detail) return
     try {
-      await knowledgeApi.deleteAssetRelation(sceneId, detail.id, relationId)
+      await knowledgeApi.deleteAssetRelation(sceneId, detail.id, relationId, activeBaseId)
       message.success('关联已删除')
       await loadDetail(detail.id)
       await refreshAll()
@@ -380,7 +382,7 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
           value={baseId ?? undefined}
           placeholder="选择知识库或历史目录"
           style={{ width: '100%', maxWidth: 360 }}
-          options={[{ value: '', label: '历史未归属知识库的目录/资产（只读）' }, ...bases.map((base) => ({ value: base.id, label: base.name }))]}
+          options={[{ value: '', label: '历史未归属知识库的目录/资产（只读）' }, ...bases.map((base) => ({ value: base.id, label: base.status === 'active' ? base.name : `${base.name}（已停用）` }))]}
           onChange={(value) => { setBaseId(value); setSelectedDirId('') }}
           notFoundContent="请先创建知识库"
         />
@@ -392,6 +394,9 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
           title="当前查看的是历史未归属知识库的数据"
           description="这些目录和资产保留原有场景级归属，仅供查看；新建、移动和关联操作请先选择一个知识库。"
         />
+      )}
+      {baseId && activeBase?.status !== 'active' && (
+        <Alert type="warning" showIcon message="当前知识库已停用，资产仅支持查看" />
       )}
       <Card
         size="small"
