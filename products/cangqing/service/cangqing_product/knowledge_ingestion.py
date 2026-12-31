@@ -447,7 +447,11 @@ def _finalize_agent_pack_import(db: Any, tenant_id: str, scene_id: str, base_id:
     )
     for binding_id, employee_id, raw_profile in bindings:
         profile = loads(raw_profile, {})
-        if not isinstance(profile, dict) or not profile.get("pack_import_pending"):
+        if (
+            not isinstance(profile, dict)
+            or not profile.get("pack_import_pending")
+            or profile.get("pack_import_document_failed")
+        ):
             continue
         allowed = profile.get("knowledge_base_ids")
         if isinstance(allowed, list) and allowed and base_id not in [str(value) for value in allowed]:
