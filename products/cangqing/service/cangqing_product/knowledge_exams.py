@@ -1097,6 +1097,10 @@ def update_paper(
         raise O5Error("KNOWLEDGE_EXAM_IMMUTABLE", "仅草稿状态试卷可编辑（已提交审核/发布/归档不可修改）", 409)
     config = get_exam_config(db)
     fields = _parse_paper_payload(body, config, current=paper)
+    requested_base_id = str(fields.get("knowledge_base_id") or "")
+    if requested_base_id and requested_base_id != paper["knowledge_base_id"]:
+        raise O5Error("KNOWLEDGE_ASSET_SCOPE_MISMATCH", "试卷不能移动到其他知识库", 409)
+    fields["knowledge_base_id"] = paper["knowledge_base_id"]
     now = _now()
     with db.transaction():
         db.execute(
@@ -1406,7 +1410,7 @@ def upload_paper_file(
     sha256 = hashlib.sha256(raw).hexdigest()
     storage = get_knowledge_storage()
     key = storage.generate_object_key(
-        tenant_id=tenant_id, scene_id=scene_id, knowledge_base_id="exams",
+        tenant_id=tenant_id, scene_id=scene_id, knowledge_base_id=paper["knowledge_base_id"],
         document_id=paper_id, version_id="source",
     )
     try:
@@ -1632,11 +1636,16 @@ def update_question(
         paper = _require_paper(db, tenant_id, scene_id, paper_id)
         if paper["status"] == "archived":
             raise O5Error("KNOWLEDGE_EXAM_IMMUTABLE", "已归档试卷不可关联试题", 409)
+        if paper["knowledge_base_id"] != question["knowledge_base_id"]:
+            raise O5Error("KNOWLEDGE_ASSET_SCOPE_MISMATCH", "试题与试卷必须属于同一个知识库", 409)
+    if "knowledge_base_id" in payload and str(payload["knowledge_base_id"] or "") != question["knowledge_base_id"]:
+        raise O5Error("KNOWLEDGE_ASSET_SCOPE_MISMATCH", "试题不能移动到其他知识库", 409)
+    payload["knowledge_base_id"] = question["knowledge_base_id"]
     config = get_exam_config(db)
     current = dict(question)
     current["image_ids"] = _question_image_ids(db, tenant_id, scene_id, question["asset_id"])
     fields = _parse_question_payload(payload, config, current=current, paper_id=paper_id)
-    _validate_image_refs(db, tenant_id, scene_id, fields["image_ids"])
+    _validate_image_refs(db, tenant_id, scene_id, fields["image_ids"], question["knowledge_base_id"])
     with db.transaction():
         _update_question_row(
             db, tenant_id, scene_id, actor, question, fields, paper_id=paper_id,
