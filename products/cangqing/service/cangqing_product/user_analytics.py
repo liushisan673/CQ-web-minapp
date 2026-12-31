@@ -64,7 +64,7 @@ METRIC_DEFINITIONS: dict[str, dict[str, Any]] = {
     },
     "dau": {
         "label": "DAU", "source": "user_activity_event → user_daily_stat", "period": "T+1 + 当日增量",
-        "definition": "统计日内至少产生 1 次有效活跃事件的去重用户数",
+        "definition": "统计日内至少产生 1 次有效活跃事件的去重用户数；总览按所选日期范围结束日统计",
         "definition_status": "口径待确认（有效活跃事件范围待 M-06 定稿）",
     },
     "wau": {
@@ -763,8 +763,10 @@ def create_user_analytics_router() -> APIRouter:
                     "new_users", _metric_value(db, "new_users", from_date, to_date), updated_at=updated_at,
                 )
                 has_stat = bool(db.query("SELECT 1 FROM user_daily_stat LIMIT 1"))
+                # DAU 是单日指标，不应把所选日期范围内的用户去重后误当成日活。
+                dau_date = to_date or latest or today
                 metrics["dau"] = _metric_envelope(
-                    "dau", _distinct_active_users(db, from_date or today, to_date or today, client)
+                    "dau", _distinct_active_users(db, dau_date, dau_date, client)
                     if has_stat else None,
                     updated_at=updated_at,
                 )
