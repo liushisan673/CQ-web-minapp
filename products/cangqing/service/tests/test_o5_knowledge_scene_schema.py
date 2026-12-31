@@ -5,7 +5,6 @@ import pytest
 
 from cangqing_product.runtime.kernel.runner.builtin_tools import _kb_scope_employee_ids
 from cangqing_product.runtime.storage.db import Database
-from cangqing_product.runtime.storage.tenant import tenant_scope
 
 
 def test_o5_scene_schema_supports_scene_base_and_agent_bindings(tmp_path, monkeypatch):
@@ -47,20 +46,23 @@ def test_o5_scene_schema_supports_scene_base_and_agent_bindings(tmp_path, monkey
             ("tenant-a", "scene-1"),
         )
         assert rows == [("初中数学", "数学标准知识", "scene")]
-        with tenant_scope("tenant-a"):
+        tenant_db = db.for_tenant("tenant-a")
+        try:
             # 草稿场景不授权检索，scene 模式不会静默回退到 agent 自身知识库。
-            assert _kb_scope_employee_ids(db, "agent-1") == []
-            db.execute(
+            assert _kb_scope_employee_ids(tenant_db, "agent-1") == []
+            tenant_db.execute(
                 "UPDATE o5_knowledge_scene SET status='active' WHERE tenant_id=? AND scene_id=?",
                 ("tenant-a", "scene-1"),
             )
-            assert _kb_scope_employee_ids(db, "agent-1") == ["agent-owner"]
-            db.execute(
+            assert _kb_scope_employee_ids(tenant_db, "agent-1") == ["agent-owner"]
+            tenant_db.execute(
                 "UPDATE o5_scene_agent_binding SET knowledge_access_mode='hybrid' "
                 "WHERE tenant_id=? AND scene_id=? AND employee_id=?",
                 ("tenant-a", "scene-1", "agent-1"),
             )
-            assert _kb_scope_employee_ids(db, "agent-1") == ["agent-1", "agent-owner"]
+            assert _kb_scope_employee_ids(tenant_db, "agent-1") == ["agent-1", "agent-owner"]
+        finally:
+            tenant_db.close()
         with pytest.raises(Exception):
             db.execute(
                 "INSERT INTO o5_knowledge_base "
