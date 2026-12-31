@@ -264,10 +264,12 @@ def list_directories(
     db: Any, tenant_id: str, scene_id: str, *, knowledge_base_id: str = "",
 ) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
-    if knowledge_base_id:
-        from cangqing_product.knowledge_scenes import require_base
-        require_base(db, tenant_id, scene_id, knowledge_base_id)
-    rows = _directory_tree_rows(db, tenant_id, scene_id, knowledge_base_id)
+    base_id = str(knowledge_base_id or "").strip()
+    if not base_id:
+        raise O5Error("KNOWLEDGE_BASE_REQUIRED", "查询目录必须指定知识库", 422)
+    from cangqing_product.knowledge_scenes import require_base
+    require_base(db, tenant_id, scene_id, base_id)
+    rows = _directory_tree_rows(db, tenant_id, scene_id, base_id)
     counts = _directory_counts(db, tenant_id, scene_id)
     by_id = {item["id"]: item for item in rows}
     for item in rows:
@@ -308,7 +310,7 @@ def list_directories(
         "SELECT COUNT(*) FROM knowledge_asset a WHERE a.tenant_id = ? AND a.scene_id = ? "
         "AND a.knowledge_base_id = ? AND NOT EXISTS (SELECT 1 FROM knowledge_directory_asset da "
         "WHERE da.tenant_id = a.tenant_id AND da.scene_id = a.scene_id AND da.asset_id = a.id)",
-        (tenant_id, scene_id, knowledge_base_id),
+        (tenant_id, scene_id, base_id),
     )[0][0] or 0)
     return {
         "items": roots,
