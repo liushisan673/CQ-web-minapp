@@ -106,6 +106,9 @@ def test_wp12_migration_notes_and_directories_are_operator_defined(env):
     scene, _base = _scene_base(db)
     assert scenes.require_scene(db, TENANT, scene["id"])["scene_type"] == "education"
     # 教育场景也不自动生成固定分类；目录由运营人员按知识库内容创建。
+    with pytest.raises(O5Error) as missing_base:
+        assets.list_directories(db, TENANT, scene["id"])
+    assert missing_base.value.code == "KNOWLEDGE_BASE_REQUIRED"
     tree = assets.list_directories(db, TENANT, scene["id"], knowledge_base_id=base["id"])
     assert tree["total"] == 0
     assert tree["items"] == []
