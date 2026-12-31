@@ -820,7 +820,7 @@ def create_asset_manual(
             actor[:128], actor[:128], now, now,
         ),
     )
-    return _asset_public(_require_asset(db, tenant_id, scene_id, asset_id, asset["knowledge_base_id"]))
+    return _asset_public(_require_asset(db, tenant_id, scene_id, asset_id, knowledge_base_id))
 
 
 def _asset_document_enrichment(db: Any, tenant_id: str, asset: dict[str, Any]) -> dict[str, Any]:
