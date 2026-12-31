@@ -109,6 +109,7 @@ export default function SceneImages({
   const { message } = App.useApp()
   const { hasPerm } = useAuth()
   const canManage = hasPerm('ops.knowledge.manage')
+  const canManageBase = canManage && Boolean(activeBaseId)
 
   const [selectedBaseId, setSelectedBaseId] = useState<string | null>(baseId ?? null)
   const activeBaseId = baseId || (selectedBaseId === '__all__' ? '' : selectedBaseId || bases[0]?.id || '')
@@ -569,7 +570,7 @@ export default function SceneImages({
                   onChange={(value) => setViewMode(value as 'wall' | 'list')}
                 />
                 <Button icon={<SettingOutlined />} onClick={() => void openConfig()}>处理配置</Button>
-                {canManage && (
+                {canManageBase && (
                   <>
                     <Button icon={<SyncOutlined />} onClick={() => setExtractOpen(true)}>从文档抽取</Button>
                     <Button icon={<PlusOutlined />} type="primary" disabled={!activeBaseId} onClick={() => { uploadForm.resetFields(); uploadForm.setFieldsValue({ image_type: 'unclassified' }); setUploadFile(null); setUploadOpen(true) }}>
@@ -649,6 +650,15 @@ export default function SceneImages({
                 重置
               </Button>
             </div>
+            {!activeBaseId && (
+              <Alert
+                type="info"
+                showIcon
+                message="当前为跨知识库总览，仅支持查看"
+                description="选择一个具体知识库后，才能上传、编辑、抽取、审核和发布图片素材。"
+                style={{ marginBottom: 12 }}
+              />
+            )}
             {activeFilters.length > 0 && (
               <div className="cq-ops-tag-list" style={{ marginBottom: 12 }}>
                 {activeFilters.map(([key, value]) => (
@@ -658,7 +668,7 @@ export default function SceneImages({
                 ))}
               </div>
             )}
-            {canManage && selectedIds.length > 0 && (
+            {canManageBase && selectedIds.length > 0 && (
               <div className="cq-ops-filter-bar" style={{ marginBottom: 12 }}>
                 <span>已选择 {selectedIds.length} 张</span>
                 <Button size="small" onClick={() => setSelectedIds([])}>清空选择</Button>
@@ -705,7 +715,7 @@ export default function SceneImages({
             {items.length === 0 && !loading ? (
               <EmptyState
                 title="暂无图片素材"
-                description={canManage ? '可上传图片，或在文档入库后通过「从文档抽取」登记教材提取图片。' : '当前场景尚未录入图片素材。'}
+                description={canManageBase ? '可上传图片，或从当前知识库文档中抽取图片素材。' : '当前为跨知识库总览或未选择知识库，仅支持查看图片。'}
               />
             ) : viewMode === 'wall' ? (
               <div className="cq-ops-stack">
@@ -722,7 +732,7 @@ export default function SceneImages({
                   {items.map((item) => (
                     <div key={item.id} className="cq-ops-image-card">
                       <div className="cq-ops-image-card-cover">
-                        {canManage && (
+                        {canManageBase && (
                           <Checkbox
                             className="cq-ops-image-card-check"
                             checked={selectedIds.includes(item.id)}
@@ -766,7 +776,7 @@ export default function SceneImages({
                 loading={loading}
                 dataSource={items}
                 columns={columns}
-                rowSelection={canManage ? {
+                rowSelection={canManageBase ? {
                   selectedRowKeys: selectedIds,
                   onChange: (keys) => setSelectedIds(keys.map(String)),
                 } : undefined}
@@ -935,7 +945,7 @@ export default function SceneImages({
         loading={detailLoading}
         extra={detail && (
           <Space wrap>
-            {canManage && (
+            {canManageBase && (
               <>
                 <Button size="small" onClick={() => openEdit(detail)}>编辑元数据</Button>
                 <Button size="small" onClick={() => void triggerProcess(detail)}>发起 OCR/描述处理</Button>
