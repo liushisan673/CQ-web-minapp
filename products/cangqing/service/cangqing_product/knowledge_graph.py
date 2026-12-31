@@ -583,6 +583,7 @@ def _require_relation(
 def _entity_summary(item: dict[str, Any]) -> dict[str, Any]:
     return {
         "id": item["id"],
+        "knowledge_base_id": item.get("knowledge_base_id", ""),
         "name": item["name"],
         "entity_type": item["entity_type"],
         "canonical_key": item["canonical_key"],
@@ -949,9 +950,10 @@ def create_entity(
 
 def update_entity(
     db: Any, tenant_id: str, scene_id: str, entity_id: str, actor: str, body: dict[str, Any],
+    knowledge_base_id: str | None = None,
 ) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
-    entity = _require_entity(db, tenant_id, scene_id, entity_id)
+    entity = _require_entity(db, tenant_id, scene_id, entity_id, knowledge_base_id)
     require_writable_scope(db, tenant_id, scene_id, entity["knowledge_base_id"])
     if entity["status"] in ("merged", "archived"):
         raise O5Error("KG_ENTITY_IMMUTABLE", "已合并或已归档实体不可编辑", 409)
@@ -1021,8 +1023,10 @@ def get_entity_detail(
     rel_rows = db.query(
         f"SELECT {_RELATION_COLUMNS} FROM kg_relation "
         "WHERE tenant_id = ? AND scene_id = ? AND (source_entity_id = ? OR target_entity_id = ?) "
+        "AND source_entity_id IN (SELECT e.id FROM kg_entity e JOIN knowledge_asset a ON a.id = e.asset_id WHERE a.knowledge_base_id = ?) "
+        "AND target_entity_id IN (SELECT e.id FROM kg_entity e JOIN knowledge_asset a ON a.id = e.asset_id WHERE a.knowledge_base_id = ?) "
         "ORDER BY created_at ASC",
-        (tenant_id, scene_id, entity_id, entity_id),
+        (tenant_id, scene_id, entity_id, entity_id, entity["knowledge_base_id"], entity["knowledge_base_id"]),
     )
     relations: list[dict[str, Any]] = []
     for row in rel_rows:
@@ -1042,8 +1046,9 @@ def get_entity_detail(
     out["relations"] = relations
     merged_rows = db.query(
         f"SELECT {_ENTITY_COLUMNS} FROM kg_entity "
-        "WHERE tenant_id = ? AND scene_id = ? AND merged_into = ? ORDER BY created_at ASC",
-        (tenant_id, scene_id, entity_id),
+        "WHERE tenant_id = ? AND scene_id = ? AND merged_into = ? "
+        "AND asset_id IN (SELECT id FROM knowledge_asset WHERE knowledge_base_id = ?) ORDER BY created_at ASC",
+        (tenant_id, scene_id, entity_id, entity["knowledge_base_id"]),
     )
     out["merged_from"] = [_entity_summary(_entity_dict(r)) for r in merged_rows]
     return out
@@ -1940,10 +1945,10 @@ def query_graph(
 def get_neighborhood(
     db: Any, tenant_id: str, scene_id: str, entity_id: str, *,
     depth: Any = 1, only_published: bool = False, relation_types: str = "",
-    limit: Any = 200,
+    knowledge_base_id: str | None = None, limit: Any = 200,
 ) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
-    start = _require_entity(db, tenant_id, scene_id, entity_id)
+    start = _require_entity(db, tenant_id, scene_id, entity_id, knowledge_base_id)
     try:
         max_depth = max(1, min(int(depth or 1), 4))
     except (TypeError, ValueError):
@@ -1972,8 +1977,10 @@ def get_neighborhood(
             "tenant_id = ?", "scene_id = ?",
             f"(source_entity_id IN ({placeholders}) OR target_entity_id IN ({placeholders}))",
             "status <> 'archived'",
+            "source_entity_id IN (SELECT e.id FROM kg_entity e JOIN knowledge_asset a ON a.id = e.asset_id WHERE a.knowledge_base_id = ?)",
+            "target_entity_id IN (SELECT e.id FROM kg_entity e JOIN knowledge_asset a ON a.id = e.asset_id WHERE a.knowledge_base_id = ?)",
         ]
-        rel_params: list[Any] = [tenant_id, scene_id, *frontier_list, *frontier_list]
+        rel_params: list[Any] = [tenant_id, scene_id, *frontier_list, *frontier_list, start["knowledge_base_id"], start["knowledge_base_id"]]
         if only_published:
             rel_where.append("status = 'published'")
         if rel_type_filter:
