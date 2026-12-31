@@ -278,6 +278,26 @@ def test_wp12_manual_asset_lifecycle_relations_sources_and_scope(env):
     image = assets.create_asset_manual(db, TENANT, scene["id"], "ops-1", {
         "asset_type": "image", "title": "受力分析示意图", "knowledge_base_id": base["id"],
     })
+    # 历史 scene-level 资产和目录保留可读，但所有写操作必须拒绝。
+    legacy_id = "legacy-unassigned-asset"
+    now = "2026-12-31T00:00:00+00:00"
+    db.execute(
+        "INSERT INTO knowledge_asset "
+        "(id, tenant_id, scene_id, knowledge_base_id, asset_type, source_type, source_ref_type, source_ref_id, "
+        "title, description, status, review_status, version, metadata, created_by, updated_by, created_at, updated_at) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (legacy_id, TENANT, scene["id"], "", "custom", "manual", "", "", "历史未归属资产", "",
+         "draft", "none", 1, "{}", "ops-1", "ops-1", now, now),
+    )
+    for mutation in (
+        lambda: assets.update_asset(db, TENANT, scene["id"], legacy_id, "ops-1", {"title": "不应允许修改"}),
+        lambda: assets.add_asset_review(db, TENANT, scene["id"], legacy_id, "ops-1", {"action": "archive"}),
+        lambda: assets.add_asset_source(db, TENANT, scene["id"], legacy_id, {"source_type": "manual"}),
+        lambda: assets.create_directory(db, TENANT, scene["id"], "ops-1", {"name": "不应创建在历史范围"}),
+    ):
+        with pytest.raises(O5Error) as read_only:
+            mutation()
+        assert read_only.value.code == "KNOWLEDGE_BASE_NOT_FOUND"
     with pytest.raises(O5Error) as doc_manual:
         assets.create_asset_manual(db, TENANT, scene["id"], "ops-1", {
             "asset_type": "document", "title": "不允许手工创建文档资产",
