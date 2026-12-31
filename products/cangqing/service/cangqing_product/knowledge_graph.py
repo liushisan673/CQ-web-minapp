@@ -1359,8 +1359,11 @@ def list_relations(
     where = ["tenant_id = ?", "scene_id = ?"]
     params: list[Any] = [tenant_id, scene_id]
     if knowledge_base_id:
-        where.append("source_entity_id IN (SELECT e.id FROM kg_entity e JOIN knowledge_asset a ON a.id = e.asset_id AND a.tenant_id = e.tenant_id WHERE a.tenant_id = ? AND a.scene_id = ? AND a.knowledge_base_id = ?)")
-        params.extend([tenant_id, scene_id, knowledge_base_id])
+        where.extend([
+            "source_entity_id IN (SELECT e.id FROM kg_entity e JOIN knowledge_asset a ON a.id = e.asset_id AND a.tenant_id = e.tenant_id WHERE a.tenant_id = ? AND a.scene_id = ? AND a.knowledge_base_id = ?)",
+            "target_entity_id IN (SELECT e.id FROM kg_entity e JOIN knowledge_asset a ON a.id = e.asset_id AND a.tenant_id = e.tenant_id WHERE a.tenant_id = ? AND a.scene_id = ? AND a.knowledge_base_id = ?)",
+        ])
+        params.extend([tenant_id, scene_id, knowledge_base_id, tenant_id, scene_id, knowledge_base_id])
     if relation_type:
         where.append("relation_type = ?")
         params.append(str(relation_type).strip())
