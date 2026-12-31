@@ -1064,12 +1064,12 @@ export const knowledgeApi = {
     params: {
       q?: string; entity_type?: string; status?: string; review_status?: string
       source_kind?: string; manual_locked?: string; merged_into?: string
-      only_published?: boolean; limit?: number; offset?: number
+      only_published?: boolean; knowledge_base_id?: string; limit?: number; offset?: number
     } = {},
   ) {
     const query = new URLSearchParams()
     for (const key of [
-      'q', 'entity_type', 'status', 'review_status', 'source_kind', 'manual_locked', 'merged_into',
+      'q', 'entity_type', 'status', 'review_status', 'source_kind', 'manual_locked', 'merged_into', 'knowledge_base_id',
     ] as const) {
       if (params[key]) query.set(key, params[key] as string)
     }
@@ -1082,26 +1082,26 @@ export const knowledgeApi = {
     )
     return { items: response.data, page: response.page }
   },
-  getGraphEntity: (sceneId: string, entityId: string) =>
+  getGraphEntity: (sceneId: string, entityId: string, knowledgeBaseId = '') =>
     data<GraphEntityDetail>(request(
-      `/api/ops/knowledge/scenes/${enc(sceneId)}/graph/entities/${enc(entityId)}`,
+      `/api/ops/knowledge/scenes/${enc(sceneId)}/graph/entities/${enc(entityId)}?knowledge_base_id=${enc(knowledgeBaseId)}`,
     )),
   createGraphEntity: (sceneId: string, payload: Record<string, unknown>) =>
     data<GraphEntityDetail>(request(
       `/api/ops/knowledge/scenes/${enc(sceneId)}/graph/entities`,
       { method: 'POST', json: payload },
     )),
-  updateGraphEntity: (sceneId: string, entityId: string, payload: Record<string, unknown>) =>
+  updateGraphEntity: (sceneId: string, entityId: string, payload: Record<string, unknown>, knowledgeBaseId = '') =>
     data<GraphEntityDetail>(request(
-      `/api/ops/knowledge/scenes/${enc(sceneId)}/graph/entities/${enc(entityId)}`,
+      `/api/ops/knowledge/scenes/${enc(sceneId)}/graph/entities/${enc(entityId)}?knowledge_base_id=${enc(knowledgeBaseId)}`,
       { method: 'PATCH', json: payload },
     )),
   graphEntityAction: (
     sceneId: string, entityId: string,
-    payload: { action: string; reason?: string }, reason: string,
+    payload: { action: string; reason?: string }, reason: string, knowledgeBaseId = '',
   ) =>
     data<GraphEntityDetail>(request(
-      `/api/ops/knowledge/scenes/${enc(sceneId)}/graph/entities/${enc(entityId)}/actions`,
+      `/api/ops/knowledge/scenes/${enc(sceneId)}/graph/entities/${enc(entityId)}/actions?knowledge_base_id=${enc(knowledgeBaseId)}`,
       { method: 'POST', json: { ...payload, reason }, headers: reasonHeaders(reason) },
     )),
   async listGraphRelations(
@@ -1109,13 +1109,13 @@ export const knowledgeApi = {
     params: {
       q?: string; relation_type?: string; status?: string; review_status?: string
       source_kind?: string; manual_locked?: string; entity_id?: string
-      only_published?: boolean; limit?: number; offset?: number
+      only_published?: boolean; knowledge_base_id?: string; limit?: number; offset?: number
     } = {},
   ) {
     const query = new URLSearchParams()
     for (const key of [
       'q', 'relation_type', 'status', 'review_status', 'source_kind',
-      'manual_locked', 'entity_id',
+      'manual_locked', 'entity_id', 'knowledge_base_id',
     ] as const) {
       if (params[key]) query.set(key, params[key] as string)
     }
@@ -1128,26 +1128,26 @@ export const knowledgeApi = {
     )
     return { items: response.data, page: response.page }
   },
-  getGraphRelation: (sceneId: string, relationId: string) =>
+  getGraphRelation: (sceneId: string, relationId: string, knowledgeBaseId = '') =>
     data<GraphRelationDetail>(request(
-      `/api/ops/knowledge/scenes/${enc(sceneId)}/graph/relations/${enc(relationId)}`,
+      `/api/ops/knowledge/scenes/${enc(sceneId)}/graph/relations/${enc(relationId)}?knowledge_base_id=${enc(knowledgeBaseId)}`,
     )),
   createGraphRelation: (sceneId: string, payload: Record<string, unknown>) =>
     data<GraphRelationDetail>(request(
       `/api/ops/knowledge/scenes/${enc(sceneId)}/graph/relations`,
       { method: 'POST', json: payload },
     )),
-  updateGraphRelation: (sceneId: string, relationId: string, payload: Record<string, unknown>) =>
+  updateGraphRelation: (sceneId: string, relationId: string, payload: Record<string, unknown>, knowledgeBaseId = '') =>
     data<GraphRelationDetail>(request(
-      `/api/ops/knowledge/scenes/${enc(sceneId)}/graph/relations/${enc(relationId)}`,
+      `/api/ops/knowledge/scenes/${enc(sceneId)}/graph/relations/${enc(relationId)}?knowledge_base_id=${enc(knowledgeBaseId)}`,
       { method: 'PATCH', json: payload },
     )),
   graphRelationAction: (
     sceneId: string, relationId: string,
-    payload: { action: string; reason?: string }, reason: string,
+    payload: { action: string; reason?: string }, reason: string, knowledgeBaseId = '',
   ) =>
     data<GraphRelationDetail>(request(
-      `/api/ops/knowledge/scenes/${enc(sceneId)}/graph/relations/${enc(relationId)}/actions`,
+      `/api/ops/knowledge/scenes/${enc(sceneId)}/graph/relations/${enc(relationId)}/actions?knowledge_base_id=${enc(knowledgeBaseId)}`,
       { method: 'POST', json: { ...payload, reason }, headers: reasonHeaders(reason) },
     )),
   addGraphEvidence: (sceneId: string, payload: Record<string, unknown>) =>
@@ -1157,7 +1157,7 @@ export const knowledgeApi = {
     )),
   mergeGraphEntities: (
     sceneId: string,
-    payload: { target_entity_id: string; source_entity_ids: string[]; reason?: string },
+    payload: { target_entity_id: string; source_entity_ids: string[]; reason?: string; knowledge_base_id?: string },
     reason: string,
   ) =>
     data<GraphMergeResult>(request(
@@ -1177,11 +1177,11 @@ export const knowledgeApi = {
     sceneId: string,
     params: {
       q?: string; entity_type?: string; relation_type?: string; status?: string
-      source_kind?: string; only_published?: boolean; limit?: number
+      source_kind?: string; only_published?: boolean; knowledge_base_id?: string; limit?: number
     } = {},
   ) => {
     const query = new URLSearchParams()
-    for (const key of ['q', 'entity_type', 'relation_type', 'status', 'source_kind'] as const) {
+    for (const key of ['q', 'entity_type', 'relation_type', 'status', 'source_kind', 'knowledge_base_id'] as const) {
       if (params[key]) query.set(key, params[key] as string)
     }
     if (params.only_published) query.set('only_published', '1')
@@ -1193,12 +1193,13 @@ export const knowledgeApi = {
   },
   getGraphNeighborhood: (
     sceneId: string, entityId: string,
-    params: { depth?: number; only_published?: boolean; relation_types?: string; limit?: number } = {},
+    params: { depth?: number; only_published?: boolean; relation_types?: string; limit?: number; knowledge_base_id?: string } = {},
   ) => {
     const query = new URLSearchParams()
     if (params.depth) query.set('depth', String(params.depth))
     if (params.only_published) query.set('only_published', '1')
     if (params.relation_types) query.set('relation_types', params.relation_types)
+    if (params.knowledge_base_id) query.set('knowledge_base_id', params.knowledge_base_id)
     if (params.limit) query.set('limit', String(params.limit))
     const suffix = query.toString() ? `?${query.toString()}` : ''
     return data<GraphNeighborhood>(request(
@@ -1210,9 +1211,9 @@ export const knowledgeApi = {
       `/api/ops/knowledge/scenes/${enc(sceneId)}/graph/extract`,
       { method: 'POST', json: payload },
     )),
-  listGraphExtracts: (sceneId: string, limit = 20) =>
+  listGraphExtracts: (sceneId: string, limit = 20, knowledgeBaseId = '') =>
     data<GraphExtractJob[]>(request(
-      `/api/ops/knowledge/scenes/${enc(sceneId)}/graph/extracts?limit=${limit}`,
+      `/api/ops/knowledge/scenes/${enc(sceneId)}/graph/extracts?limit=${limit}&knowledge_base_id=${enc(knowledgeBaseId)}`,
     )),
   buildGraphStructure: (sceneId: string, payload: Record<string, unknown> = {}) =>
     data<GraphStructureBuildResult>(request(
