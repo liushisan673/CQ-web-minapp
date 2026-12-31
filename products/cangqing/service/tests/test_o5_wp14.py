@@ -155,7 +155,7 @@ def test_wp14_migration_upload_dedupe_metadata_lifecycle_and_isolation(env):
     # 相同 sha256 再次上传：去重复用同一图片资产与 blob，追加多条来源记录
     dup = images.create_image_from_upload(
         db, TENANT, scene["id"], "ops-1",
-        raw=raw, file_name="fig-copy.png", body={"title": "重复上传"},
+        raw=raw, file_name="fig-copy.png", body={"title": "重复上传", "knowledge_base_id": _base["id"]},
     )
     assert dup["deduplicated"] is True
     assert dup["image_id"] == image_id
