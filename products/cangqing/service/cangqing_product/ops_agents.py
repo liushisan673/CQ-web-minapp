@@ -316,7 +316,12 @@ def create_ops_agents_router(
                     'INSERT INTO knowledge_scene_agent_binding(id,tenant_id,scene_id,employee_id,access_mode,status,retrieval_profile,created_by,created_at) VALUES(?,?,?,?,?,\'active\',?,?,?)',
                     (knowledge_scenes.new_id(), tenant, scene_id, employee_id, 'read', profile, 'system:agent-knowledge-sync', now),
                 )
-            knowledge_runtime.set_employee_access_mode(db, tenant, employee_id, 'hybrid')
+            employee_exists = db.query(
+                'SELECT 1 FROM employee WHERE tenant_id=? AND id=? LIMIT 1',
+                (tenant, employee_id),
+            )
+            if employee_exists:
+                knowledge_runtime.set_employee_access_mode(db, tenant, employee_id, 'hybrid')
 
     async def _ensure_pack_knowledge_folder(employee_id: str, actor: str) -> None:
         """在产品层把场景包来源文档归入固定的智能体标准知识目录。"""
