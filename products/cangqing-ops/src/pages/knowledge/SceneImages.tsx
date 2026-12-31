@@ -117,6 +117,7 @@ export default function SceneImages({
   const [items, setItems] = useState<KnowledgeImageAsset[]>([])
   const imageLoadRequestId = useRef(0)
   const facetLoadRequestId = useRef(0)
+  const detailRequestId = useRef(0)
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(false)
   const [facets, setFacets] = useState<ImageFacets | null>(null)
@@ -205,6 +206,7 @@ export default function SceneImages({
     // 知识库切换后立即清空旧素材，并让前一个知识库的在途响应失效。
     imageLoadRequestId.current += 1
     facetLoadRequestId.current += 1
+    detailRequestId.current += 1
     setItems([])
     setTotal(0)
     setFacets(null)
@@ -254,6 +256,7 @@ export default function SceneImages({
   }
 
   async function loadDetail(imageId: string, open = true) {
+    const requestId = ++detailRequestId.current
     if (open) {
       setDetailOpen(true)
     }
@@ -261,11 +264,12 @@ export default function SceneImages({
     try {
       const listed = items.find((item) => item.id === imageId)
       const data = await knowledgeApi.getImage(sceneId, imageId, listed?.knowledge_base_id ?? activeBaseId)
+      if (requestId !== detailRequestId.current) return
       setDetail(data)
     } catch (err) {
-      message.error(errorMessage(err, '加载图片详情失败'))
+      if (requestId === detailRequestId.current) message.error(errorMessage(err, '加载图片详情失败'))
     } finally {
-      setDetailLoading(false)
+      if (requestId === detailRequestId.current) setDetailLoading(false)
     }
   }
 
