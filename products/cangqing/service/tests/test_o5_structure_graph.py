@@ -125,7 +125,7 @@ def test_structure_graph_generation_idempotent_lock_and_batch_publish(env):
 
     # 批量审核发布（kind=all，filter=import）：逐条写审核留痕并发布
     batch = graph.batch_graph_action(db, TENANT, scene_id, "ops-1", {
-        "kind": "all", "action": "approve_publish", "filter": {"source_kind": "import"}, "knowledge_base_id": base_id,
+        "kind": "all", "action": "approve_publish", "filter": {"source_kind": "import"}, "knowledge_base_id": base_id, "knowledge_base_id": base_id,
         "reason": "批量审核导入候选",
     })
     assert batch["total"] == 7 and batch["succeeded"] == 7 and batch["failed"] == 0
@@ -147,7 +147,7 @@ def test_structure_graph_generation_idempotent_lock_and_batch_publish(env):
 
     # 再批量发布：全部跳过
     again = graph.batch_graph_action(db, TENANT, scene_id, "ops-1", {
-        "kind": "all", "action": "approve_publish", "filter": {"source_kind": "import"},
+        "kind": "all", "action": "approve_publish", "filter": {"source_kind": "import"}, "knowledge_base_id": base_id,
         "reason": "重复发布",
     })
     assert again["succeeded"] == 0 and again["skipped"] == 7
@@ -176,7 +176,8 @@ def test_structure_graph_generation_idempotent_lock_and_batch_publish(env):
 @pytest.mark.asyncio
 async def test_structure_graph_ops_api_permissions_reason_reauth_audit(env):
     db = env
-    scene, _base, doc_id, _version_id = _seed_document_with_chapters(db, key="s-struct-api")
+    scene, base, doc_id, _version_id = _seed_document_with_chapters(db, key="s-struct-api")
+    base_id = base["id"]
     now = "2026-01-01T00:00:00+00:00"
     db.execute(
         "INSERT INTO ops_role (role_id, name, description, permissions_json, is_builtin, created_at, updated_at) "
@@ -205,11 +206,11 @@ async def test_structure_graph_ops_api_permissions_reason_reauth_audit(env):
             )).status_code == 401
             assert (await anon.post(
                 f"/api/ops/knowledge/scenes/{scene['id']}/graph/batch-action",
-                json={"kind": "all", "action": "approve_publish", "filter": {"source_kind": "import"}},
+                json={"kind": "all", "action": "approve_publish", "filter": {"source_kind": "import"}, "knowledge_base_id": base_id},
             )).status_code == 401
 
         built = await client.post(
-            f"/api/ops/knowledge/scenes/{scene['id']}/graph/build-structure", json={},
+            f"/api/ops/knowledge/scenes/{scene['id']}/graph/build-structure", json={"knowledge_base_id": base_id},
         )
         assert built.status_code == 200, built.text
         bdata = built.json()["data"]
@@ -250,7 +251,7 @@ async def test_structure_graph_ops_api_permissions_reason_reauth_audit(env):
         login = await readonly.post("/api/ops/auth/login", json={"username": "opsread", "password": PASSWORD})
         assert login.status_code == 200
         denied_build = await readonly.post(
-            f"/api/ops/knowledge/scenes/{scene['id']}/graph/build-structure", json={},
+            f"/api/ops/knowledge/scenes/{scene['id']}/graph/build-structure", json={"knowledge_base_id": base_id},
         )
         assert denied_build.status_code == 403
         denied_batch = await readonly.post(
