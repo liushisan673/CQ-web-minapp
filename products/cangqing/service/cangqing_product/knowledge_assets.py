@@ -1254,8 +1254,6 @@ def delete_asset_relation(
 ) -> dict[str, Any]:
     asset = _require_asset(db, tenant_id, scene_id, asset_id, knowledge_base_id)
     require_writable_scope(db, tenant_id, scene_id, asset["knowledge_base_id"])
-    asset = _require_asset(db, tenant_id, scene_id, asset_id)
-    require_writable_scope(db, tenant_id, scene_id, str(asset.get("knowledge_base_id") or ""))
     rows = db.query(
         "SELECT id FROM knowledge_asset_relation WHERE id = ? AND tenant_id = ? AND scene_id = ? "
         "AND (from_asset_id = ? OR to_asset_id = ?)",
