@@ -112,7 +112,7 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
 
   const [baseId, setBaseId] = useState<string | null>(null)
   const activeBaseId = baseId ?? ''
-  const canManageBase = canManageBase && Boolean(baseId)
+  const canManageBase = canManage && Boolean(baseId)
   const [dirs, setDirs] = useState<KnowledgeDirectory[]>([])
   const [dirLoading, setDirLoading] = useState(false)
   const [selectedDirId, setSelectedDirId] = useState('')
