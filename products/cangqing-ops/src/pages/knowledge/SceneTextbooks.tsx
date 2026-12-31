@@ -126,7 +126,7 @@ export default function SceneTextbooks({ sceneId }: { sceneId: string }) {
   const [docs, setDocs] = useState<KnowledgeSceneDocumentSummary[]>([])
   const [classifyingAll, setClassifyingAll] = useState(false)
 
-  const [moveTarget, setMoveTarget] = useState<{ documentId: string; fileName: string } | null>(null)
+  const [moveTarget, setMoveTarget] = useState<{ documentId: string; fileName: string; knowledgeBaseId: string } | null>(null)
   const [moveForm] = Form.useForm()
   const [moving, setMoving] = useState(false)
 
@@ -159,11 +159,13 @@ export default function SceneTextbooks({ sceneId }: { sceneId: string }) {
   )
   const textbookOptions = useMemo(() => {
     if (!tree) return []
-    return flattenTextbooks(tree.items).map((node) => ({
-      value: node.id,
-      label: `${node.path}（${node.asset_count} 篇文档）`,
-    }))
-  }, [tree])
+    return flattenTextbooks(tree.items)
+      .filter((node) => !moveTarget || node.knowledge_base_id === moveTarget.knowledgeBaseId)
+      .map((node) => ({
+        value: node.id,
+        label: `${node.path}（${node.asset_count} 篇文档）`,
+      }))
+  }, [tree, moveTarget])
   const classifiedMap = useMemo(
     () => (tree ? collectTextbookAssets(tree.items) : new Map<string, string>()),
     [tree],
@@ -187,6 +189,11 @@ export default function SceneTextbooks({ sceneId }: { sceneId: string }) {
   }
 
   async function classifyOne(docId: string, force: boolean) {
+    const sourceDoc = docs.find((doc) => doc.id === docId)
+    if (!sourceDoc?.knowledge_base_id) {
+      message.info('历史未归属知识库的文档为只读，不能自动归类')
+      return
+    }
     try {
       const result = await knowledgeApi.classifyDocument(sceneId, docId, { mode: 'auto', force })
       if (result.classified) {
@@ -204,10 +211,14 @@ export default function SceneTextbooks({ sceneId }: { sceneId: string }) {
     }
   }
 
-  function openMove(documentId: string, fileName: string) {
+  function openMove(documentId: string, fileName: string, knowledgeBaseId: string) {
+    if (!knowledgeBaseId) {
+      message.info('历史未归属知识库的文档为只读，不能调整归类')
+      return
+    }
     moveForm.resetFields()
     moveForm.setFieldsValue({ directory_id: undefined })
-    setMoveTarget({ documentId, fileName })
+    setMoveTarget({ documentId, fileName, knowledgeBaseId })
   }
 
   async function submitMove() {
@@ -301,7 +312,7 @@ export default function SceneTextbooks({ sceneId }: { sceneId: string }) {
           </Button>
           {canManage && (
             <>
-              <Button size="small" onClick={() => openMove(r.document_id, r.document?.file_name || r.title)}>调整归类</Button>
+              <Button size="small" onClick={() => openMove(r.document_id, r.document?.file_name || r.title, r.document?.knowledge_base_id || '')}>调整归类</Button>
               <Button size="small" onClick={() => void classifyOne(r.document_id, true)}>按元数据重新归类</Button>
             </>
           )}
@@ -350,7 +361,7 @@ export default function SceneTextbooks({ sceneId }: { sceneId: string }) {
       width: 260,
       render: (_v, r) => (
         <Space wrap size={6}>
-          {canManage && (
+          {canManage && Boolean(r.knowledge_base_id) && (
             <>
               <Button size="small" onClick={() => void classifyOne(r.id, false)}>自动归类</Button>
               <Button size="small" onClick={() => openMove(r.id, r.file_name)}>调整归类</Button>
