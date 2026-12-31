@@ -1256,12 +1256,14 @@ def delete_asset_relation(
     asset = _require_asset(db, tenant_id, scene_id, asset_id, knowledge_base_id)
     require_writable_scope(db, tenant_id, scene_id, asset["knowledge_base_id"])
     rows = db.query(
-        "SELECT id FROM knowledge_asset_relation WHERE id = ? AND tenant_id = ? AND scene_id = ? "
-        "AND (from_asset_id = ? OR to_asset_id = ?)",
+        "SELECT id, from_asset_id, to_asset_id FROM knowledge_asset_relation "
+        "WHERE id = ? AND tenant_id = ? AND scene_id = ? AND (from_asset_id = ? OR to_asset_id = ?)",
         (relation_id, tenant_id, scene_id, asset_id, asset_id),
     )
     if not rows:
         raise O5Error("KNOWLEDGE_ASSET_RELATION_NOT_FOUND", "资产关系不存在", 404)
+    other_id = str(rows[0][2] if str(rows[0][1]) == asset_id else rows[0][1])
+    _require_asset(db, tenant_id, scene_id, other_id, asset["knowledge_base_id"])
     db.execute(
         "DELETE FROM knowledge_asset_relation WHERE id = ? AND tenant_id = ? AND scene_id = ?",
         (relation_id, tenant_id, scene_id),
@@ -1283,6 +1285,20 @@ def add_asset_source(
         except (TypeError, ValueError):
             return default
 
+    source_ref_type = str(body.get("source_ref_type") or "").strip()
+    source_ref_id = str(body.get("source_ref_id") or "").strip()
+    if source_ref_type == "document" and source_ref_id:
+        source_rows = db.query(
+            "SELECT knowledge_base_id FROM knowledge_scene_document "
+            "WHERE id = ? AND tenant_id = ? AND scene_id = ? AND deleted_at IS NULL",
+            (source_ref_id, tenant_id, scene_id),
+        )
+        if not source_rows:
+            raise O5Error("KNOWLEDGE_DOCUMENT_NOT_FOUND", "证据来源文档不存在", 404)
+        if str(source_rows[0][0] or "") != asset["knowledge_base_id"]:
+            raise O5Error("KNOWLEDGE_ASSET_SCOPE_MISMATCH", "证据来源文档必须属于目标资产所在知识库", 409)
+    elif source_ref_type == "asset" and source_ref_id:
+        _require_asset(db, tenant_id, scene_id, source_ref_id, asset["knowledge_base_id"])
     source_id = new_id()
     now = _now()
     try:
@@ -1297,7 +1313,7 @@ def add_asset_source(
         "extractor, extractor_version, confidence, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (
             source_id, tenant_id, scene_id, asset_id, str(body.get("source_type") or "manual"),
-            str(body.get("source_ref_type") or ""), str(body.get("source_ref_id") or ""),
+            source_ref_type, source_ref_id,
             str(body.get("source_version_id") or ""), _int(body.get("page_start")),
             _int(body.get("page_end")), str(body.get("chapter_path") or "")[:500],
             str(body.get("locator") or "")[:500], dumps(bbox), str(body.get("quote") or "")[:4000],
