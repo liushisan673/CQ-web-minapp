@@ -449,7 +449,7 @@ export default function DashboardPage() {
           <span className="cq-ops-dashboard-caption">OVERVIEW</span>
         </div>
         <div className="cq-ops-stat-grid">
-          {SECTIONS.map(({ key, label, icon }) => {
+          {SECTIONS.map(({ key, label, icon, tone }) => {
             const metric = metrics[key]
             const definition = definitionOf(key)
             return (
@@ -462,7 +462,7 @@ export default function DashboardPage() {
                 definition={definition}
                 hint={metric?.definition_status || undefined}
                 icon={icon}
-                tone={SECTIONS.find((section) => section.key === key)?.tone}
+                tone={tone}
               />
             )
           })}
