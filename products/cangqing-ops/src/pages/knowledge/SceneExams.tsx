@@ -475,7 +475,9 @@ export default function SceneExams({
     if (open) setPaperDetailOpen(true)
     setPaperDetailLoading(true)
     try {
-      setPaperDetail(await knowledgeApi.getPaper(sceneId, paperId))
+      const listed = paperItems.find((item) => item.id === paperId)
+      const knowledgeBaseId = listed?.knowledge_base_id ?? paperDetail?.knowledge_base_id ?? activeBaseId
+      setPaperDetail(await knowledgeApi.getPaper(sceneId, paperId, knowledgeBaseId))
     } catch (err) {
       message.error(errorMessage(err, '加载试卷详情失败'))
     } finally {
@@ -488,7 +490,9 @@ export default function SceneExams({
     if (open) setQuestionDetailOpen(true)
     setQuestionDetailLoading(true)
     try {
-      setQuestionDetail(await knowledgeApi.getQuestion(sceneId, questionId))
+      const listed = questionItems.find((item) => item.id === questionId)
+      const knowledgeBaseId = listed?.knowledge_base_id ?? questionDetail?.knowledge_base_id ?? activeBaseId
+      setQuestionDetail(await knowledgeApi.getQuestion(sceneId, questionId, knowledgeBaseId))
     } catch (err) {
       message.error(errorMessage(err, '加载试题详情失败'))
     } finally {
@@ -1043,6 +1047,9 @@ export default function SceneExams({
           message="当前为跨知识库总览，仅支持查看"
           description="选择一个具体知识库后，才能创建、编辑、导入、上传、审核和发布试卷与试题。"
         />
+      )}
+      {activeBaseId && activeBase?.status !== 'active' && (
+        <Alert type="warning" showIcon message="当前知识库已停用，试卷与试题仅支持查看" />
       )}
       <div className="cq-ops-stat-grid cq-ops-kpi-grid">
         {configSummary.map((item) => (
