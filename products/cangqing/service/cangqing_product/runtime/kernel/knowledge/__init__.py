@@ -701,14 +701,6 @@ class KnowledgeStore:
             (employee_id, source, self.tenant_id),
         )
         old_ids = [str(r[0]) for r in old_rows]
-        if any(str(r[1] or "") for r in old_rows):
-            object_storage = get_knowledge_storage()
-            for _old_id, old_key in old_rows:
-                if old_key:
-                    try:
-                        object_storage.delete(str(old_key))
-                    except Exception:  # noqa: BLE001 - 数据库删除继续，孤儿对象由后续清理任务处理
-                        logger.warning("知识对象清理失败 key=%s", old_key, exc_info=True)
         vector_ids = self._vector_ids_for_docs(old_ids)
         if old_ids:
             self._delete_chunk_rows(old_ids)
@@ -716,6 +708,14 @@ class KnowledgeStore:
             "DELETE FROM knowledge_document WHERE employee_id = ? AND source = ? AND tenant_id = ?",
             (employee_id, source, self.tenant_id),
         )
+        object_keys = [str(row[1]) for row in old_rows if row[1]]
+        if object_keys:
+            object_storage = get_knowledge_storage()
+            for object_key in object_keys:
+                try:
+                    object_storage.delete(object_key)
+                except Exception:  # noqa: BLE001 - 孤儿对象由后续清理任务处理
+                    logger.warning("知识对象清理失败 key=%s", object_key, exc_info=True)
         if vector_ids:
             store = get_vector_store(db=self.db, tenant_id=self.tenant_id)
             self._delete_vector_ids(store, self._collection(employee_id), vector_ids)
