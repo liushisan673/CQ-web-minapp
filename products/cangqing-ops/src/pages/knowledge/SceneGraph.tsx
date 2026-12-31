@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   Alert,
   App,
@@ -381,6 +381,7 @@ export default function SceneGraph({
   const [graphDepth, setGraphDepth] = useState(1)
   const [graphOnlyPublished, setGraphOnlyPublished] = useState(false)
   const [graphLoading, setGraphLoading] = useState(false)
+  const graphRequestId = useRef(0)
   const [selectedEntityId, setSelectedEntityId] = useState('')
 
   const [entityModalOpen, setEntityModalOpen] = useState(false)
@@ -504,7 +505,8 @@ export default function SceneGraph({
   }, [bases, selectedBaseId])
 
   useEffect(() => {
-    // 切换知识库时清空上一库的图谱与详情，避免旧实体留在画布或详情抽屉中。
+    // 切换知识库时清空上一库的图谱与详情，并使旧请求失效。
+    graphRequestId.current += 1
     setGraphView({ nodes: [], edges: [] })
     setSelectedEntityId('')
     setEntityDetail(null)
@@ -543,6 +545,7 @@ export default function SceneGraph({
   )
 
   const loadSubgraphFromQuery = useCallback(async () => {
+    const requestId = ++graphRequestId.current
     setGraphLoading(true)
     try {
       const data = await knowledgeApi.queryGraph(sceneId, {
@@ -552,26 +555,29 @@ export default function SceneGraph({
         knowledge_base_id: activeBaseId || undefined,
         limit: 100,
       })
+      if (requestId !== graphRequestId.current) return
       setGraphView({ nodes: data.entities as GraphEntitySummary[], edges: data.relations })
     } catch (err) {
-      message.error(errorMessage(err, '加载图谱子图失败'))
+      if (requestId === graphRequestId.current) message.error(errorMessage(err, '加载图谱子图失败'))
     } finally {
-      setGraphLoading(false)
+      if (requestId === graphRequestId.current) setGraphLoading(false)
     }
   }, [sceneId, activeBaseId, filters, graphOnlyPublished, message])
 
   const loadNeighborhood = useCallback(async (entityId: string) => {
     if (!entityId) return
+    const requestId = ++graphRequestId.current
     setGraphLoading(true)
     try {
       const data: GraphNeighborhood = await knowledgeApi.getGraphNeighborhood(sceneId, entityId, {
         depth: graphDepth, only_published: graphOnlyPublished, limit: 200, knowledge_base_id: activeBaseId || undefined,
       })
+      if (requestId !== graphRequestId.current) return
       setGraphView({ nodes: data.nodes ?? [], edges: data.edges ?? [] })
     } catch (err) {
-      message.error(errorMessage(err, '加载实体邻域失败'))
+      if (requestId === graphRequestId.current) message.error(errorMessage(err, '加载实体邻域失败'))
     } finally {
-      setGraphLoading(false)
+      if (requestId === graphRequestId.current) setGraphLoading(false)
     }
   }, [sceneId, activeBaseId, graphDepth, graphOnlyPublished, message])
 
