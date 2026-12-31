@@ -1011,9 +1011,10 @@ def update_entity(
 
 def get_entity_detail(
     db: Any, tenant_id: str, scene_id: str, entity_id: str,
+    knowledge_base_id: str | None = None,
 ) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
-    entity = _require_entity(db, tenant_id, scene_id, entity_id)
+    entity = _require_entity(db, tenant_id, scene_id, entity_id, knowledge_base_id)
     out = _entity_public(entity)
     out["evidence"] = _evidence_reviews(db, tenant_id, scene_id, entity_id=entity_id)
     out["reviews"] = _reviews_for(db, tenant_id, scene_id, entity["asset_id"])
@@ -1052,7 +1053,7 @@ def list_entities(
     db: Any, tenant_id: str, scene_id: str, *,
     q: str = "", entity_type: str = "", status: str = "", review_status: str = "",
     source_kind: str = "", manual_locked: str = "", merged_into: str = "",
-    only_published: bool = False, limit: Any = 20, offset: Any = 0,
+    only_published: bool = False, knowledge_base_id: str = "", limit: Any = 20, offset: Any = 0,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     require_scene(db, tenant_id, scene_id)
     try:
@@ -1065,6 +1066,9 @@ def list_entities(
         off = 0
     where = ["tenant_id = ?", "scene_id = ?"]
     params: list[Any] = [tenant_id, scene_id]
+    if knowledge_base_id:
+        where.append("asset_id IN (SELECT id FROM knowledge_asset WHERE tenant_id = ? AND scene_id = ? AND knowledge_base_id = ?)")
+        params.extend([tenant_id, scene_id, knowledge_base_id])
     if entity_type:
         where.append("entity_type = ?")
         params.append(str(entity_type).strip())
@@ -1111,7 +1115,9 @@ def list_entities(
     )
     items = []
     for row in rows:
-        item = _entity_public(_entity_dict(row))
+        entity = _entity_dict(row)
+        entity["knowledge_base_id"] = _asset_base_id(db, tenant_id, scene_id, entity["asset_id"])
+        item = _entity_public(entity)
         degree_row = db.query(
             "SELECT COUNT(*) FROM kg_relation WHERE tenant_id = ? AND scene_id = ? "
             "AND (source_entity_id = ? OR target_entity_id = ?) AND status <> 'archived'",
@@ -1127,9 +1133,11 @@ def list_entities(
 
 def entity_action(
     db: Any, tenant_id: str, scene_id: str, entity_id: str, actor: str, body: dict[str, Any],
+    knowledge_base_id: str | None = None,
 ) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
-    entity = _require_entity(db, tenant_id, scene_id, entity_id)
+    entity = _require_entity(db, tenant_id, scene_id, entity_id, knowledge_base_id)
+    require_writable_scope(db, tenant_id, scene_id, entity["knowledge_base_id"])
     action = _validate_action(str((body or {}).get("action") or ""))
     reason = str((body or {}).get("reason") or "").strip()[:500]
     if entity["status"] == "merged":
