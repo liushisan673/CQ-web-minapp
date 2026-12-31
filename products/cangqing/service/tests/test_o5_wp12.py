@@ -95,7 +95,7 @@ def test_wp12_migration_notes_and_directories_are_operator_defined(env):
     db, _store, _tmp = env
     from cangqing_product.runtime.storage import db as db_mod
 
-    assert db_mod.CURRENT_VERSION == "092"
+    assert db_mod.CURRENT_VERSION == "093"
     for table in (
         "knowledge_asset", "knowledge_asset_relation", "knowledge_asset_review",
         "knowledge_asset_source", "knowledge_directory", "knowledge_directory_asset",
