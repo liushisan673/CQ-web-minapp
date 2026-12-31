@@ -48,7 +48,9 @@ AUTO_LINK_ACTOR = "auto:classify"
 _STANDARD_COLUMNS = (
     "id, tenant_id, scene_id, lineage_id, asset_id, document_id, standard_type, title, summary, "
     "scope, effective_from, effective_to, version, status, review_status, metadata, created_by, "
-    "updated_by, created_at, updated_at"
+    "updated_by, created_at, updated_at, "
+    "(SELECT knowledge_base_id FROM knowledge_asset WHERE id = knowledge_standard.asset_id "
+    "AND tenant_id = knowledge_standard.tenant_id) AS knowledge_base_id"
 )
 _CHAPTER_COLUMNS = (
     "id, tenant_id, scene_id, document_id, document_version_id, parent_id, chapter_path, level, "
@@ -356,12 +358,13 @@ def _standard_dict(row: tuple[Any, ...]) -> dict[str, Any]:
     (
         sid, tenant_id, scene_id, lineage_id, asset_id, document_id, standard_type,
         title, summary, scope, effective_from, effective_to, version, status,
-        review_status, metadata, created_by, updated_by, created_at, updated_at,
+        review_status, metadata, created_by, updated_by, created_at, updated_at, knowledge_base_id,
     ) = row
     item = {
         "id": str(sid),
         "tenant_id": str(tenant_id),
         "scene_id": str(scene_id),
+        "knowledge_base_id": str(knowledge_base_id or ""),
         "lineage_id": str(lineage_id or sid),
         "asset_id": str(asset_id or ""),
         "document_id": str(document_id or ""),
@@ -407,6 +410,8 @@ def _require_standard(
 
 def _standard_base_id(db: Any, tenant_id: str, scene_id: str, standard: dict[str, Any]) -> str:
     asset_id = str(standard.get("asset_id") or "")
+    if standard.get("knowledge_base_id") is not None:
+        return str(standard.get("knowledge_base_id") or "")
     rows = db.query(
         "SELECT knowledge_base_id FROM knowledge_asset "
         "WHERE id = ? AND tenant_id = ? AND scene_id = ? AND asset_type = 'standard'",
