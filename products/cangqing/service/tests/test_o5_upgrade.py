@@ -446,7 +446,7 @@ def test_pipeline_progress_and_resume_skips_completed_stages(env, monkeypatch):
     assert "_source" in meta and meta["_source"]["page_start"] == 1
 
 
-def test_embedding_mismatch_guard_and_rebuild_cleans_old_index(env):
+def test_embedding_mismatch_guard_and_rebuild_cleans_old_index(env, monkeypatch):
     db, store, _fake = env
     scene, base = _scene_base(db)
     up = _upload(db, scene["id"], base["id"])
@@ -473,7 +473,18 @@ def test_embedding_mismatch_guard_and_rebuild_cleans_old_index(env):
     health = runtime.compute_base_health(db, TENANT, scene["id"], base["id"])
     assert health["retrieval_health"] == "unavailable"
     assert health["reason"] == "embedding_profile_mismatch"
-    # WP11：重建成功切换后立即清理旧 collection 与 previous 指针，不保留旧索引回退
+    # 临时集合无法读取验证时，必须保留旧索引且不能切换。
+    original_search = store.search
+    monkeypatch.setattr(store, "search", lambda *args, **kwargs: [])
+    with pytest.raises(O5Error) as validation_error:
+        ingestion.rebuild_base_index(db, TENANT, scene["id"], base["id"])
+    assert validation_error.value.code == "KNOWLEDGE_INDEX_VALIDATION_FAILED"
+    unchanged = scenes.require_base(db, TENANT, scene["id"], base["id"])
+    assert unchanged["index_collection"] == original_collection
+    assert unchanged["index_embedding_profile"] == "legacy:old-model:384"
+    assert original_collection in store._collections
+    monkeypatch.setattr(store, "search", original_search)
+    # WP11：新集合读取验证成功后切换，并立即清理旧 collection 与 previous 指针。
     rebuilt = ingestion.rebuild_base_index(db, TENANT, scene["id"], base["id"])
     assert rebuilt["chunk_count"] >= 1
     assert rebuilt["embedding_profile"] == original_profile
