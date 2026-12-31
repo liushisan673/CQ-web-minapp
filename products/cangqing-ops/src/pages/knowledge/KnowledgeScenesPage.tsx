@@ -191,7 +191,7 @@ export default function KnowledgeScenesPage() {
       <div>
         <Text type="secondary">O5 · KNOWLEDGE OPERATIONS</Text>
         <Title level={2}>知识场景</Title>
-        <Text type="secondary">统一管理智能体场景包导入的知识文件、目录和检索状态。</Text>
+        <Text type="secondary">统一管理智能体场景包导入的知识文件、目录和检索状态（当前既有上传接口支持 UTF-8 Markdown / TXT）。</Text>
       </div>
       <Button icon={<ReloadOutlined />} onClick={() => void load()} loading={loading}>刷新数据</Button>
     </div>
@@ -270,7 +270,7 @@ export default function KnowledgeScenesPage() {
         </div>}
     </Card>
 
-    <input ref={fileInput} type="file" hidden onChange={event => {
+    <input ref={fileInput} type="file" accept=".md,.txt,text/markdown,text/plain" hidden onChange={event => {
       const file = event.target.files?.[0]
       if (file) void uploadFile(file)
       event.target.value = ''
