@@ -277,7 +277,7 @@ export default function KnowledgeScenesPage() {
     </Card>
 
     <Card title="智能体知识使用概览">
-      <Paragraph type="secondary">只读汇总当前各智能体的知识空间、标准知识目录与文件加工状态；不在此处重复配置授权。</Paragraph>
+      <Paragraph type="secondary">只读汇总当前各智能体的知识空间、标准知识目录与文件数量；不在此处重复配置授权。</Paragraph>
       <Table
         size="small"
         rowKey="employeeId"
@@ -292,7 +292,6 @@ export default function KnowledgeScenesPage() {
             baseName: agent.display_name || agent.name,
             standardKnowledge: folders.some(folder => folder.name === '智能体标准知识'),
             documentCount: overview?.documents.total ?? 0,
-            readyCount: docs.filter(doc => ['ready', 'completed', 'success'].includes(String(doc.ingest_status || '').toLowerCase())).length,
             status: rowError ? '读取异常' : '正常',
           }
         })}
@@ -301,7 +300,6 @@ export default function KnowledgeScenesPage() {
           { title: '知识库', dataIndex: 'baseName', width: 180 },
           { title: '标准知识', dataIndex: 'standardKnowledge', width: 110, render: (value: boolean) => value ? <Tag color="success">已归档</Tag> : <Tag>暂无</Tag> },
           { title: '文件数', dataIndex: 'documentCount', width: 90 },
-          { title: '已就绪', dataIndex: 'readyCount', width: 90 },
           { title: '状态', dataIndex: 'status', width: 100, render: (value: string) => value === '正常' ? <Tag color="success">{value}</Tag> : <Tag color="error">{value}</Tag> },
         ]}
       />
