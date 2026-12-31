@@ -1,6 +1,8 @@
 """O5 知识场景元数据迁移兼容 SQLite。"""
 from __future__ import annotations
 
+import pytest
+
 from cangqing_product.runtime.storage.db import Database
 
 
@@ -43,5 +45,12 @@ def test_o5_scene_schema_supports_scene_base_and_agent_bindings(tmp_path, monkey
             ("tenant-a", "scene-1"),
         )
         assert rows == [("初中数学", "数学标准知识", "scene")]
+        with pytest.raises(Exception):
+            db.execute(
+                "INSERT INTO o5_knowledge_base "
+                "(knowledge_base_id,tenant_id,name,description,storage_scope,owner_employee_id,status,created_by,created_at,updated_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                ("kb-duplicate", "tenant-a", "重复知识库", "", "employee_legacy", "agent-1", "active", "tester", "now", "now"),
+            )
     finally:
         db.close()
