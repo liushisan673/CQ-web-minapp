@@ -263,17 +263,26 @@ def create_ops_agents_router(
                 )
                 base_id = str(base['id'])
 
-            profile = json.dumps({
+            binding = db.query(
+                'SELECT id,retrieval_profile FROM knowledge_scene_agent_binding WHERE tenant_id=? AND scene_id=? AND employee_id=? LIMIT 1',
+                (tenant, scene_id, employee_id),
+            )
+            profile_data = {}
+            if binding:
+                try:
+                    profile_data = json.loads(binding[0][1] or '{}')
+                except (TypeError, ValueError):
+                    profile_data = {}
+            if not isinstance(profile_data, dict):
+                profile_data = {}
+            profile_data.update({
                 'knowledge_base_ids': [base_id],
                 'asset_auth': {
                     'types': ['document', 'standard', 'image', 'question', 'exam_paper', 'knowledge_point', 'graph'],
                     'export_enabled': True,
                 },
-            }, ensure_ascii=False)
-            binding = db.query(
-                'SELECT id FROM knowledge_scene_agent_binding WHERE tenant_id=? AND scene_id=? AND employee_id=? LIMIT 1',
-                (tenant, scene_id, employee_id),
-            )
+            })
+            profile = json.dumps(profile_data, ensure_ascii=False)
             if binding:
                 db.execute(
                     "UPDATE knowledge_scene_agent_binding SET status='active',access_mode='read',retrieval_profile=?,revoked_at=NULL,revoked_by=NULL WHERE tenant_id=? AND id=?",
@@ -289,7 +298,8 @@ def create_ops_agents_router(
                 (tenant, employee_id),
             )
             if employee_exists:
-                knowledge_runtime.set_employee_access_mode(db, tenant, employee_id, 'hybrid')
+                access_mode = 'scene' if profile_data.get('pack_import_complete') else 'hybrid'
+                knowledge_runtime.set_employee_access_mode(db, tenant, employee_id, access_mode)
 
     def _extract_uploaded_pack(content_type: str, body: bytes) -> tuple[str, bytes] | None:
         """从运营上传的 multipart 请求体中提取场景包原始 ZIP，不消费转发请求体。"""
