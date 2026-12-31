@@ -188,9 +188,8 @@ export default function SceneTextbooks({ sceneId }: { sceneId: string }) {
     }
   }
 
-  async function classifyOne(docId: string, force: boolean) {
-    const sourceDoc = docs.find((doc) => doc.id === docId)
-    if (!sourceDoc?.knowledge_base_id) {
+  async function classifyOne(docId: string, force: boolean, knowledgeBaseId: string) {
+    if (!knowledgeBaseId) {
       message.info('历史未归属知识库的文档为只读，不能自动归类')
       return
     }
@@ -313,7 +312,7 @@ export default function SceneTextbooks({ sceneId }: { sceneId: string }) {
           {canManage && Boolean(r.document?.knowledge_base_id) && (
             <>
               <Button size="small" onClick={() => openMove(r.document_id, r.document?.file_name || r.title, r.document?.knowledge_base_id || '')}>调整归类</Button>
-              <Button size="small" onClick={() => void classifyOne(r.document_id, true)}>按元数据重新归类</Button>
+              <Button size="small" onClick={() => void classifyOne(r.document_id, true, r.document?.knowledge_base_id || '')}>按元数据重新归类</Button>
             </>
           )}
         </Space>
@@ -363,7 +362,7 @@ export default function SceneTextbooks({ sceneId }: { sceneId: string }) {
         <Space wrap size={6}>
           {canManage && Boolean(r.knowledge_base_id) && (
             <>
-              <Button size="small" onClick={() => void classifyOne(r.id, false)}>自动归类</Button>
+              <Button size="small" onClick={() => void classifyOne(r.id, false, r.knowledge_base_id)}>自动归类</Button>
               <Button size="small" onClick={() => openMove(r.id, r.file_name, r.knowledge_base_id)}>调整归类</Button>
             </>
           )}
