@@ -21,7 +21,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import uuid
 from datetime import datetime, timezone
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -354,85 +353,6 @@ def _ingest_library(
     store = KnowledgeStore(db, tenant_id=tenant_id)
     store.replace_source(employee_id, "pack", docs)
     store.rebuild_vectors(employee_id)
-    _place_pack_documents_in_standard_folder(store, employee_id)
-
-
-def _place_pack_documents_in_standard_folder(store: Any, employee_id: str) -> str:
-    """把场景包知识资料归档到智能体专属目录；重复导入时复用目录与文档。"""
-    folder_name = "智能体标准知识"
-    pack_documents = [
-        item for item in store.list_documents(employee_id)
-        if item.get("source") == "pack"
-    ]
-    if not pack_documents:
-        return ""
-    folders = store.list_folders(employee_id)
-    folder = next((item for item in folders if item.get("name") == folder_name
-                   and not item.get("parent_id")), None)
-    if folder is None:
-        folder = store.create_folder(employee_id, folder_name)
-    folder_id = str(folder["id"])
-    for document in pack_documents:
-        if str(document.get("folder_id") or "") != folder_id:
-            store.move_document(employee_id, str(document["id"]), folder_id)
-
-    # 场景包首次入库时同步登记 O5 知识库元数据；实际正文/索引仍复用
-    # employee-scoped KnowledgeStore，避免在没有独立存储实现前制造虚假的隔离边界。
-    tenant_id = str(store.tenant_id)
-    existing = store.db.query(
-        "SELECT knowledge_base_id FROM o5_knowledge_base "
-        "WHERE tenant_id = ? AND owner_employee_id = ? AND storage_scope = 'employee_legacy' "
-        "LIMIT 1",
-        (tenant_id, employee_id),
-    )
-    if existing:
-        knowledge_base_id = str(existing[0][0])
-    else:
-        employee_rows = store.db.query(
-            "SELECT name FROM employee WHERE id = ? LIMIT 1", (employee_id,)
-        )
-        employee_name = str(employee_rows[0][0]) if employee_rows else employee_id
-        knowledge_base_id = uuid.uuid4().hex
-        now = datetime.now(timezone.utc).isoformat()
-        try:
-            store.db.execute(
-                "INSERT INTO o5_knowledge_base "
-                "(knowledge_base_id, tenant_id, name, description, storage_scope, "
-                "owner_employee_id, status, created_by, created_at, updated_at) "
-                "VALUES (?,?,?,?,?,?,?,?,?,?)",
-                (
-                    knowledge_base_id, tenant_id, f"{employee_name}知识库",
-                    "由智能体场景包自动登记，复用智能体现有隔离存储",
-                    "employee_legacy", employee_id, "active", "system", now, now,
-                ),
-            )
-        except Exception as exc:
-            if "unique" not in str(exc).lower() and "duplicate" not in str(exc).lower():
-                raise
-            rows = store.db.query(
-                "SELECT knowledge_base_id FROM o5_knowledge_base "
-                "WHERE tenant_id = ? AND owner_employee_id = ? AND storage_scope = 'employee_legacy' "
-                "LIMIT 1",
-                (tenant_id, employee_id),
-            )
-            if not rows:
-                raise
-            knowledge_base_id = str(rows[0][0])
-
-    # 智能体已获授权的场景自动接入其新导入知识库；没有场景授权时只登记，不擅自创建场景。
-    scene_rows = store.db.query(
-        "SELECT scene_id FROM o5_scene_agent_binding "
-        "WHERE tenant_id = ? AND employee_id = ? AND status = 'active'",
-        (tenant_id, employee_id),
-    )
-    now = datetime.now(timezone.utc).isoformat()
-    for (scene_id,) in scene_rows:
-        store.db.execute(
-            "INSERT INTO o5_scene_knowledge_base(tenant_id,scene_id,knowledge_base_id,created_at) "
-            "VALUES (?,?,?,?) ON CONFLICT DO NOTHING",
-            (tenant_id, str(scene_id), knowledge_base_id, now),
-        )
-    return folder_id
 
 
 def load_employee(db: Database, employee_id: str) -> EmployeeInstance:

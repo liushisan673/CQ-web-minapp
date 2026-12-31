@@ -15,7 +15,10 @@ class KnowledgeStorage(Protocol):
 
 
 def _safe_key(key: str) -> str:
-    value = str(key or "").replace("\\", "/").strip("/")
+    raw = str(key or "").replace("\\", "/")
+    if raw.startswith("/") or (len(raw) >= 2 and raw[1] == ":"):
+        raise ValueError("知识对象存储键无效")
+    value = raw.strip("/")
     path = PurePosixPath(value)
     if not value or path.is_absolute() or any(part in ("", ".", "..") for part in path.parts):
         raise ValueError("知识对象存储键无效")
