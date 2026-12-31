@@ -20,7 +20,7 @@ import uuid
 import zipfile
 from email.parser import BytesParser
 from email.policy import default as email_policy
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from datetime import datetime, timezone
 from urllib.parse import quote, unquote
 
@@ -300,6 +300,20 @@ def create_ops_agents_router(
             if employee_exists:
                 access_mode = 'scene' if profile_data.get('pack_import_complete') else 'hybrid'
                 knowledge_runtime.set_employee_access_mode(db, tenant, employee_id, access_mode)
+
+    def _build_demo_pack_archive() -> bytes | None:
+        pack_dir = Path(__file__).resolve().parents[4] / 'examples' / 'packs' / 'general-assistant'
+        if not pack_dir.is_dir():
+            return None
+        buffer = io.BytesIO()
+        try:
+            with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as archive:
+                for file_path in sorted(pack_dir.rglob('*')):
+                    if file_path.is_file():
+                        archive.write(file_path, file_path.relative_to(pack_dir).as_posix())
+            return buffer.getvalue()
+        except OSError:
+            return None
 
     def _extract_uploaded_pack(content_type: str, body: bytes) -> tuple[str, bytes] | None:
         """从运营上传的 multipart 请求体中提取场景包原始 ZIP，不消费转发请求体。"""
@@ -709,7 +723,16 @@ def create_ops_agents_router(
             try:
                 payload = json.loads(response.body or b'{}')
                 employee = payload.get('employee', {}) if isinstance(payload, dict) else {}
-                await _ensure_pack_knowledge_folder(str(employee.get('employee_id') or ''), actor)
+                employee_id = str(employee.get('employee_id') or '')
+                await _ensure_pack_knowledge_folder(employee_id, actor)
+                demo_archive = _build_demo_pack_archive()
+                if demo_archive and employee_id:
+                    summary = _ingest_pack_attachments_to_o5(
+                        employee_id, 'general-assistant.zip', demo_archive, actor,
+                    )
+                    if isinstance(payload, dict):
+                        payload['knowledge_import'] = summary
+                        response = JSONResponse(payload, status_code=response.status_code)
             except (ValueError, TypeError):
                 pass
         return response
