@@ -1322,6 +1322,7 @@ export type StandardScope = {
 export type KnowledgeStandard = {
   id: string
   scene_id: string
+  knowledge_base_id: string
   lineage_id: string
   asset_id: string
   document_id: string
