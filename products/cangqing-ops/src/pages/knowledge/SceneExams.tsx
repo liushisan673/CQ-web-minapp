@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type Key, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type Key, type ReactNode } from 'react'
 import {
   Alert,
   App,
@@ -274,6 +274,11 @@ export default function SceneExams({
   const activeBaseId = baseId || (selectedBaseId === '__all__' ? '' : selectedBaseId || bases[0]?.id || '')
   const activeBase = bases.find((base) => base.id === activeBaseId)
   const canManageBase = canManage && Boolean(activeBaseId) && activeBase?.status === 'active'
+  const metaRequestId = useRef(0)
+  const paperListRequestId = useRef(0)
+  const questionListRequestId = useRef(0)
+  const paperDetailRequestId = useRef(0)
+  const questionDetailRequestId = useRef(0)
 
   const [config, setConfig] = useState<ExamConfig | null>(null)
   const [facets, setFacets] = useState<ExamFacets | null>(null)
@@ -332,6 +337,7 @@ export default function SceneExams({
   const [configSaving, setConfigSaving] = useState(false)
 
   const loadMeta = useCallback(async () => {
+    const requestId = ++metaRequestId.current
     try {
       const [cfg, facetData, imageData, paperData] = await Promise.all([
         knowledgeApi.getExamConfig(),
@@ -339,16 +345,18 @@ export default function SceneExams({
         knowledgeApi.listImages(sceneId, { limit: 200, knowledge_base_id: activeBaseId || undefined }),
         knowledgeApi.listPapers(sceneId, { limit: 200, knowledge_base_id: activeBaseId || undefined }),
       ])
+      if (requestId !== metaRequestId.current) return
       setConfig(cfg)
       setFacets(facetData)
       setImages(imageData.items ?? [])
       setPaperOptions(paperData.items ?? [])
     } catch (err) {
-      message.error(errorMessage(err, '加载试卷库配置与统计失败'))
+      if (requestId === metaRequestId.current) message.error(errorMessage(err, '加载试卷库配置与统计失败'))
     }
   }, [sceneId, activeBaseId, message])
 
   const loadPapers = useCallback(async () => {
+    const requestId = ++paperListRequestId.current
     setPaperLoading(true)
     try {
       const data = await knowledgeApi.listPapers(sceneId, {
@@ -363,16 +371,18 @@ export default function SceneExams({
         limit: paperPageSize,
         offset: pageOffset(paperPage, paperPageSize),
       })
+      if (requestId !== paperListRequestId.current) return
       setPaperItems(data.items ?? [])
       setPaperTotal(data.page?.total ?? data.items?.length ?? 0)
     } catch (err) {
-      message.error(errorMessage(err, '加载试卷列表失败'))
+      if (requestId === paperListRequestId.current) message.error(errorMessage(err, '加载试卷列表失败'))
     } finally {
-      setPaperLoading(false)
+      if (requestId === paperListRequestId.current) setPaperLoading(false)
     }
   }, [sceneId, activeBaseId, paperFilters, paperPage, message])
 
   const loadQuestions = useCallback(async () => {
+    const requestId = ++questionListRequestId.current
     setQuestionLoading(true)
     try {
       const data = await knowledgeApi.listQuestions(sceneId, {
@@ -386,12 +396,13 @@ export default function SceneExams({
         limit: questionPageSize,
         offset: pageOffset(questionPage, questionPageSize),
       })
+      if (requestId !== questionListRequestId.current) return
       setQuestionItems(data.items ?? [])
       setQuestionTotal(data.page?.total ?? data.items?.length ?? 0)
     } catch (err) {
-      message.error(errorMessage(err, '加载试题列表失败'))
+      if (requestId === questionListRequestId.current) message.error(errorMessage(err, '加载试题列表失败'))
     } finally {
-      setQuestionLoading(false)
+      if (requestId === questionListRequestId.current) setQuestionLoading(false)
     }
   }, [sceneId, activeBaseId, questionFilters, questionPage, message])
 
@@ -402,6 +413,37 @@ export default function SceneExams({
       setSelectedBaseId(bases[0]?.id ?? '__all__')
     }
   }, [baseId, bases, selectedBaseId])
+
+  useEffect(() => {
+    // 知识库切换时清空上一库的试卷/试题数据，并使在途请求失效。
+    metaRequestId.current += 1
+    paperListRequestId.current += 1
+    questionListRequestId.current += 1
+    paperDetailRequestId.current += 1
+    questionDetailRequestId.current += 1
+    setFacets(null)
+    setImages([])
+    setPaperOptions([])
+    setPaperItems([])
+    setPaperTotal(0)
+    setQuestionItems([])
+    setQuestionTotal(0)
+    setPaperDetail(null)
+    setPaperDetailOpen(false)
+    setQuestionDetail(null)
+    setQuestionDetailOpen(false)
+    setPaperModalOpen(false)
+    setPaperEditing(null)
+    paperForm.resetFields()
+    setQuestionModalOpen(false)
+    setQuestionEditing(null)
+    questionForm.resetFields()
+    setImportOpen(false)
+    importForm.resetFields()
+    setTreeKey('')
+    setPaperPage(1)
+    setQuestionPage(1)
+  }, [activeBaseId, paperForm, questionForm, importForm])
 
   useEffect(() => { void loadMeta() }, [loadMeta])
   useEffect(() => { void loadPapers() }, [loadPapers])
@@ -472,31 +514,37 @@ export default function SceneExams({
 
   // ------------------------------------------------------------ 试卷详情
   const loadPaperDetail = useCallback(async (paperId: string, open = true) => {
+    const requestId = ++paperDetailRequestId.current
     if (open) setPaperDetailOpen(true)
     setPaperDetailLoading(true)
     try {
       const listed = paperItems.find((item) => item.id === paperId)
       const knowledgeBaseId = listed?.knowledge_base_id ?? paperDetail?.knowledge_base_id ?? activeBaseId
-      setPaperDetail(await knowledgeApi.getPaper(sceneId, paperId, knowledgeBaseId))
+      const detail = await knowledgeApi.getPaper(sceneId, paperId, knowledgeBaseId)
+      if (requestId !== paperDetailRequestId.current) return
+      setPaperDetail(detail)
     } catch (err) {
-      message.error(errorMessage(err, '加载试卷详情失败'))
+      if (requestId === paperDetailRequestId.current) message.error(errorMessage(err, '加载试卷详情失败'))
     } finally {
-      setPaperDetailLoading(false)
+      if (requestId === paperDetailRequestId.current) setPaperDetailLoading(false)
     }
   }, [sceneId, activeBaseId, paperItems, paperDetail?.knowledge_base_id, message])
 
   // ------------------------------------------------------------ 试题详情
   const loadQuestionDetail = useCallback(async (questionId: string, open = true) => {
+    const requestId = ++questionDetailRequestId.current
     if (open) setQuestionDetailOpen(true)
     setQuestionDetailLoading(true)
     try {
       const listed = questionItems.find((item) => item.id === questionId)
       const knowledgeBaseId = listed?.knowledge_base_id ?? questionDetail?.knowledge_base_id ?? activeBaseId
-      setQuestionDetail(await knowledgeApi.getQuestion(sceneId, questionId, knowledgeBaseId))
+      const detail = await knowledgeApi.getQuestion(sceneId, questionId, knowledgeBaseId)
+      if (requestId !== questionDetailRequestId.current) return
+      setQuestionDetail(detail)
     } catch (err) {
-      message.error(errorMessage(err, '加载试题详情失败'))
+      if (requestId === questionDetailRequestId.current) message.error(errorMessage(err, '加载试题详情失败'))
     } finally {
-      setQuestionDetailLoading(false)
+      if (requestId === questionDetailRequestId.current) setQuestionDetailLoading(false)
     }
   }, [sceneId, activeBaseId, questionItems, questionDetail?.knowledge_base_id, message])
 
