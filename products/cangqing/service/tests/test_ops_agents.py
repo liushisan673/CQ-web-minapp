@@ -343,6 +343,27 @@ def test_ops_agents_real_upload_import_pack(ops_db):
             employee_id = uploaded.json()["employee"]["employee_id"]
             assert employee_id
 
+            native_scene = ops_db.query(
+                "SELECT id,status FROM knowledge_scene WHERE tenant_id='default' AND scene_key='agent-knowledge'"
+            )
+            assert len(native_scene) == 1 and native_scene[0][1] == "active"
+            native_base = ops_db.query(
+                "SELECT id,name FROM knowledge_base WHERE tenant_id='default' AND scene_id=?",
+                (native_scene[0][0],),
+            )
+            assert len(native_base) == 1
+            native_binding = ops_db.query(
+                "SELECT retrieval_profile FROM knowledge_scene_agent_binding WHERE tenant_id='default' AND scene_id=? AND employee_id=? AND status='active'",
+                (native_scene[0][0], employee_id),
+            )
+            assert len(native_binding) == 1
+            assert json.loads(native_binding[0][0])["knowledge_base_ids"] == [native_base[0][0]]
+            employee_config = ops_db.query(
+                "SELECT config FROM employee WHERE tenant_id='default' AND id=?",
+                (employee_id,),
+            )
+            assert json.loads(employee_config[0][0])["knowledge_access_mode"] == "hybrid"
+
             detail = await client.get(f"/api/ops/agents/{employee_id}")
             assert detail.status_code == 200
             assert "persona.system_prompt" in detail.json()["official"]
