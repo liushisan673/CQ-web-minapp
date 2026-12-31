@@ -206,14 +206,15 @@ export default function DashboardPage() {
       if (signal?.aborted) return
       const failed: string[] = []
       const [ov, act, ret, conv, cred, costRes, dist, dev] = results
-      if (ov.status === 'fulfilled') setOverview(ov.value); else failed.push('总览')
-      if (act.status === 'fulfilled') setActivity(act.value); else failed.push('活跃时段')
-      if (ret.status === 'fulfilled') setRetention(ret.value); else failed.push('留存')
-      if (conv.status === 'fulfilled') setConversion(conv.value); else failed.push('转化')
-      if (cred.status === 'fulfilled') setCredits(cred.value); else failed.push('积分金额')
-      if (costRes.status === 'fulfilled') setCost(costRes.value); else failed.push('成本')
-      if (dist.status === 'fulfilled') setDistribution(dist.value); else failed.push('用户画像')
-      if (dev.status === 'fulfilled') setDevices(dev.value); else failed.push('设备分布')
+      // 筛选条件变化后，失败区块必须清空旧结果，避免把上一次筛选的数据误显示为当前数据。
+      if (ov.status === 'fulfilled') setOverview(ov.value); else { setOverview(null); failed.push('总览') }
+      if (act.status === 'fulfilled') setActivity(act.value); else { setActivity(null); failed.push('活跃时段') }
+      if (ret.status === 'fulfilled') setRetention(ret.value); else { setRetention(null); failed.push('留存') }
+      if (conv.status === 'fulfilled') setConversion(conv.value); else { setConversion(null); failed.push('转化') }
+      if (cred.status === 'fulfilled') setCredits(cred.value); else { setCredits(null); failed.push('积分金额') }
+      if (costRes.status === 'fulfilled') setCost(costRes.value); else { setCost(null); failed.push('成本') }
+      if (dist.status === 'fulfilled') setDistribution(dist.value); else { setDistribution(null); failed.push('用户画像') }
+      if (dev.status === 'fulfilled') setDevices(dev.value); else { setDevices(null); failed.push('设备分布') }
       setError(failed.length ? `部分数据区块加载失败：${failed.join('、')}` : null)
     } catch (err) {
       if (signal?.aborted) return
