@@ -146,10 +146,72 @@ def create_ops_agents_router(
             pass
         return response
 
+    def _ensure_agent_knowledge_scope(employee_id: str, display_name: str = '') -> None:
+        """为智能体自动登记固定 O5 场景和 employee_legacy 知识库元数据。"""
+        employee_id = str(employee_id or '').strip()
+        if not employee_id:
+            return
+        now = datetime.now(timezone.utc).isoformat()
+        scene_id = 'agent-scene-' + uuid.uuid5(uuid.NAMESPACE_DNS, tenant).hex[:20]
+        with _ops_db() as db:
+            scene = db.query(
+                'SELECT scene_id FROM o5_knowledge_scene WHERE tenant_id=? AND name=? LIMIT 1',
+                (tenant, '智能体场景'),
+            )
+            if scene:
+                scene_id = str(scene[0][0])
+            else:
+                db.execute(
+                    'INSERT INTO o5_knowledge_scene(scene_id,tenant_id,name,description,status,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)',
+                    (scene_id, tenant, '智能体场景', '全平台智能体共用的固定知识场景', 'active', 'system', now, now),
+                )
+            kb = db.query(
+                "SELECT knowledge_base_id FROM o5_knowledge_base WHERE tenant_id=? AND owner_employee_id=? AND storage_scope='employee_legacy' LIMIT 1",
+                (tenant, employee_id),
+            )
+            if kb:
+                kb_id = str(kb[0][0])
+                if display_name:
+                    db.execute(
+                        'UPDATE o5_knowledge_base SET name=?,updated_at=? WHERE tenant_id=? AND knowledge_base_id=?',
+                        (display_name, now, tenant, kb_id),
+                    )
+            else:
+                kb_id = 'agent-kb-' + uuid.uuid4().hex
+                db.execute(
+                    'INSERT INTO o5_knowledge_base(knowledge_base_id,tenant_id,name,description,storage_scope,owner_employee_id,status,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+                    (kb_id, tenant, display_name or employee_id, '智能体场景包附带知识文件', 'employee_legacy', employee_id, 'active', 'system', now, now),
+                )
+            db.execute(
+                'INSERT INTO o5_scene_knowledge_base(tenant_id,scene_id,knowledge_base_id,created_at) VALUES (?,?,?,?) ON CONFLICT(tenant_id,scene_id,knowledge_base_id) DO NOTHING',
+                (tenant, scene_id, kb_id, now),
+            )
+            db.execute(
+                'INSERT INTO o5_scene_agent_binding(tenant_id,scene_id,employee_id,knowledge_access_mode,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(tenant_id,scene_id,employee_id) DO NOTHING',
+                (tenant, scene_id, employee_id, 'legacy', 'active', now, now),
+            )
+
+    def _ensure_agent_metadata_from_response(response: Response) -> None:
+        if response.status_code >= 400:
+            return
+        try:
+            payload = json.loads(response.body or b'{}')
+            items = payload.get('items') if isinstance(payload, dict) else None
+            if isinstance(items, list):
+                for item in items:
+                    if isinstance(item, dict):
+                        _ensure_agent_knowledge_scope(str(item.get('employee_id') or ''), str(item.get('display_name') or item.get('name') or ''))
+                return
+            employee = payload.get('employee') if isinstance(payload, dict) else None
+            if isinstance(employee, dict):
+                _ensure_agent_knowledge_scope(str(employee.get('employee_id') or ''), str(employee.get('display_name') or employee.get('name') or ''))
+        except (ValueError, TypeError, KeyError):
+            return
+
     # O5：知识场景只读智能体清单，使用知识权限，不要求拥有智能体配置权限。
     @router.get("/api/ops/knowledge/agents")
     async def list_knowledge_agents(request: Request) -> Response:
-        return await _forward(
+        response = await _forward(
             request,
             "GET",
             "/employees",
@@ -157,6 +219,8 @@ def create_ops_agents_router(
             action="ops.knowledge.agent_list",
             target_type="ops_knowledge",
         )
+        _ensure_agent_metadata_from_response(response)
+        return response
 
     # ------------------------------------------------------- 智能体（员工）
     @router.get("/api/ops/agents")
