@@ -387,8 +387,8 @@ export default function SceneTextbooks({ sceneId }: { sceneId: string }) {
       <Alert
         type="info"
         showIcon
-        title="文档 metadata 约定字段：stage / grade / subject / textbook_version"
-        description="文档上传或入库时若 metadata 含上述字段，将自动匹配/创建「学段→年级→科目→教材版本」目录并归类文档资产；人工调整后自动归类默认不覆盖，可在此页强制按元数据重新归类。"
+        title="教育场景 metadata 约定：stage / grade / subject / textbook_version"
+        description="仅教育场景启用这套自动归类规则；目录按文档所属知识库独立创建，不会跨库混合。通用场景不执行教育分类。人工调整后自动归类默认不覆盖，可在此页强制重新归类。"
       />
       <div className="cq-ops-asset-layout">
         <Card
