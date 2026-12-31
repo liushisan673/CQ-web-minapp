@@ -93,14 +93,14 @@ function OverviewValue({ metricKey, value, definition }: {
 }
 
 const SECTIONS = [
-  { key: 'registered_users', label: '注册用户总数', icon: <TeamOutlined /> },
-  { key: 'new_users', label: '新增用户数', icon: <UserAddOutlined /> },
-  { key: 'dau', label: 'DAU（日活跃用户数）', icon: <FireOutlined /> },
-  { key: 'wau', label: 'WAU（周活跃用户数）', icon: <CalendarOutlined /> },
-  { key: 'mau', label: 'MAU（月活跃用户数）', icon: <CalendarOutlined /> },
-  { key: 'active_seconds', label: '有效使用时长', icon: <ClockCircleOutlined /> },
-  { key: 'session_count', label: '会话数量', icon: <MessageOutlined /> },
-  { key: 'message_count', label: '消息数', icon: <CommentOutlined /> },
+  { key: 'registered_users', label: '注册用户总数', icon: <TeamOutlined />, tone: 1 },
+  { key: 'new_users', label: '新增用户数', icon: <UserAddOutlined />, tone: 3 },
+  { key: 'dau', label: 'DAU（日活跃用户数）', icon: <FireOutlined />, tone: 4 },
+  { key: 'wau', label: 'WAU（周活跃用户数）', icon: <CalendarOutlined />, tone: 5 },
+  { key: 'mau', label: 'MAU（月活跃用户数）', icon: <CalendarOutlined />, tone: 6 },
+  { key: 'active_seconds', label: '有效使用时长', icon: <ClockCircleOutlined />, tone: 2 },
+  { key: 'session_count', label: '会话数量', icon: <MessageOutlined />, tone: 5 },
+  { key: 'message_count', label: '消息数', icon: <CommentOutlined />, tone: 1 },
 ] as const
 
 function DefinitionNote({ definition }: { definition?: Record<string, unknown> }) {
@@ -462,6 +462,7 @@ export default function DashboardPage() {
                 definition={definition}
                 hint={metric?.definition_status || undefined}
                 icon={icon}
+                tone={SECTIONS.find((section) => section.key === key)?.tone}
               />
             )
           })}
