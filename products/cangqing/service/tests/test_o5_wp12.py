@@ -374,7 +374,7 @@ def test_wp12_manual_asset_lifecycle_relations_sources_and_scope(env):
             "to_asset_id": image["id"], "relation_type": "related_to",
         })
     assert self_rel.value.code == "KNOWLEDGE_INVALID_INPUT"
-    assert scene2_tree["total"] == 0 + 0 or True
+    assert scene2_tree["total"] == 0
 
 
 @pytest.mark.asyncio
