@@ -1243,7 +1243,7 @@ def process_outbox(db: Any, tenant_id: str, outbox_id: str) -> dict[str, Any]:
 # ---------------------------------------------------------------- 重建与回退（新索引验证后切换，保留旧索引）
 def rebuild_base_index(db: Any, tenant_id: str, scene_id: str, base_id: str, *,
                        outbox_id: str = "") -> dict[str, Any]:
-    """安全重建：按当前 Embedding 模型构建临时 collection → 校验维度/数量 → 切换并保留旧索引。"""
+    """安全重建：按当前 BGE profile 构建并校验临时索引，切换后立即清理旧索引。"""
     started = time.perf_counter()
     scene = require_scene(db, tenant_id, scene_id)
     base = require_base(db, tenant_id, scene_id, base_id)
@@ -1355,6 +1355,9 @@ def rebuild_base_index(db: Any, tenant_id: str, scene_id: str, base_id: str, *,
         except Exception as exc:  # noqa: BLE001 - 清理失败记录告警，不否定切换结果
             old_index_cleanup_error = f"{type(exc).__name__}: {exc}"
             logger.warning("旧索引清理失败 base=%s collection=%s: %s", base_id, old_collection, exc)
+    from cangqing_product.knowledge_runtime import compute_base_health
+
+    base_health = compute_base_health(db, tenant_id, scene_id, base_id)
     if outbox_id:
         _outbox_update(db, tenant_id, outbox_id, status="succeeded", attempt=1)
     return {
@@ -1364,7 +1367,8 @@ def rebuild_base_index(db: Any, tenant_id: str, scene_id: str, base_id: str, *,
         "collection": new_collection,
         "embedding_profile": profile_id,
         "fts_ok": fts_ok,
-        "retrieval_health": "healthy" if fts_ok else "degraded",
+        "retrieval_health": base_health["retrieval_health"],
+        "retrieval_mode": base_health["retrieval_mode"],
         "old_index_cleaned": old_index_cleaned,
         "old_collection": old_collection,
         "old_index_cleanup_error": old_index_cleanup_error,
