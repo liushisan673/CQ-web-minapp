@@ -142,7 +142,7 @@ def test_wp13_migration_standard_lifecycle_and_agent_visibility(env):
     db, _store, _tmp = env
     from cangqing_product.runtime.storage import db as db_mod
 
-    assert db_mod.CURRENT_VERSION == "092"
+    assert db_mod.CURRENT_VERSION == "093"
     for table in (
         "knowledge_standard", "knowledge_document_chapter",
         "knowledge_quality_run", "knowledge_quality_issue",
