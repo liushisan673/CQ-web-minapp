@@ -184,24 +184,34 @@ def _publish_standard(db, scene_id, standard_id):
         })
 
 
+def _base_id(db, scene_id):
+    rows = db.query(
+        "SELECT id FROM knowledge_base WHERE tenant_id = ? AND scene_id = ? ORDER BY created_at ASC LIMIT 1",
+        (TENANT, scene_id),
+    )
+    assert rows, "scene must have a knowledge base"
+    return str(rows[0][0])
+
+
 def _setup_assets(db, scene_id, up):
     """创建并发布各类型资产，同时保留部分草稿/未发布资产用于过滤断言。"""
+    base_id = _base_id(db, scene_id)
     raw1 = _png("#3366cc", (64, 48))
     img1 = images.create_image_from_upload(
         db, TENANT, scene_id, "ops-1", raw=raw1, file_name="img1.png",
         body={"title": "物理配图 浮力示意图", "caption": "浮力示意图", "image_type": "diagram",
-              "subject": "物理"},
+              "subject": "物理", "knowledge_base_id": base_id},
     )
     _publish_image(db, scene_id, img1["image_id"])
     raw2 = _png("#cc3366", (48, 48))
     img2 = images.create_image_from_upload(
         db, TENANT, scene_id, "ops-1", raw=raw2, file_name="img2.png",
-        body={"title": "物理配图 压强示意图", "caption": "压强示意图", "image_type": "diagram"},
+        body={"title": "物理配图 压强示意图", "caption": "压强示意图", "image_type": "diagram", "knowledge_base_id": base_id},
     )
     _publish_image(db, scene_id, img2["image_id"])
     img_draft = images.create_image_from_upload(
         db, TENANT, scene_id, "ops-1", raw=_png("#66cc33", (40, 40)),
-        file_name="draft.png", body={"title": "物理配图 草稿图"},
+        file_name="draft.png", body={"title": "物理配图 草稿图", "knowledge_base_id": base_id},
     )
     image1_id = img1["image_id"]
     image2_id = img2["image_id"]
@@ -209,7 +219,7 @@ def _setup_assets(db, scene_id, up):
 
     paper = exams.create_paper(db, TENANT, scene_id, "ops-1", {
         "title": "2025 年八年级物理期末考试", "year": 2025, "region": "安徽",
-        "exam_type": "final", "subject": "物理",
+        "exam_type": "final", "subject": "物理", "knowledge_base_id": base_id,
     })
     _publish_paper(db, scene_id, paper["id"])
     q_pub = exams.create_question(db, TENANT, scene_id, "ops-1", {
@@ -235,21 +245,21 @@ def _setup_assets(db, scene_id, up):
     })
     # 图谱知识点
     kp = graph.create_entity(db, TENANT, scene_id, "ops-1", {
-        "name": "浮力", "entity_type": "knowledge_point",
+        "name": "浮力", "entity_type": "knowledge_point", "knowledge_base_id": base_id,
         "properties": {"subject": "物理"}, "aliases": ["浮力概念"],
     })
     _publish_entity(db, scene_id, kp["id"])
     kp2 = graph.create_entity(db, TENANT, scene_id, "ops-1", {
-        "name": "压强", "entity_type": "knowledge_point",
+        "name": "压强", "entity_type": "knowledge_point", "knowledge_base_id": base_id,
     })
     _publish_entity(db, scene_id, kp2["id"])
     rel = graph.create_relation(db, TENANT, scene_id, "ops-1", {
         "source_entity_id": kp["id"], "target_entity_id": kp2["id"],
-        "relation_type": "related_to",
+        "relation_type": "related_to", "knowledge_base_id": base_id,
     })
     _publish_relation(db, scene_id, rel["id"])
     kp_draft = graph.create_entity(db, TENANT, scene_id, "ops-1", {
-        "name": "浮力草稿实体", "entity_type": "knowledge_point",
+        "name": "浮力草稿实体", "entity_type": "knowledge_point", "knowledge_base_id": base_id,
     })
     rel_draft = graph.create_relation(db, TENANT, scene_id, "ops-1", {
         "source_entity_id": kp["id"], "target_entity_id": kp_draft["id"],
@@ -421,9 +431,10 @@ def test_wp17_migration_unified_search_read_and_authorization(env):
 
     # 跨场景未绑定资产不可读
     scene2, _b2, _up2 = _setup_scene(db, key="s-wp17-other", name="另一场景")
+    other_base = scenes.create_base(db, TENANT, "ops-1", scene2["id"], {"base_key": "other-kb", "name": "另一知识库"})
     other_img = images.create_image_from_upload(
         db, TENANT, scene2["id"], "ops-1", raw=_png("#996633", (32, 32)),
-        file_name="other.png", body={"title": "另一场景图片"},
+        file_name="other.png", body={"title": "另一场景图片", "knowledge_base_id": other_base["id"]},
     )
     _publish_image(db, scene2["id"], other_img["image_id"])
     with pytest.raises(O5Error) as cross:
