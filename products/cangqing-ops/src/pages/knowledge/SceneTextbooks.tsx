@@ -105,6 +105,7 @@ function treeNodes(nodes: TextbookNode[]): TreeDataNode[] {
       <span>
         {node.name}
         <Tag style={{ marginLeft: 6 }}>{NODE_TYPE_LABEL[node.node_type] ?? node.node_type}</Tag>
+        {!node.parent_id && <Tag color="blue" style={{ marginLeft: 4 }}>{node.knowledge_base_name || '历史未归属'}</Tag>}
         {node.node_type === 'textbook' && (
           <span className="cq-ops-muted" style={{ marginLeft: 4 }}>({node.asset_count})</span>
         )}
@@ -408,7 +409,7 @@ export default function SceneTextbooks({ sceneId }: { sceneId: string }) {
         </Card>
         <div className="cq-ops-stack">
           <Card
-            title={selectedTextbook ? `教材：${selectedTextbook.path}` : '教材文档与章节'}
+            title={selectedTextbook ? `教材：${selectedTextbook.path} · ${selectedTextbook.knowledge_base_name || '历史未归属'}` : '教材文档与章节'}
             extra={selectedTextbook && (
               <Space>
                 <Tag>{selectedTextbook.asset_count} 篇文档</Tag>
