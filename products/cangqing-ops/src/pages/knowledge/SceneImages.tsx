@@ -239,7 +239,8 @@ export default function SceneImages({
     }
     setDetailLoading(true)
     try {
-      const data = await knowledgeApi.getImage(sceneId, imageId)
+      const listed = items.find((item) => item.id === imageId)
+      const data = await knowledgeApi.getImage(sceneId, imageId, listed?.knowledge_base_id ?? activeBaseId)
       setDetail(data)
     } catch (err) {
       message.error(errorMessage(err, '加载图片详情失败'))
@@ -287,8 +288,7 @@ export default function SceneImages({
         ocr_text: values.ocr_text || '',
         license_type: values.license_type || '',
         source_note: values.source_note || '',
-        knowledge_base_id: activeBaseId,
-      })
+      }, detail.knowledge_base_id ?? activeBaseId)
       setDetail(updated)
       setEditOpen(false)
       message.success('图片元数据已更新')
@@ -302,7 +302,7 @@ export default function SceneImages({
 
   async function runSingleAction(target: KnowledgeImageAsset, action: string, okText: string) {
     try {
-      await knowledgeApi.imageAction(sceneId, target.id, { action }, `${IMAGE_TYPE_LABEL[target.image_type] ?? '图片'}：${okText}`)
+      await knowledgeApi.imageAction(sceneId, target.id, { action }, `${IMAGE_TYPE_LABEL[target.image_type] ?? '图片'}：${okText}`, target.knowledge_base_id ?? activeBaseId)
       message.success(okText)
       await Promise.all([loadImages(), loadFacets()])
       if (detailOpen && detail?.id === target.id) await loadDetail(target.id, false)
@@ -316,7 +316,7 @@ export default function SceneImages({
     if (!selectedIds.length) return
     try {
       const result = await knowledgeApi.batchReviewImages(sceneId, {
-        image_ids: selectedIds, action,
+        image_ids: selectedIds, action, knowledge_base_id: activeBaseId,
       }, reason)
       message.success(`${okText}完成：成功 ${result.succeeded} 张，失败 ${result.failed} 张`)
       setSelectedIds([])
@@ -434,7 +434,7 @@ export default function SceneImages({
 
   async function triggerProcess(target: KnowledgeImageAsset) {
     try {
-      await knowledgeApi.processImage(sceneId, target.id)
+      await knowledgeApi.processImage(sceneId, target.id, target.knowledge_base_id ?? activeBaseId)
       message.success('图片处理任务已入队（OCR/描述/分类按配置执行），完成后刷新查看')
     } catch (err) {
       message.error(errorMessage(err, '发起图片处理失败'))
@@ -451,7 +451,7 @@ export default function SceneImages({
       width: 86,
       render: (_v, r) => (
         <img
-          src={r.content_url || knowledgeApi.imageContentUrl(sceneId, r.id)}
+          src={r.content_url || knowledgeApi.imageContentUrl(sceneId, r.id, r.knowledge_base_id ?? '')}
           alt={r.title}
           className="cq-ops-image-thumb"
           loading="lazy"
@@ -730,7 +730,7 @@ export default function SceneImages({
                           />
                         )}
                         <img
-                          src={item.content_url || knowledgeApi.imageContentUrl(sceneId, item.id)}
+                          src={item.content_url || knowledgeApi.imageContentUrl(sceneId, item.id, item.knowledge_base_id ?? '')}
                           alt={item.title}
                           loading="lazy"
                           onClick={() => void loadDetail(item.id)}
@@ -996,7 +996,7 @@ export default function SceneImages({
           <div className="cq-ops-stack">
             <div className="cq-ops-image-detail-preview">
               <img
-                src={detail.content_url || knowledgeApi.imageContentUrl(sceneId, detail.id)}
+                src={detail.content_url || knowledgeApi.imageContentUrl(sceneId, detail.id, detail.knowledge_base_id ?? '')}
                 alt={detail.title}
               />
             </div>
