@@ -234,7 +234,7 @@ export default function KnowledgeScenesPage() {
       </div>
 
       {syncWarning && <Alert type="warning" showIcon message={syncWarning} style={{ marginBottom: 16 }} />}
-      {error && <ErrorState title="加载智能体知识场景失败" message={errorMessage(error, '请稍后重试')} onRetry={() => void load()} />}
+      {error && <ErrorState title="加载智能体知识场景失败" message={String(errorMessage(error, '请稍后重试'))} onRetry={() => void load()} />}
 
       {!error && (
         <>
