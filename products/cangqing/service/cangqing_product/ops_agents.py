@@ -833,13 +833,13 @@ def create_ops_agents_router(
                 payload = json.loads(response.body or b'{}')
                 employee = payload.get('employee', {}) if isinstance(payload, dict) else {}
                 employee_id = str(employee.get('employee_id') or '')
-                await _ensure_pack_knowledge_folder(employee_id, actor)
+                summary = None
                 if uploaded_pack and employee_id:
                     summary = _ingest_pack_attachments_to_o5(employee_id, uploaded_pack[0], uploaded_pack[1], actor)
-                    payload = json.loads(response.body or b'{}')
-                    if isinstance(payload, dict):
-                        payload['knowledge_import'] = summary
-                        response = JSONResponse(payload, status_code=response.status_code)
+                await _ensure_pack_knowledge_folder(employee_id, actor)
+                if summary is not None:
+                    payload['knowledge_import'] = summary
+                    response = JSONResponse(payload, status_code=response.status_code)
             except (ValueError, TypeError):
                 pass
         return response
@@ -862,15 +862,16 @@ def create_ops_agents_router(
                 payload = json.loads(response.body or b'{}')
                 employee = payload.get('employee', {}) if isinstance(payload, dict) else {}
                 employee_id = str(employee.get('employee_id') or '')
-                await _ensure_pack_knowledge_folder(employee_id, actor)
                 demo_archive = _build_demo_pack_archive()
+                summary = None
                 if demo_archive and employee_id:
                     summary = _ingest_pack_attachments_to_o5(
                         employee_id, 'general-assistant.zip', demo_archive, actor,
                     )
-                    if isinstance(payload, dict):
-                        payload['knowledge_import'] = summary
-                        response = JSONResponse(payload, status_code=response.status_code)
+                await _ensure_pack_knowledge_folder(employee_id, actor)
+                if summary is not None and isinstance(payload, dict):
+                    payload['knowledge_import'] = summary
+                    response = JSONResponse(payload, status_code=response.status_code)
             except (ValueError, TypeError):
                 pass
         return response
