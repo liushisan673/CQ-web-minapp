@@ -1098,9 +1098,10 @@ def create_paper(
 
 def update_paper(
     db: Any, tenant_id: str, scene_id: str, paper_id: str, actor: str, body: dict[str, Any],
+    knowledge_base_id: str | None = None,
 ) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
-    paper = _require_paper(db, tenant_id, scene_id, paper_id)
+    paper = _require_paper(db, tenant_id, scene_id, paper_id, knowledge_base_id)
     if paper["status"] != "draft":
         raise O5Error("KNOWLEDGE_EXAM_IMMUTABLE", "仅草稿状态试卷可编辑（已提交审核/发布/归档不可修改）", 409)
     config = get_exam_config(db)
@@ -1137,9 +1138,10 @@ def update_paper(
 
 def get_paper_detail(
     db: Any, tenant_id: str, scene_id: str, paper_id: str,
+    knowledge_base_id: str | None = None,
 ) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
-    paper = _require_paper(db, tenant_id, scene_id, paper_id)
+    paper = _require_paper(db, tenant_id, scene_id, paper_id, knowledge_base_id)
     out = _paper_public(paper)
     asset_id = paper["asset_id"]
     out["sources"] = [
@@ -1416,10 +1418,10 @@ def _validate_source_file(file_name: str, raw: bytes, config: dict[str, Any]) ->
 
 def upload_paper_file(
     db: Any, tenant_id: str, scene_id: str, paper_id: str, actor: str,
-    *, raw: bytes, file_name: str,
+    *, raw: bytes, file_name: str, knowledge_base_id: str | None = None,
 ) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
-    paper = _require_paper(db, tenant_id, scene_id, paper_id)
+    paper = _require_paper(db, tenant_id, scene_id, paper_id, knowledge_base_id)
     if paper["status"] != "draft":
         raise O5Error("KNOWLEDGE_EXAM_IMMUTABLE", "仅草稿状态试卷可上传/替换原始文件", 409)
     config = get_exam_config(db)
@@ -1477,9 +1479,10 @@ def upload_paper_file(
 
 def paper_file_stream(
     db: Any, tenant_id: str, scene_id: str, paper_id: str,
+    knowledge_base_id: str | None = None,
 ) -> tuple[Any, str, str, int]:
     require_scene(db, tenant_id, scene_id)
-    paper = _require_paper(db, tenant_id, scene_id, paper_id)
+    paper = _require_paper(db, tenant_id, scene_id, paper_id, knowledge_base_id)
     if not paper.get("source_blob_key"):
         raise O5Error("KNOWLEDGE_EXAM_FILE_NOT_FOUND", "试卷暂无原始文件", 404)
     storage = get_knowledge_storage(paper["source_storage_backend"] or None)
@@ -1640,10 +1643,10 @@ def create_question(
 
 def update_question(
     db: Any, tenant_id: str, scene_id: str, question_id: str, actor: str,
-    body: dict[str, Any],
+    body: dict[str, Any], knowledge_base_id: str | None = None,
 ) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
-    question = _require_question(db, tenant_id, scene_id, question_id)
+    question = _require_question(db, tenant_id, scene_id, question_id, knowledge_base_id)
     if question["status"] != "draft":
         raise O5Error("KNOWLEDGE_EXAM_IMMUTABLE", "仅草稿状态试题可编辑（已提交审核/发布/归档不可修改）", 409)
     payload = dict(body) if isinstance(body, dict) else {}
@@ -1934,9 +1937,10 @@ def _question_relations(
 
 def get_question_detail(
     db: Any, tenant_id: str, scene_id: str, question_id: str,
+    knowledge_base_id: str | None = None,
 ) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
-    question = _require_question(db, tenant_id, scene_id, question_id)
+    question = _require_question(db, tenant_id, scene_id, question_id, knowledge_base_id)
     out = _question_public(question)
     asset_id = question["asset_id"]
     out["sources"] = [
@@ -2105,9 +2109,10 @@ def _validate_action(action: str) -> str:
 
 def paper_action(
     db: Any, tenant_id: str, scene_id: str, paper_id: str, actor: str, body: dict[str, Any],
+    knowledge_base_id: str | None = None,
 ) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
-    paper = _require_paper(db, tenant_id, scene_id, paper_id)
+    paper = _require_paper(db, tenant_id, scene_id, paper_id, knowledge_base_id)
     action = _validate_action(str(body.get("action") or ""))
     reason = str(body.get("reason") or "").strip()[:500]
     _apply_exam_action(
@@ -2119,10 +2124,10 @@ def paper_action(
 
 def question_action(
     db: Any, tenant_id: str, scene_id: str, question_id: str, actor: str,
-    body: dict[str, Any],
+    body: dict[str, Any], knowledge_base_id: str | None = None,
 ) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
-    question = _require_question(db, tenant_id, scene_id, question_id)
+    question = _require_question(db, tenant_id, scene_id, question_id, knowledge_base_id)
     action = _validate_action(str(body.get("action") or ""))
     reason = str(body.get("reason") or "").strip()[:500]
     _apply_exam_action(
