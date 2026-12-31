@@ -291,7 +291,7 @@ def create_ops_agents_router(
             return None
         try:
             message = BytesParser(policy=email_policy).parsebytes(
-                f"Content-Type: {content_type}\\r\\nMIME-Version: 1.0\\r\\n\\r\\n".encode('latin-1') + body
+                f"Content-Type: {content_type}\r\nMIME-Version: 1.0\r\n\r\n".encode('latin-1') + body
             )
             for part in message.iter_parts():
                 if part.get_content_disposition() != 'form-data':
@@ -319,7 +319,7 @@ def create_ops_agents_router(
                 if len(entries) > 10000 or sum(max(0, int(item.file_size)) for item in entries) > 500 * 1024 * 1024:
                     return {'documents': 0, 'images': 0, 'skipped': len(entries), 'failed': 1}
                 manifest_info = next(
-                    (item for item in entries if not item.is_dir() and PurePosixPath(item.filename.replace('\\\\', '/')).name == 'pack.yaml'),
+                    (item for item in entries if not item.is_dir() and PurePosixPath(item.filename.replace('\\', '/')).name == 'pack.yaml'),
                     None,
                 )
                 if manifest_info is None:
@@ -327,17 +327,19 @@ def create_ops_agents_router(
                 import yaml
                 manifest = yaml.safe_load(archive.read(manifest_info)) or {}
                 knowledge = manifest.get('knowledge') if isinstance(manifest, dict) else {}
-                library_value = str((knowledge or {}).get('library') or '').strip()
+                if not isinstance(knowledge, dict):
+                    knowledge = {}
+                library_value = str(knowledge.get('library') or '').strip()
                 if not library_value:
                     return result
-                library_path = PurePosixPath(library_value.replace('\\\\', '/'))
-                pack_root = PurePosixPath(manifest_info.filename.replace('\\\\', '/')).parent
+                library_path = PurePosixPath(library_value.replace('\\', '/'))
+                pack_root = PurePosixPath(manifest_info.filename.replace('\\', '/')).parent
                 if library_path.is_absolute() or '..' in library_path.parts:
                     return {'documents': 0, 'images': 0, 'skipped': 0, 'failed': 1}
                 prefix = (pack_root / library_path).as_posix().rstrip('/') + '/'
                 selected = []
                 for item in entries:
-                    name = PurePosixPath(item.filename.replace('\\\\', '/')).as_posix()
+                    name = PurePosixPath(item.filename.replace('\\', '/')).as_posix()
                     if item.is_dir() or not name.startswith(prefix):
                         continue
                     relative = name[len(prefix):]
@@ -352,7 +354,6 @@ def create_ops_agents_router(
                 if not selected:
                     return result
 
-                now = datetime.now(timezone.utc).isoformat()
                 scene_key = 'agent-knowledge'
                 base_key = 'agent-' + hashlib.sha256(employee_id.encode('utf-8')).hexdigest()[:24]
                 with _ops_db() as db:
@@ -452,7 +453,7 @@ def create_ops_agents_router(
                         except Exception:
                             result['failed'] += 1
                 return result
-        except (zipfile.BadZipFile, ValueError, TypeError, OSError):
+        except Exception:
             return {'documents': 0, 'images': 0, 'skipped': 0, 'failed': 1}
 
     async def _ensure_pack_knowledge_folder(employee_id: str, actor: str) -> None:
