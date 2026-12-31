@@ -162,9 +162,9 @@ export default function KnowledgeScenesPage() {
       render: (_value, row) => (
         <Space direction="vertical" size={0}>
           <Space wrap><RobotOutlined /><strong>{row.employee_name}</strong>
-            {row.binding.retrieval_profile.pack_import_pending
+            {Boolean(row.binding.retrieval_profile.pack_import_pending)
               ? <Tag color="processing">场景包知识入库中</Tag>
-              : row.binding.retrieval_profile.pack_import_complete
+              : Boolean(row.binding.retrieval_profile.pack_import_complete)
                 ? <Tag color="success">O5 检索已接管</Tag>
                 : <Tag>兼容检索模式</Tag>}
           </Space>
