@@ -946,12 +946,12 @@ export const knowledgeApi = {
     params: {
       q?: string; year?: string; region?: string; exam_type?: string
       subject?: string; stage?: string; grade?: string; status?: string
-      review_status?: string; limit?: number; offset?: number
+      review_status?: string; knowledge_base_id?: string; limit?: number; offset?: number
     } = {},
   ) {
     const query = new URLSearchParams()
     for (const key of [
-      'q', 'year', 'region', 'exam_type', 'subject', 'stage', 'grade', 'status', 'review_status',
+      'q', 'year', 'region', 'exam_type', 'subject', 'stage', 'grade', 'status', 'review_status', 'knowledge_base_id',
     ] as const) {
       if (params[key]) query.set(key, params[key] as string)
     }
@@ -963,24 +963,25 @@ export const knowledgeApi = {
     )
     return { items: response.data, page: response.page }
   },
-  getPaperFacets: (sceneId: string) =>
-    data<ExamFacets>(request(`/api/ops/knowledge/scenes/${enc(sceneId)}/papers/facets`)),
+  getPaperFacets: (sceneId: string, knowledgeBaseId = '') =>
+    data<ExamFacets>(request(`/api/ops/knowledge/scenes/${enc(sceneId)}/papers/facets?knowledge_base_id=${enc(knowledgeBaseId)}`)),
   createPaper: (sceneId: string, payload: Record<string, unknown>) =>
     data<KnowledgeExamPaperDetail>(request(`/api/ops/knowledge/scenes/${enc(sceneId)}/papers`, {
       method: 'POST', json: payload,
     })),
-  getPaper: (sceneId: string, paperId: string) =>
+  getPaper: (sceneId: string, paperId: string, knowledgeBaseId = '') =>
     data<KnowledgeExamPaperDetail>(request(
-      `/api/ops/knowledge/scenes/${enc(sceneId)}/papers/${enc(paperId)}`,
+      `/api/ops/knowledge/scenes/${enc(sceneId)}/papers/${enc(paperId)}?knowledge_base_id=${enc(knowledgeBaseId)}`,
     )),
-  updatePaper: (sceneId: string, paperId: string, payload: Record<string, unknown>) =>
+  updatePaper: (sceneId: string, paperId: string, payload: Record<string, unknown>, knowledgeBaseId = '') =>
     data<KnowledgeExamPaperDetail>(request(
-      `/api/ops/knowledge/scenes/${enc(sceneId)}/papers/${enc(paperId)}`,
+      `/api/ops/knowledge/scenes/${enc(sceneId)}/papers/${enc(paperId)}?knowledge_base_id=${enc(knowledgeBaseId)}`,
       { method: 'PATCH', json: payload },
     )),
-  uploadPaperFile: (sceneId: string, paperId: string, file: File) => {
+  uploadPaperFile: (sceneId: string, paperId: string, file: File, knowledgeBaseId = '') => {
     const form = new FormData()
     form.append('file', file)
+    form.append('knowledge_base_id', knowledgeBaseId)
     return data<KnowledgeExamPaperDetail>(request(
       `/api/ops/knowledge/scenes/${enc(sceneId)}/papers/${enc(paperId)}/file`,
       { method: 'POST', body: form },
@@ -988,31 +989,31 @@ export const knowledgeApi = {
   },
   paperAction: (
     sceneId: string, paperId: string,
-    payload: { action: string; reason?: string }, reason: string,
+    payload: { action: string; reason?: string }, reason: string, knowledgeBaseId = '',
   ) =>
     data<KnowledgeExamPaperDetail>(request(
-      `/api/ops/knowledge/scenes/${enc(sceneId)}/papers/${enc(paperId)}/actions`,
+      `/api/ops/knowledge/scenes/${enc(sceneId)}/papers/${enc(paperId)}/actions?knowledge_base_id=${enc(knowledgeBaseId)}`,
       { method: 'POST', json: { ...payload, reason }, headers: reasonHeaders(reason) },
     )),
-  autoExtractPaper: (sceneId: string, paperId: string) =>
+  autoExtractPaper: (sceneId: string, paperId: string, knowledgeBaseId = '') =>
     data<ExamAutoExtractStatus>(request(
-      `/api/ops/knowledge/scenes/${enc(sceneId)}/papers/${enc(paperId)}/auto-extract`,
+      `/api/ops/knowledge/scenes/${enc(sceneId)}/papers/${enc(paperId)}/auto-extract?knowledge_base_id=${enc(knowledgeBaseId)}`,
       { method: 'POST' },
     )),
-  paperFileUrl: (sceneId: string, paperId: string) =>
-    `/api/ops/knowledge/scenes/${enc(sceneId)}/papers/${enc(paperId)}/file`,
+  paperFileUrl: (sceneId: string, paperId: string, knowledgeBaseId = '') =>
+    `/api/ops/knowledge/scenes/${enc(sceneId)}/papers/${enc(paperId)}/file?knowledge_base_id=${enc(knowledgeBaseId)}`,
   async listQuestions(
     sceneId: string,
     params: {
       q?: string; paper_id?: string; standalone?: boolean
       question_type?: string; difficulty?: string; status?: string
-      review_status?: string; knowledge_point?: string
+      review_status?: string; knowledge_point?: string; knowledge_base_id?: string
       limit?: number; offset?: number
     } = {},
   ) {
     const query = new URLSearchParams()
     for (const key of [
-      'q', 'paper_id', 'question_type', 'difficulty', 'status', 'review_status', 'knowledge_point',
+      'q', 'paper_id', 'question_type', 'difficulty', 'status', 'review_status', 'knowledge_point', 'knowledge_base_id',
     ] as const) {
       if (params[key]) query.set(key, params[key] as string)
     }
@@ -1035,21 +1036,21 @@ export const knowledgeApi = {
       `/api/ops/knowledge/scenes/${enc(sceneId)}/questions/import`,
       { method: 'POST', json: payload, headers: reasonHeaders(reason) },
     )),
-  getQuestion: (sceneId: string, questionId: string) =>
+  getQuestion: (sceneId: string, questionId: string, knowledgeBaseId = '') =>
     data<KnowledgeExamQuestionDetail>(request(
-      `/api/ops/knowledge/scenes/${enc(sceneId)}/questions/${enc(questionId)}`,
+      `/api/ops/knowledge/scenes/${enc(sceneId)}/questions/${enc(questionId)}?knowledge_base_id=${enc(knowledgeBaseId)}`,
     )),
-  updateQuestion: (sceneId: string, questionId: string, payload: Record<string, unknown>) =>
+  updateQuestion: (sceneId: string, questionId: string, payload: Record<string, unknown>, knowledgeBaseId = '') =>
     data<KnowledgeExamQuestionDetail>(request(
-      `/api/ops/knowledge/scenes/${enc(sceneId)}/questions/${enc(questionId)}`,
+      `/api/ops/knowledge/scenes/${enc(sceneId)}/questions/${enc(questionId)}?knowledge_base_id=${enc(knowledgeBaseId)}`,
       { method: 'PATCH', json: payload },
     )),
   questionAction: (
     sceneId: string, questionId: string,
-    payload: { action: string; reason?: string }, reason: string,
+    payload: { action: string; reason?: string }, reason: string, knowledgeBaseId = '',
   ) =>
     data<KnowledgeExamQuestionDetail>(request(
-      `/api/ops/knowledge/scenes/${enc(sceneId)}/questions/${enc(questionId)}/actions`,
+      `/api/ops/knowledge/scenes/${enc(sceneId)}/questions/${enc(questionId)}/actions?knowledge_base_id=${enc(knowledgeBaseId)}`,
       { method: 'POST', json: { ...payload, reason }, headers: reasonHeaders(reason) },
     )),
 
