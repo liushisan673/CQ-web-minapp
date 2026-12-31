@@ -2886,6 +2886,10 @@ def process_graph_extract(
 ) -> dict[str, Any]:
     scene_id = str(payload.get("scene_id") or "")
     require_scene(db, tenant_id, scene_id)
+    base_id = str(payload.get("knowledge_base_id") or "").strip()
+    if not base_id:
+        raise RuntimeError("graph_extract_knowledge_base_required")
+    require_writable_scope(db, tenant_id, scene_id, base_id)
     config = get_graph_config(db)
     if not config.get("enabled"):
         return {
@@ -2903,6 +2907,7 @@ def process_graph_extract(
         "db": db,
         "tenant_id": tenant_id,
         "scene_id": scene_id,
+        "knowledge_base_id": base_id,
         "provider": provider,
         "model": model,
         "config": config,
@@ -2981,8 +2986,9 @@ def process_graph_extract(
             existing_rows = db.query(
                 f"SELECT {_ENTITY_COLUMNS} FROM kg_entity "
                 "WHERE tenant_id = ? AND scene_id = ? AND entity_type = ? "
-                "AND canonical_key = ? AND status <> 'merged' LIMIT 1",
-                (tenant_id, scene_id, entity_type, canonical_key),
+                "AND canonical_key = ? AND status <> 'merged' "
+                "AND asset_id IN (SELECT id FROM knowledge_asset WHERE tenant_id = ? AND scene_id = ? AND knowledge_base_id = ?) LIMIT 1",
+                (tenant_id, scene_id, entity_type, canonical_key, tenant_id, scene_id, base_id),
             )
             if existing_rows:
                 existing = _entity_dict(existing_rows[0])
@@ -3025,6 +3031,7 @@ def process_graph_extract(
                 new_id_value = _create_entity_record(
                     db, tenant_id, scene_id, actor,
                     {
+                        "knowledge_base_id": base_id,
                         "name": name, "entity_type": entity_type,
                         "canonical_key": canonical_key,
                         "aliases": [
@@ -3133,7 +3140,7 @@ def process_graph_extract(
                     evidence=evidence, confidence=confidence, extractor=extractor_label,
                 ):
                     stats["evidence_created"] += 1
-    return {"status": "succeeded", "stats": stats, "scene_id": scene_id}
+    return {"status": "succeeded", "stats": stats, "scene_id": scene_id, "knowledge_base_id": base_id}
 
 
 def _handle_graph_extract(payload: dict[str, Any]) -> None:
