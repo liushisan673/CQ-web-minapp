@@ -80,6 +80,7 @@ export type RouteMeta = {
   title: string
   kind:
     | 'dashboard'
+    | 'knowledge-scenes'
     | 'settings'
     | 'module'
     | 'agents'
@@ -124,7 +125,7 @@ export const ROUTES: RouteMeta[] = [
     kind: 'dashboard',
     phase: 'O1',
     group: 'overview',
-    menu: true,
+    menu: false,
     order: 1,
     icon: <DashboardOutlined />,
     breadcrumb: ['可视化面板', '可视化总览'],
@@ -1004,24 +1005,24 @@ export const ROUTES: RouteMeta[] = [
   {
     path: '/knowledge',
     key: 'knowledge',
-    title: '知识库列表',
-    kind: 'module',
+    title: '知识场景',
+    kind: 'knowledge-scenes',
     phase: 'O5',
     group: 'knowledge',
     menu: true,
     order: 1,
     icon: <BookOutlined />,
     permission: ['ops.knowledge.read'],
-    breadcrumb: ['知识库管理', '知识库列表'],
+    breadcrumb: ['知识场景'],
     module: {
-      summary: '知识库列表/新建/编辑/启停/归档与索引概览；复用既有知识库/向量检索逻辑，不新建第二套知识库，不查看用户私人知识库内容。',
+      summary: '统一查看知识场景、知识资产与智能体实际使用的知识来源；不展示模拟指标。',
       features: [
-        '知识库列表/筛选/新建/编辑/启停/归档（引用保护，仅草稿/归档可软删）',
+        '知识场景总览、智能体知识绑定概览与知识资产分类入口',
         '复用既有知识库领域逻辑（受控运营接口）；写操作确认/原因/审计',
         '未就绪显示模块未开通与依赖说明；不向消费端开放管理入口',
       ],
       apiDeps: [
-        'GET/POST /api/ops/knowledge/bases',
+        'GET /api/ops/agents 与 /api/knowledge/sources?employee_id={employee_id}',
         'GET/PATCH/DELETE /api/ops/knowledge/bases/{kb_id}',
         'GET /api/ops/knowledge/bases/{kb_id}/overview',
       ],
@@ -1092,7 +1093,7 @@ export const ROUTES: RouteMeta[] = [
     kind: 'module',
     phase: 'O7',
     group: 'knowledge',
-    menu: true,
+    menu: false,
     order: 2,
     icon: <FileTextOutlined />,
     permission: ['ops.education.read'],
@@ -1119,7 +1120,7 @@ export const ROUTES: RouteMeta[] = [
     kind: 'module',
     phase: 'O7',
     group: 'knowledge',
-    menu: true,
+    menu: false,
     order: 3,
     icon: <PictureOutlined />,
     permission: ['ops.education.read'],
@@ -1146,7 +1147,7 @@ export const ROUTES: RouteMeta[] = [
     kind: 'module',
     phase: 'O7',
     group: 'knowledge',
-    menu: true,
+    menu: false,
     order: 4,
     icon: <BookOutlined />,
     permission: ['ops.education.read'],
@@ -1173,7 +1174,7 @@ export const ROUTES: RouteMeta[] = [
     kind: 'module',
     phase: 'O7',
     group: 'knowledge',
-    menu: true,
+    menu: false,
     order: 5,
     icon: <SnippetsOutlined />,
     permission: ['ops.education.read'],
@@ -1200,7 +1201,7 @@ export const ROUTES: RouteMeta[] = [
     kind: 'module',
     phase: 'O7',
     group: 'knowledge',
-    menu: true,
+    menu: false,
     order: 6,
     icon: <AuditOutlined />,
     permission: ['ops.education.read', 'ops.education.review'],
@@ -1227,7 +1228,7 @@ export const ROUTES: RouteMeta[] = [
     kind: 'module',
     phase: 'O7',
     group: 'knowledge',
-    menu: true,
+    menu: false,
     order: 7,
     icon: <SettingOutlined />,
     permission: ['ops.education.read', 'ops.education.config'],

@@ -19,6 +19,7 @@ import BillingRefundsPage from '../pages/billing/BillingRefundsPage'
 import BillingRulesPage from '../pages/billing/BillingRulesPage'
 import BillingSimulatorPage from '../pages/billing/BillingSimulatorPage'
 import DashboardPage from '../pages/DashboardPage'
+import KnowledgeScenesPage from '../pages/knowledge/KnowledgeScenesPage'
 import ForbiddenPage from '../pages/ForbiddenPage'
 import ForcePasswordChangePage from '../pages/ForcePasswordChangePage'
 import LoginPage from '../pages/LoginPage'
@@ -103,6 +104,8 @@ export default function RouterView({ themeMode, onToggleTheme }: Props) {
     content = <ForbiddenPage permissions={route.permission ?? []} />
   } else if (route.kind === 'dashboard') {
     content = <DashboardPage />
+  } else if (route.kind === 'knowledge-scenes') {
+    content = <KnowledgeScenesPage />
   } else if (route.kind === 'settings') {
     content = <SettingsPage />
   } else if (route.kind === 'agents') {
