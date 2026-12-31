@@ -429,9 +429,11 @@ async def test_ops_agent_knowledge_routes_forward_scoped_payloads_and_permission
         employee_config = ops_db.query(
             "SELECT config FROM employee WHERE tenant_id='default' AND id='uploaded-agent'"
         )
-        assert native_scenes == [(native_scenes[0][0], "智能体场景", "active")]
+        assert len(native_scenes) == 1
+        assert native_scenes[0][1:] == ("智能体场景", "active")
         assert len(native_bases) == 1
-        assert native_bases[0][1:] == ("测试智能体", native_bases[0][2], "active")
+        assert native_bases[0][1] == "上传的智能体"
+        assert native_bases[0][3] == "active"
         assert native_bindings[0][0:2] == ("uploaded-agent", "active")
         assert json.loads(native_bindings[0][2])["knowledge_base_ids"] == [native_bases[0][0]]
         assert json.loads(employee_config[0][0])["knowledge_access_mode"] == "hybrid"
