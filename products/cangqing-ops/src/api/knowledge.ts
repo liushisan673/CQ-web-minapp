@@ -297,6 +297,7 @@ export type KnowledgeAsset = {
   id: string
   asset_id: string
   scene_id: string
+  knowledge_base_id: string
   asset_type: string
   source_type: string
   source_ref_type: string
