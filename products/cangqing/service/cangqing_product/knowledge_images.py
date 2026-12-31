@@ -371,12 +371,19 @@ def _image_public(item: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def _require_image(db: Any, tenant_id: str, scene_id: str, image_id: str) -> dict[str, Any]:
-    rows = db.query(
+def _require_image(
+    db: Any, tenant_id: str, scene_id: str, image_id: str,
+    knowledge_base_id: str | None = None,
+) -> dict[str, Any]:
+    sql = (
         f"SELECT {_IMAGE_COLUMNS} FROM knowledge_image_asset "
-        "WHERE id = ? AND tenant_id = ? AND scene_id = ?",
-        (image_id, tenant_id, scene_id),
+        "WHERE id = ? AND tenant_id = ? AND scene_id = ?"
     )
+    params: tuple[Any, ...] = (image_id, tenant_id, scene_id)
+    if knowledge_base_id is not None:
+        sql += " AND knowledge_base_id = ?"
+        params += (str(knowledge_base_id),)
+    rows = db.query(sql, params)
     if not rows:
         raise O5Error("KNOWLEDGE_IMAGE_NOT_FOUND", "图片素材不存在", 404)
     return _image_dict(rows[0])
@@ -659,7 +666,7 @@ def create_image_from_upload(
             quote=source_note or description, extractor="manual_upload",
             extractor_version="v1",
         )
-        detail = get_image_detail(db, tenant_id, scene_id, existing["id"])
+        detail = get_image_detail(db, tenant_id, scene_id, existing["id"], knowledge_base_id)
         detail["deduplicated"] = True
         detail["source_added"] = added
         return {
@@ -713,7 +720,7 @@ def create_image_from_upload(
         )
     _maybe_enqueue_processing(db, tenant_id, scene_id, image_id, actor, auto=True)
     return {
-        "image": get_image_detail(db, tenant_id, scene_id, image_id),
+        "image": get_image_detail(db, tenant_id, scene_id, image_id, knowledge_base_id),
         "image_id": image_id,
         "asset_id": asset_id,
         "deduplicated": False,
@@ -1051,9 +1058,10 @@ def process_image(db: Any, tenant_id: str, image_id: str, actor: str = "system")
 
 def enqueue_image_process(
     db: Any, tenant_id: str, scene_id: str, image_id: str, actor: str = "system",
+    knowledge_base_id: str | None = None,
 ) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
-    _require_image(db, tenant_id, scene_id, image_id)
+    _require_image(db, tenant_id, scene_id, image_id, knowledge_base_id)
     from cangqing_product import background_jobs as jobs
 
     biz_key = f"image-process:{image_id}:{uuid.uuid4().hex[:12]}"
@@ -1103,9 +1111,10 @@ def _image_relations(db: Any, tenant_id: str, scene_id: str, asset_id: str) -> l
 
 def get_image_detail(
     db: Any, tenant_id: str, scene_id: str, image_id: str,
+    knowledge_base_id: str | None = None,
 ) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
-    image = _require_image(db, tenant_id, scene_id, image_id)
+    image = _require_image(db, tenant_id, scene_id, image_id, knowledge_base_id)
     out = _image_public(image)
     sources = db.query(
         f"SELECT {_SOURCE_COLUMNS} FROM knowledge_asset_source "
@@ -1300,9 +1309,10 @@ def get_image_facets(
 
 def update_image(
     db: Any, tenant_id: str, scene_id: str, image_id: str, actor: str, body: dict[str, Any],
+    knowledge_base_id: str | None = None,
 ) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
-    image = _require_image(db, tenant_id, scene_id, image_id)
+    image = _require_image(db, tenant_id, scene_id, image_id, knowledge_base_id)
     allowed = {
         "title", "description", "image_type", "stage", "grade", "subject",
         "textbook_version", "chapter_path", "knowledge_points", "tags", "ocr_text",
@@ -1358,7 +1368,7 @@ def update_image(
                 actor[:128], now, image["asset_id"], tenant_id, scene_id,
             ),
         )
-    return get_image_detail(db, tenant_id, scene_id, image_id)
+    return get_image_detail(db, tenant_id, scene_id, image_id, knowledge_base_id)
 
 
 # ================================================================ 审核/生命周期
@@ -1430,9 +1440,10 @@ def _apply_image_action(
 
 def image_action(
     db: Any, tenant_id: str, scene_id: str, image_id: str, actor: str, body: dict[str, Any],
+    knowledge_base_id: str | None = None,
 ) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
-    image = _require_image(db, tenant_id, scene_id, image_id)
+    image = _require_image(db, tenant_id, scene_id, image_id, knowledge_base_id)
     action = str(body.get("action") or "").strip().lower()
     if action not in REVIEW_ACTIONS:
         raise O5Error(
@@ -1444,11 +1455,12 @@ def image_action(
     updated = _apply_image_action(
         db, tenant_id, scene_id, image, actor, action, reason, _now(),
     )
-    return get_image_detail(db, tenant_id, scene_id, updated["id"])
+    return get_image_detail(db, tenant_id, scene_id, updated["id"], knowledge_base_id)
 
 
 def batch_image_action(
     db: Any, tenant_id: str, scene_id: str, image_ids: list[str], actor: str, body: dict[str, Any],
+    knowledge_base_id: str | None = None,
 ) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
     ids = [str(i).strip() for i in image_ids if str(i).strip()]
@@ -1468,14 +1480,7 @@ def batch_image_action(
     succeeded = failed = 0
     for image_id in ids:
         try:
-            rows = db.query(
-                f"SELECT {_IMAGE_COLUMNS} FROM knowledge_image_asset "
-                "WHERE id = ? AND tenant_id = ? AND scene_id = ?",
-                (image_id, tenant_id, scene_id),
-            )
-            if not rows:
-                raise O5Error("KNOWLEDGE_IMAGE_NOT_FOUND", "图片素材不存在", 404)
-            image = _image_dict(rows[0])
+            image = _require_image(db, tenant_id, scene_id, image_id, knowledge_base_id)
             updated = _apply_image_action(
                 db, tenant_id, scene_id, image, actor, action, reason, _now(),
             )
@@ -1501,9 +1506,10 @@ def batch_image_action(
 
 def image_content_stream(
     db: Any, tenant_id: str, scene_id: str, image_id: str,
+    knowledge_base_id: str | None = None,
 ) -> tuple[Any, str, str, int]:
     require_scene(db, tenant_id, scene_id)
-    image = _require_image(db, tenant_id, scene_id, image_id)
+    image = _require_image(db, tenant_id, scene_id, image_id, knowledge_base_id)
     storage = get_knowledge_storage(image["storage_backend"])
     ref = ObjectRef(storage_backend=image["storage_backend"] or storage.backend, blob_key=image["blob_key"])
     try:
