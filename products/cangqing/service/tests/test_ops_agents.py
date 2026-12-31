@@ -86,6 +86,45 @@ def _kernel_app() -> tuple[FastAPI, list[dict]]:
             "official": {"persona.system_prompt": payload.get("system_prompt")},
         }
 
+    @app.get("/knowledge/documents")
+    async def list_knowledge_documents(employee_id: str, page: int = 1, page_size: int = 100):
+        calls.append({"method": "GET", "path": "/knowledge/documents", "employee_id": employee_id})
+        return {"items": [{"id": "doc1", "filename": "课程标准.md", "source": "pack", "folder_id": "", "ingest_status": "ready"}], "total": 1}
+
+    @app.get("/knowledge/folders")
+    async def list_knowledge_folders(employee_id: str):
+        calls.append({"method": "GET", "path": "/knowledge/folders", "employee_id": employee_id})
+        return {"items": [], "total": 0}
+
+    @app.post("/knowledge/documents/{doc_id}/move")
+    async def move_knowledge_document(doc_id: str, request: Request):
+        payload = json.loads(await request.body() or b"{}")
+        calls.append({"method": "POST", "path": f"/knowledge/documents/{doc_id}/move", "payload": payload})
+        return {"detail": "ok"}
+
+    @app.post("/knowledge/folders")
+    async def create_knowledge_folder(request: Request):
+        payload = json.loads(await request.body() or b"{}")
+        calls.append({"method": "POST", "path": "/knowledge/folders", "payload": payload})
+        return {"folder": {"id": "folder1", "name": payload["name"]}, "items": []}
+
+    @app.post("/knowledge/rebuild")
+    async def rebuild_knowledge(request: Request):
+        payload = json.loads(await request.body() or b"{}")
+        calls.append({"method": "POST", "path": "/knowledge/rebuild", "payload": payload})
+        return {"indexed": 1}
+
+    @app.get("/knowledge/retrieval")
+    async def get_knowledge_retrieval():
+        calls.append({"method": "GET", "path": "/knowledge/retrieval"})
+        return {"embedding": {"active": "bge"}}
+
+    @app.post("/knowledge/retrieval/test")
+    async def test_knowledge_retrieval(request: Request):
+        payload = json.loads(await request.body() or b"{}")
+        calls.append({"method": "POST", "path": "/knowledge/retrieval/test", "payload": payload})
+        return {"embedding": {"dim": 384}}
+
     @app.get("/employees/{employee_id}/skills")
     async def list_skills(employee_id: str):
         calls.append({"method": "GET", "path": f"/employees/{employee_id}/skills"})
@@ -347,3 +386,73 @@ async def test_read_only_ops_role_cannot_write_agents(ops_db):
         )
         assert denied_prompt.status_code == 403
         assert not any(c["path"].endswith("/prompt") for c in calls)
+
+
+async def test_ops_agent_knowledge_routes_forward_scoped_payloads_and_permissions(ops_db):
+    client, calls = await _client()
+    async with client:
+        login = await client.post(
+            "/api/ops/auth/login",
+            json={"username": "opsadmin", "password": "OpsPass123"},
+        )
+        assert login.status_code == 200
+
+        imported = await client.post(
+            "/api/ops/agents/import",
+            files={"file": ("pack.zip", b"PK-test", "application/zip")},
+        )
+        assert imported.status_code == 200
+        scene_rows = ops_db.query(
+            "SELECT name FROM o5_knowledge_scene WHERE tenant_id='default'"
+        )
+        kb_rows = ops_db.query(
+            "SELECT owner_employee_id FROM o5_knowledge_base WHERE tenant_id='default' AND storage_scope='employee_legacy'"
+        )
+        binding_rows = ops_db.query(
+            "SELECT employee_id FROM o5_scene_agent_binding WHERE tenant_id='default'"
+        )
+        assert scene_rows == [("智能体场景",)]
+        assert kb_rows == [("uploaded-agent",)]
+        assert binding_rows == [("uploaded-agent",)]
+        assert any(call["path"] == "/knowledge/folders" and call["method"] == "POST" for call in calls)
+        assert any(call["path"] == "/knowledge/documents/doc1/move" for call in calls)
+
+        knowledge_agents = await client.get("/api/ops/knowledge/agents")
+        assert knowledge_agents.status_code == 200
+        assert len(ops_db.query("SELECT scene_id FROM o5_knowledge_scene WHERE tenant_id='default'")) == 1
+
+        listed = await client.get("/api/ops/agents/e1/knowledge/documents?page=1&page_size=100")
+        assert listed.status_code == 200
+        assert listed.json()["items"][0]["filename"] == "课程标准.md"
+        assert calls[-1]["employee_id"] == "e1"
+
+        created = await client.post(
+            "/api/ops/agents/e1/knowledge/folders",
+            json={"employee_id": "e1", "name": "智能体标准知识", "parent_id": None},
+        )
+        assert created.status_code == 200
+        assert calls[-1]["payload"]["employee_id"] == "e1"
+
+        rebuilt = await client.post(
+            "/api/ops/agents/e1/knowledge/rebuild",
+            json={"employee_id": "e1"},
+        )
+        assert rebuilt.status_code == 200
+        assert calls[-1]["payload"]["employee_id"] == "e1"
+
+        retrieval = await client.get("/api/ops/agents/e1/knowledge/retrieval")
+        assert retrieval.status_code == 200
+        tested = await client.post(
+            "/api/ops/agents/e1/knowledge/retrieval/test",
+            json={"text": "课程标准是什么"},
+        )
+        assert tested.status_code == 200
+        assert calls[-1]["payload"]["text"] == "课程标准是什么"
+
+    actions = {
+        str(row[0]) for row in ops_db.query(
+            "SELECT action FROM ops_audit_log WHERE action LIKE 'ops.knowledge.%'"
+        )
+    }
+    assert "ops.knowledge.documents_list" in actions
+    assert "ops.knowledge.folder_create" in actions

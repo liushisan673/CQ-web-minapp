@@ -146,10 +146,165 @@ def create_ops_agents_router(
             pass
         return response
 
+    def _ensure_agent_knowledge_scope(employee_id: str, display_name: str = '') -> None:
+        """为智能体自动登记固定 O5 场景和 employee_legacy 知识库元数据。"""
+        employee_id = str(employee_id or '').strip()
+        if not employee_id:
+            return
+        now = datetime.now(timezone.utc).isoformat()
+        scene_id = 'agent-scene-' + uuid.uuid5(uuid.NAMESPACE_DNS, tenant).hex[:20]
+        with _ops_db() as db:
+            scene = db.query(
+                'SELECT scene_id FROM o5_knowledge_scene WHERE tenant_id=? AND name=? LIMIT 1',
+                (tenant, '智能体场景'),
+            )
+            if scene:
+                scene_id = str(scene[0][0])
+            else:
+                db.execute(
+                    'INSERT INTO o5_knowledge_scene(scene_id,tenant_id,name,description,status,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)',
+                    (scene_id, tenant, '智能体场景', '全平台智能体共用的固定知识场景', 'active', 'system', now, now),
+                )
+            kb = db.query(
+                "SELECT knowledge_base_id FROM o5_knowledge_base WHERE tenant_id=? AND owner_employee_id=? AND storage_scope='employee_legacy' LIMIT 1",
+                (tenant, employee_id),
+            )
+            if kb:
+                kb_id = str(kb[0][0])
+                if display_name:
+                    db.execute(
+                        'UPDATE o5_knowledge_base SET name=?,updated_at=? WHERE tenant_id=? AND knowledge_base_id=?',
+                        (display_name, now, tenant, kb_id),
+                    )
+            else:
+                kb_id = 'agent-kb-' + uuid.uuid4().hex
+                db.execute(
+                    'INSERT INTO o5_knowledge_base(knowledge_base_id,tenant_id,name,description,storage_scope,owner_employee_id,status,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+                    (kb_id, tenant, display_name or employee_id, '智能体场景包附带知识文件', 'employee_legacy', employee_id, 'active', 'system', now, now),
+                )
+            db.execute(
+                'INSERT INTO o5_scene_knowledge_base(tenant_id,scene_id,knowledge_base_id,created_at) VALUES (?,?,?,?) ON CONFLICT(tenant_id,scene_id,knowledge_base_id) DO NOTHING',
+                (tenant, scene_id, kb_id, now),
+            )
+            db.execute(
+                'INSERT INTO o5_scene_agent_binding(tenant_id,scene_id,employee_id,knowledge_access_mode,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(tenant_id,scene_id,employee_id) DO NOTHING',
+                (tenant, scene_id, employee_id, 'legacy', 'active', now, now),
+            )
+
+    async def _ensure_pack_knowledge_folder(employee_id: str, actor: str) -> None:
+        """在产品层把场景包来源文档归入固定的智能体标准知识目录。"""
+        employee_id = str(employee_id or '').strip()
+        if not employee_id:
+            return
+        headers = {
+            'x-cq-user': actor,
+            'x-cq-role': 'admin',
+            'x-cq-tenant-id': tenant,
+        }
+        try:
+            async with httpx.AsyncClient(
+                base_url=base_url.rstrip('/'), transport=kernel_transport,
+                timeout=60.0, trust_env=False,
+            ) as client:
+                response = await client.get(
+                    '/knowledge/documents', params={'employee_id': employee_id, 'page': 1, 'page_size': 100}, headers=headers
+                )
+                if response.status_code >= 400:
+                    return
+                payload = response.json()
+                documents = payload.get('items', []) if isinstance(payload, dict) else []
+                pack_documents = [
+                    item for item in documents
+                    if isinstance(item, dict) and str(item.get('source') or '').lower() in {'pack', 'scene_pack', 'agent_pack'}
+                ]
+                if not pack_documents:
+                    return
+                folder_response = await client.get(
+                    '/knowledge/folders', params={'employee_id': employee_id}, headers=headers
+                )
+                if folder_response.status_code >= 400:
+                    return
+                folders_payload = folder_response.json()
+                folders = folders_payload.get('items', []) if isinstance(folders_payload, dict) else []
+                folder = next((item for item in folders if isinstance(item, dict) and item.get('name') == '智能体标准知识'), None)
+                if folder is None:
+                    created = await client.post(
+                        '/knowledge/folders',
+                        json={'employee_id': employee_id, 'name': '智能体标准知识', 'parent_id': None},
+                        headers=headers,
+                    )
+                    if created.status_code >= 400:
+                        return
+                    created_payload = created.json()
+                    folder = created_payload.get('folder') if isinstance(created_payload, dict) else None
+                folder_id = str((folder or {}).get('id') or '')
+                if not folder_id:
+                    return
+                for document in pack_documents:
+                    doc_id = str(document.get('id') or '')
+                    if not doc_id or str(document.get('folder_id') or '') == folder_id:
+                        continue
+                    await client.post(
+                        f'/knowledge/documents/{_quote(doc_id)}/move',
+                        json={'employee_id': employee_id, 'folder_id': folder_id},
+                        headers=headers,
+                    )
+        except (httpx.HTTPError, ValueError, TypeError):
+            return
+
+    def _ensure_agent_metadata_from_response(response: Response) -> None:
+        if response.status_code >= 400:
+            return
+        try:
+            payload = json.loads(response.body or b'{}')
+            items = payload.get('items') if isinstance(payload, dict) else None
+            if isinstance(items, list):
+                for item in items:
+                    if isinstance(item, dict):
+                        employee_id = str(item.get('employee_id') or '')
+                        _ensure_agent_knowledge_scope(employee_id, str(item.get('display_name') or item.get('name') or ''))
+                return
+            employee = payload.get('employee') if isinstance(payload, dict) else None
+            if isinstance(employee, dict):
+                _ensure_agent_knowledge_scope(str(employee.get('employee_id') or ''), str(employee.get('display_name') or employee.get('name') or ''))
+        except (ValueError, TypeError, KeyError):
+            return
+
+    @router.post("/api/ops/knowledge/sync-agents")
+    async def sync_knowledge_agents(request: Request) -> Response:
+        response = await _forward(
+            request,
+            "GET",
+            "/employees",
+            permission="ops.knowledge.manage",
+            action="ops.knowledge.agent_sync",
+            target_type="ops_knowledge",
+        )
+        if response.status_code >= 400:
+            return response
+        _ensure_agent_metadata_from_response(response)
+        account, _error = _require_ops(request, "ops.knowledge.manage")
+        actor = str(account["username"]) if account is not None else "ops-agent-sync"
+        try:
+            payload = json.loads(response.body or b"{}")
+            items = payload.get("items", []) if isinstance(payload, dict) else []
+            synced = 0
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                employee_id = str(item.get("employee_id") or "")
+                if not employee_id:
+                    continue
+                await _ensure_pack_knowledge_folder(employee_id, actor)
+                synced += 1
+            return JSONResponse({"synced": synced, "scene_name": "智能体场景"})
+        except (ValueError, TypeError):
+            return JSONResponse({"detail": "智能体场景同步响应格式异常"}, status_code=502)
+
     # O5：知识场景只读智能体清单，使用知识权限，不要求拥有智能体配置权限。
     @router.get("/api/ops/knowledge/agents")
     async def list_knowledge_agents(request: Request) -> Response:
-        return await _forward(
+        response = await _forward(
             request,
             "GET",
             "/employees",
@@ -157,6 +312,7 @@ def create_ops_agents_router(
             action="ops.knowledge.agent_list",
             target_type="ops_knowledge",
         )
+        return response
 
     # ------------------------------------------------------- 智能体（员工）
     @router.get("/api/ops/agents")
@@ -183,7 +339,7 @@ def create_ops_agents_router(
 
     @router.post("/api/ops/agents/import")
     async def import_agent(request: Request) -> Response:
-        return await _forward(
+        response = await _forward(
             request,
             "POST",
             "/employees/import",
@@ -191,10 +347,21 @@ def create_ops_agents_router(
             action="ops.agent.import_pack",
             target_type="ops_agent",
         )
+        _ensure_agent_metadata_from_response(response)
+        if response.status_code < 400:
+            account, _error = _require_ops(request, 'ops.agent.manage')
+            actor = str(account['username']) if account is not None else 'ops-agent-import'
+            try:
+                payload = json.loads(response.body or b'{}')
+                employee = payload.get('employee', {}) if isinstance(payload, dict) else {}
+                await _ensure_pack_knowledge_folder(str(employee.get('employee_id') or ''), actor)
+            except (ValueError, TypeError):
+                pass
+        return response
 
     @router.post("/api/ops/agents/import-demo")
     async def import_demo_agent(request: Request) -> Response:
-        return await _forward(
+        response = await _forward(
             request,
             "POST",
             "/employees/import-demo",
@@ -202,6 +369,17 @@ def create_ops_agents_router(
             action="ops.agent.import_demo",
             target_type="ops_agent",
         )
+        _ensure_agent_metadata_from_response(response)
+        if response.status_code < 400:
+            account, _error = _require_ops(request, 'ops.agent.manage')
+            actor = str(account['username']) if account is not None else 'ops-agent-import'
+            try:
+                payload = json.loads(response.body or b'{}')
+                employee = payload.get('employee', {}) if isinstance(payload, dict) else {}
+                await _ensure_pack_knowledge_folder(str(employee.get('employee_id') or ''), actor)
+            except (ValueError, TypeError):
+                pass
+        return response
 
     @router.get("/api/ops/agents/{employee_id}/knowledge-sources")
     async def get_agent_knowledge_sources(request: Request, employee_id: str) -> Response:
@@ -243,6 +421,140 @@ def create_ops_agents_router(
             })
         except (ValueError, TypeError):
             return JSONResponse({"detail": "知识库响应格式异常"}, status_code=502)
+
+    # O5：运营端按智能体员工作用域管理场景包附带知识文件。
+    # 所有入口均停留在产品层代理，不修改 Core/Kernel 共享实现。
+    @router.get("/api/ops/agents/{employee_id}/knowledge/documents")
+    async def list_agent_knowledge_documents(request: Request, employee_id: str) -> Response:
+        return await _forward(
+            request, "GET",
+            f"/knowledge/documents?employee_id={_quote(employee_id)}",
+            permission="ops.knowledge.read",
+            action="ops.knowledge.documents_list",
+            target_type="ops_knowledge_document",
+            target_id=employee_id,
+        )
+
+    @router.get("/api/ops/agents/{employee_id}/knowledge/documents/{doc_id}")
+    async def get_agent_knowledge_document(request: Request, employee_id: str, doc_id: str) -> Response:
+        return await _forward(
+            request, "GET",
+            f"/knowledge/documents/{_quote(doc_id)}?employee_id={_quote(employee_id)}",
+            permission="ops.knowledge.read",
+            action="ops.knowledge.document_detail",
+            target_type="ops_knowledge_document",
+            target_id=doc_id,
+        )
+
+    @router.get("/api/ops/agents/{employee_id}/knowledge/documents/{doc_id}/download")
+    async def download_agent_knowledge_document(request: Request, employee_id: str, doc_id: str) -> Response:
+        return await _forward(
+            request, "GET",
+            f"/knowledge/documents/{_quote(doc_id)}/download?employee_id={_quote(employee_id)}",
+            permission="ops.knowledge.read",
+            action="ops.knowledge.document_download",
+            target_type="ops_knowledge_document",
+            target_id=doc_id,
+        )
+
+    @router.post("/api/ops/agents/{employee_id}/knowledge/upload")
+    async def upload_agent_knowledge_document(request: Request, employee_id: str) -> Response:
+        return await _forward(
+            request, "POST",
+            "/knowledge/upload",
+            permission="ops.knowledge.manage",
+            action="ops.knowledge.document_upload",
+            target_type="ops_knowledge_document",
+            target_id=employee_id,
+        )
+
+    @router.post("/api/ops/agents/{employee_id}/knowledge/folders")
+    async def create_agent_knowledge_folder(request: Request, employee_id: str) -> Response:
+        return await _forward(
+            request, "POST",
+            "/knowledge/folders",
+            permission="ops.knowledge.manage",
+            action="ops.knowledge.folder_create",
+            target_type="ops_knowledge_folder",
+            target_id=employee_id,
+        )
+
+    @router.delete("/api/ops/agents/{employee_id}/knowledge/folders/{folder_id}")
+    async def delete_agent_knowledge_folder(request: Request, employee_id: str, folder_id: str) -> Response:
+        return await _forward(
+            request, "DELETE",
+            f"/knowledge/folders/{_quote(folder_id)}?employee_id={_quote(employee_id)}",
+            permission="ops.knowledge.manage",
+            action="ops.knowledge.folder_delete",
+            target_type="ops_knowledge_folder",
+            target_id=folder_id,
+        )
+
+    @router.post("/api/ops/agents/{employee_id}/knowledge/documents/{doc_id}/move")
+    async def move_agent_knowledge_document(request: Request, employee_id: str, doc_id: str) -> Response:
+        return await _forward(
+            request, "POST",
+            f"/knowledge/documents/{_quote(doc_id)}/move",
+            permission="ops.knowledge.manage",
+            action="ops.knowledge.document_move",
+            target_type="ops_knowledge_document",
+            target_id=doc_id,
+        )
+
+    @router.delete("/api/ops/agents/{employee_id}/knowledge/documents/{doc_id}")
+    async def delete_agent_knowledge_document(request: Request, employee_id: str, doc_id: str) -> Response:
+        return await _forward(
+            request, "DELETE",
+            f"/knowledge/documents/{_quote(doc_id)}?employee_id={_quote(employee_id)}",
+            permission="ops.knowledge.manage",
+            action="ops.knowledge.document_delete",
+            target_type="ops_knowledge_document",
+            target_id=doc_id,
+        )
+
+    @router.post("/api/ops/agents/{employee_id}/knowledge/rebuild")
+    async def rebuild_agent_knowledge(request: Request, employee_id: str) -> Response:
+        return await _forward(
+            request, "POST",
+            "/knowledge/rebuild",
+            permission="ops.knowledge.manage",
+            action="ops.knowledge.rebuild",
+            target_type="ops_knowledge",
+            target_id=employee_id,
+        )
+
+    @router.get("/api/ops/agents/{employee_id}/knowledge/retrieval")
+    async def get_agent_knowledge_retrieval(request: Request, employee_id: str) -> Response:
+        return await _forward(
+            request, "GET",
+            "/knowledge/retrieval",
+            permission="ops.knowledge.read",
+            action="ops.knowledge.retrieval_read",
+            target_type="ops_knowledge",
+            target_id=employee_id,
+        )
+
+    @router.put("/api/ops/agents/{employee_id}/knowledge/retrieval")
+    async def update_agent_knowledge_retrieval(request: Request, employee_id: str) -> Response:
+        return await _forward(
+            request, "PUT",
+            "/knowledge/retrieval",
+            permission="ops.knowledge.manage",
+            action="ops.knowledge.retrieval_update",
+            target_type="ops_knowledge",
+            target_id=employee_id,
+        )
+
+    @router.post("/api/ops/agents/{employee_id}/knowledge/retrieval/test")
+    async def test_agent_knowledge_retrieval(request: Request, employee_id: str) -> Response:
+        return await _forward(
+            request, "POST",
+            "/knowledge/retrieval/test",
+            permission="ops.knowledge.read",
+            action="ops.knowledge.retrieval_test",
+            target_type="ops_knowledge",
+            target_id=employee_id,
+        )
 
     @router.get("/api/ops/agents/{employee_id}")
     async def get_agent(request: Request, employee_id: str) -> Response:
@@ -624,12 +936,21 @@ def create_ops_agents_router(
             body = await request.json()
             name = str(body.get("name") or "").strip()
             description = str(body.get("description") or "").strip()
-            if not name or len(name) > 80 or len(description) > 500:
-                return _o5_error(422, "场景名称必填且不超过 80 字，描述不超过 500 字")
-            scene_id, now = uuid.uuid4().hex, _o5_now()
+            if name != "智能体场景":
+                return _o5_error(409, "平台仅提供固定的“智能体场景”，不支持创建其他知识场景")
+            if len(description) > 500:
+                return _o5_error(422, "场景描述不能超过 500 字")
             with _ops_db() as db:
+                existing = db.query(
+                    "SELECT scene_id,name,description,status FROM o5_knowledge_scene WHERE tenant_id=? AND name=? LIMIT 1",
+                    (tenant, "智能体场景"),
+                )
+                if existing:
+                    row = existing[0]
+                    return JSONResponse({"scene_id": str(row[0]), "name": str(row[1]), "description": str(row[2] or ""), "status": str(row[3])})
+                scene_id, now = uuid.uuid4().hex, _o5_now()
                 db.execute("INSERT INTO o5_knowledge_scene(scene_id,tenant_id,name,description,status,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",
-                           (scene_id,tenant,name,description,"draft",account["username"],now,now))
+                           (scene_id,tenant,name,description,"active",account["username"],now,now))
                 _audit(db,request,account_id=account["account_id"],account_name=account["username"],action="ops.knowledge.scene_create",target_type="o5_knowledge_scene",target_id=scene_id,after={"name":name})
             return JSONResponse({"scene_id":scene_id,"name":name,"description":description,"status":"draft"},status_code=201)
         except Exception as exc:
@@ -663,6 +984,7 @@ def create_ops_agents_router(
         account, error = _require_ops(request, "ops.knowledge.manage")
         if error is not None:
             return error
+        return _o5_error(409, "智能体场景的知识库由系统按智能体自动维护，不支持手动关联")
         try:
             body=await request.json()
             ids=body.get("knowledge_base_ids",[])
@@ -712,6 +1034,7 @@ def create_ops_agents_router(
         account, error = _require_ops(request, "ops.knowledge.manage")
         if error is not None:
             return error
+        return _o5_error(409, "智能体场景的智能体绑定由系统自动维护，不支持手动授权")
         try:
             body=await request.json()
             items=body.get("agents",[])
@@ -749,8 +1072,8 @@ def create_ops_agents_router(
         try:
             body=await request.json()
             status=str(body.get("status") or "")
-            if status not in ("draft","active","archived"):
-                return _o5_error(422,"场景状态无效")
+            if status != "active":
+                return _o5_error(409,"固定的“智能体场景”保持启用状态，不支持停用或归档")
             with _ops_db() as db:
                 scene=db.query("SELECT scene_id FROM o5_knowledge_scene WHERE tenant_id=? AND scene_id=?",(tenant,scene_id))
                 if not scene: return _o5_error(404,"知识场景不存在")
@@ -788,6 +1111,7 @@ def create_ops_agents_router(
     async def create_knowledge_base(request: Request) -> Response:
         account,error=_require_ops(request,"ops.knowledge.manage")
         if error is not None: return error
+        return _o5_error(409, "知识库随智能体自动创建，不支持手动新建")
         try:
             body=await request.json()
             name=str(body.get("name") or "").strip()

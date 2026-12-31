@@ -408,6 +408,68 @@ export const opsAgentsApi = {
 }
 
 
+export type AgentKnowledgeDocument = {
+  id: string
+  filename: string
+  folder_id?: string | null
+  ingest_status?: string
+  content_type?: string
+  size_bytes?: number
+  created_at?: string
+  updated_at?: string
+  error?: string
+}
+
+export type AgentKnowledgeFolder = { id: string; name: string; parent_id?: string | null }
+
+export const agentKnowledgeApi = {
+  documents: (employeeId: string, signal?: AbortSignal) =>
+    request<{ items: AgentKnowledgeDocument[]; total: number }>(
+      `/api/ops/agents/${enc(employeeId)}/knowledge/documents?page=1&page_size=200`, { signal },
+    ),
+  detail: (employeeId: string, documentId: string, signal?: AbortSignal) =>
+    request<Record<string, unknown>>(
+      `/api/ops/agents/${enc(employeeId)}/knowledge/documents/${enc(documentId)}`, { signal },
+    ),
+  downloadUrl: (employeeId: string, documentId: string) =>
+    `/api/ops/agents/${enc(employeeId)}/knowledge/documents/${enc(documentId)}/download`,
+  createFolder: (employeeId: string, name: string, parentId?: string) =>
+    request<{ folder: AgentKnowledgeFolder; items: AgentKnowledgeFolder[] }>(`/api/ops/agents/${enc(employeeId)}/knowledge/folders`, {
+      method: 'POST', json: { employee_id: employeeId, name, parent_id: parentId || null },
+    }),
+  upload: (employeeId: string, file: File, folderId?: string) => {
+    const form = new FormData()
+    form.append('file', file)
+    form.append('employee_id', employeeId)
+    if (folderId) form.append('folder_id', folderId)
+    return request<Record<string, unknown>>(
+      `/api/ops/agents/${enc(employeeId)}/knowledge/upload`, { method: 'POST', body: form },
+    )
+  },
+  move: (employeeId: string, documentId: string, folderId?: string) =>
+    request<Record<string, unknown>>(
+      `/api/ops/agents/${enc(employeeId)}/knowledge/documents/${enc(documentId)}/move`,
+      { method: 'POST', json: { employee_id: employeeId, folder_id: folderId || null } },
+    ),
+  removeDocument: (employeeId: string, documentId: string) =>
+    request<{ detail?: string }>(
+      `/api/ops/agents/${enc(employeeId)}/knowledge/documents/${enc(documentId)}`, { method: 'DELETE' },
+    ),
+  removeFolder: (employeeId: string, folderId: string) =>
+    request<{ detail?: string }>(
+      `/api/ops/agents/${enc(employeeId)}/knowledge/folders/${enc(folderId)}`, { method: 'DELETE' },
+    ),
+  rebuild: (employeeId: string) =>
+    request<Record<string, unknown>>(`/api/ops/agents/${enc(employeeId)}/knowledge/rebuild`, { method: 'POST', json: { employee_id: employeeId } }),
+  retrieval: (employeeId: string, signal?: AbortSignal) =>
+    request<Record<string, unknown>>('/api/ops/agents/' + enc(employeeId) + '/knowledge/retrieval', { signal }),
+  saveRetrieval: (employeeId: string, payload: Record<string, unknown>) =>
+    request<Record<string, unknown>>('/api/ops/agents/' + enc(employeeId) + '/knowledge/retrieval', { method: 'PUT', json: payload }),
+  testRetrieval: (employeeId: string, query: string) =>
+    request<Record<string, unknown>>(`/api/ops/agents/${enc(employeeId)}/knowledge/retrieval/test`, { method: 'POST', json: { text: query } }),
+}
+
+
 export type O5KnowledgeScene = {
   scene_id: string; name: string; description: string; status: string;
   knowledge_base_count: number; agent_count: number;
@@ -418,6 +480,7 @@ export type O5KnowledgeBase = {
   document_count?: number; indexed_document_count?: number;
 }
 export const o5KnowledgeApi = {
+  syncAgents: () => request<{ synced: number; scene_name: string }>('/api/ops/knowledge/sync-agents', { method: 'POST' }),
   scenes: (signal?: AbortSignal) => request<{ items: O5KnowledgeScene[] }>('/api/ops/knowledge/scenes', { signal }),
   createScene: (payload: { name: string; description?: string }) =>
     request<O5KnowledgeScene>('/api/ops/knowledge/scenes', { method: 'POST', json: payload }),
