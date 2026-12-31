@@ -301,12 +301,13 @@ export const agentKnowledgeApi = {
   downloadUrl: (employeeId: string, documentId: string) =>
     `/api/ops/agents/${enc(employeeId)}/knowledge/documents/${enc(documentId)}/download`,
   createFolder: (employeeId: string, name: string, parentId?: string) =>
-    request<AgentKnowledgeFolder>(`/api/ops/agents/${enc(employeeId)}/knowledge/folders`, {
-      method: 'POST', json: { name, parent_id: parentId || null },
+    request<{ folder: AgentKnowledgeFolder; items: AgentKnowledgeFolder[] }>(`/api/ops/agents/${enc(employeeId)}/knowledge/folders`, {
+      method: 'POST', json: { employee_id: employeeId, name, parent_id: parentId || null },
     }),
   upload: (employeeId: string, file: File, folderId?: string) => {
     const form = new FormData()
     form.append('file', file)
+    form.append('employee_id', employeeId)
     if (folderId) form.append('folder_id', folderId)
     return request<Record<string, unknown>>(
       `/api/ops/agents/${enc(employeeId)}/knowledge/upload`, { method: 'POST', body: form },
@@ -315,7 +316,7 @@ export const agentKnowledgeApi = {
   move: (employeeId: string, documentId: string, folderId?: string) =>
     request<Record<string, unknown>>(
       `/api/ops/agents/${enc(employeeId)}/knowledge/documents/${enc(documentId)}/move`,
-      { method: 'POST', json: { folder_id: folderId || null } },
+      { method: 'POST', json: { employee_id: employeeId, folder_id: folderId || null } },
     ),
   removeDocument: (employeeId: string, documentId: string) =>
     request<{ detail?: string }>(
@@ -326,13 +327,13 @@ export const agentKnowledgeApi = {
       `/api/ops/agents/${enc(employeeId)}/knowledge/folders/${enc(folderId)}`, { method: 'DELETE' },
     ),
   rebuild: (employeeId: string) =>
-    request<Record<string, unknown>>(`/api/ops/agents/${enc(employeeId)}/knowledge/rebuild`, { method: 'POST' }),
+    request<Record<string, unknown>>(`/api/ops/agents/${enc(employeeId)}/knowledge/rebuild`, { method: 'POST', json: { employee_id: employeeId } }),
   retrieval: (employeeId: string, signal?: AbortSignal) =>
-    request<Record<string, unknown>>(`/api/ops/agents/${enc(employeeId)}/knowledge/retrieval`, { signal }),
+    request<Record<string, unknown>>('/api/ops/agents/' + enc(employeeId) + '/knowledge/retrieval', { signal }),
   saveRetrieval: (employeeId: string, payload: Record<string, unknown>) =>
-    request<Record<string, unknown>>(`/api/ops/agents/${enc(employeeId)}/knowledge/retrieval`, { method: 'PUT', json: payload }),
+    request<Record<string, unknown>>('/api/ops/agents/' + enc(employeeId) + '/knowledge/retrieval', { method: 'PUT', json: payload }),
   testRetrieval: (employeeId: string, query: string) =>
-    request<Record<string, unknown>>(`/api/ops/agents/${enc(employeeId)}/knowledge/retrieval/test`, { method: 'POST', json: { query } }),
+    request<Record<string, unknown>>(`/api/ops/agents/${enc(employeeId)}/knowledge/retrieval/test`, { method: 'POST', json: { text: query } }),
 }
 
 
