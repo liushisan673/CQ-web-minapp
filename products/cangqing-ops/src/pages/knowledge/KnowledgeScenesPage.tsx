@@ -1,5 +1,6 @@
 import '../../styles/knowledge-scenes.css'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useAuth } from '../../auth/AuthContext'
 import {
   Alert, Button, Card, Descriptions, Empty, Input, message, Modal, Select, Table,
   Spin, Tag, Typography, Drawer, Space, Tooltip,
@@ -10,7 +11,7 @@ import {
   EyeOutlined, SyncOutlined, SettingOutlined, DownloadOutlined,
 } from '@ant-design/icons'
 import {
-  agentKnowledgeApi, opsAgentsApi, type AgentKnowledgeDocument,
+  agentKnowledgeApi, o5KnowledgeApi, opsAgentsApi, type AgentKnowledgeDocument,
   type AgentKnowledgeFolder, type OpsAgent,
 } from '../../api/opsAgents'
 
@@ -31,6 +32,7 @@ function statusLabel(status?: string) {
 }
 
 export default function KnowledgeScenesPage() {
+  const { hasAnyPerm } = useAuth()
   const [rows, setRows] = useState<AgentKnowledge[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -50,6 +52,10 @@ export default function KnowledgeScenesPage() {
     setLoading(true)
     setError('')
     try {
+      if (hasAnyPerm(['ops.knowledge.manage'])) {
+        try { await o5KnowledgeApi.syncAgents() }
+        catch { message.warning('智能体场景自动同步暂不可用，当前仍展示已读取的知识文件') }
+      }
       const result = await opsAgentsApi.knowledgeAgents()
       const agents = result.items ?? []
       const data = await Promise.all(agents.map(async agent => {
@@ -68,7 +74,7 @@ export default function KnowledgeScenesPage() {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [hasAnyPerm])
 
   useEffect(() => { void load() }, [load])
 
