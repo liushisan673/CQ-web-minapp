@@ -388,7 +388,7 @@ async def test_wp14_ops_api_upload_content_review_process_permissions(env):
                 "image_type": "diagram", "stage": "高中", "grade": "高中一年级",
                 "subject": "数学", "textbook_version": "人教A版必修一",
                 "knowledge_points": "函数,单调性", "tags": "函数,示意图",
-                "license_type": "内部", "source_note": "运营上传",
+                "license_type": "内部", "source_note": "运营上传", "knowledge_base_id": base["id"],
             },
         )
         assert upload.status_code == 200, upload.text
@@ -455,7 +455,7 @@ async def test_wp14_ops_api_upload_content_review_process_permissions(env):
         second = await client.post(
             f"/api/ops/knowledge/scenes/{scene['id']}/images",
             files={"file": ("second.png", _png("#2266aa", (40, 40)), "image/png")},
-            data={"title": "第二张图片"},
+            data={"title": "第二张图片", "knowledge_base_id": base["id"]},
         )
         second_id = second.json()["data"]["image_id"]
         batch = await client.post(

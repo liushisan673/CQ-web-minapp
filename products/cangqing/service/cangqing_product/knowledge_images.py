@@ -505,6 +505,12 @@ def _resolve_image_base_id(
                 409,
             )
         requested = document_base
+    if not requested:
+        raise O5Error(
+            "KNOWLEDGE_IMAGE_BASE_REQUIRED",
+            "新建图片必须归属一个知识库；历史未归属图片仅支持查看",
+            422,
+        )
     if requested:
         base_rows = db.query(
             "SELECT id FROM knowledge_base WHERE id = ? AND tenant_id = ? AND scene_id = ? LIMIT 1",
