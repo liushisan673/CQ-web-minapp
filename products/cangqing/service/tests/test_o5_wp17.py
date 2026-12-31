@@ -263,7 +263,7 @@ def _setup_assets(db, scene_id, up):
     })
     rel_draft = graph.create_relation(db, TENANT, scene_id, "ops-1", {
         "source_entity_id": kp["id"], "target_entity_id": kp_draft["id"],
-        "relation_type": "related_to",
+        "relation_type": "related_to", "knowledge_base_id": base_id,
     })
     return {
         "image1": image1_id, "image2": image2_id, "draft_image": draft_image_id,
