@@ -23,6 +23,15 @@ from cangqing_product.ops_knowledge import (
 )
 
 
+
+
+def _require_knowledge_base_id(value: str) -> str:
+    base_id = str(value or "").strip()
+    if not base_id:
+        raise O5Error("KNOWLEDGE_BASE_REQUIRED", "资产操作必须明确指定知识库", 422)
+    return base_id
+
+
 def create_ops_assets_router() -> APIRouter:
     router = APIRouter()
 
@@ -125,6 +134,7 @@ def create_ops_assets_router() -> APIRouter:
         directory_id: str = "", q: str = "", limit: str = "20", offset: str = "0",
         knowledge_base_id: str = "",
     ) -> JSONResponse:
+        knowledge_base_id = _require_knowledge_base_id(knowledge_base_id)
         tenant = platform_tenant()
         with _ops_db() as db:
             _auth(db, request, "ops.knowledge.read")
@@ -153,7 +163,8 @@ def create_ops_assets_router() -> APIRouter:
         tenant = platform_tenant()
         with _ops_db() as db:
             _auth(db, request, "ops.knowledge.read")
-            return _ok(request, assets.get_asset_detail(db, tenant, scene_id, asset_id))
+            base_id = _require_knowledge_base_id(knowledge_base_id)
+            return _ok(request, assets.get_asset_detail(db, tenant, scene_id, asset_id, base_id))
 
     @router.patch("/api/ops/knowledge/scenes/{scene_id}/assets/{asset_id}")
     async def update_asset(scene_id: str, asset_id: str, request: Request, knowledge_base_id: str = "") -> JSONResponse:
@@ -161,8 +172,9 @@ def create_ops_assets_router() -> APIRouter:
         tenant = platform_tenant()
         with _ops_db() as db:
             context, _reason = _auth(db, request, "ops.knowledge.manage")
-            before = assets.get_asset_detail(db, tenant, scene_id, asset_id)
-            data = assets.update_asset(db, tenant, scene_id, asset_id, _actor(context), body)
+            base_id = _require_knowledge_base_id(knowledge_base_id)
+            before = assets.get_asset_detail(db, tenant, scene_id, asset_id, base_id)
+            data = assets.update_asset(db, tenant, scene_id, asset_id, _actor(context), body, base_id)
             _audit_ok(db, request, context, action="knowledge.asset.update",
                       target_type="knowledge_asset", target_id=asset_id,
                       before={"title": before.get("title"), "status": before.get("status"),
@@ -179,7 +191,8 @@ def create_ops_assets_router() -> APIRouter:
             context, reason = _auth(db, request, "ops.knowledge.manage", require_reason=True)
             if not str(body.get("reason") or "").strip():
                 body = {**body, "reason": reason}
-            data = assets.add_asset_review(db, tenant, scene_id, asset_id, _actor(context), body)
+            base_id = _require_knowledge_base_id(knowledge_base_id)
+            data = assets.add_asset_review(db, tenant, scene_id, asset_id, _actor(context), body, base_id)
             _audit_ok(db, request, context, action="knowledge.asset.review",
                       target_type="knowledge_asset", target_id=asset_id,
                       reason=reason, after={"action": data["action"], "status": data["status"]})
@@ -191,7 +204,8 @@ def create_ops_assets_router() -> APIRouter:
         tenant = platform_tenant()
         with _ops_db() as db:
             context, _reason = _auth(db, request, "ops.knowledge.manage")
-            data = assets.add_asset_relation(db, tenant, scene_id, asset_id, _actor(context), body)
+            base_id = _require_knowledge_base_id(knowledge_base_id)
+            data = assets.add_asset_relation(db, tenant, scene_id, asset_id, _actor(context), body, base_id)
             _audit_ok(db, request, context, action="knowledge.asset.relation.create",
                       target_type="knowledge_asset", target_id=asset_id,
                       after={"scene_id": scene_id, "relation_id": data["id"],
@@ -203,7 +217,8 @@ def create_ops_assets_router() -> APIRouter:
         tenant = platform_tenant()
         with _ops_db() as db:
             context, _reason = _auth(db, request, "ops.knowledge.manage")
-            data = assets.delete_asset_relation(db, tenant, scene_id, asset_id, relation_id)
+            base_id = _require_knowledge_base_id(knowledge_base_id)
+            data = assets.delete_asset_relation(db, tenant, scene_id, asset_id, relation_id, base_id)
             _audit_ok(db, request, context, action="knowledge.asset.relation.delete",
                       target_type="knowledge_asset", target_id=asset_id,
                       before={"relation_id": relation_id})
@@ -215,7 +230,8 @@ def create_ops_assets_router() -> APIRouter:
         tenant = platform_tenant()
         with _ops_db() as db:
             context, _reason = _auth(db, request, "ops.knowledge.manage")
-            data = assets.add_asset_source(db, tenant, scene_id, asset_id, body)
+            base_id = _require_knowledge_base_id(knowledge_base_id)
+            data = assets.add_asset_source(db, tenant, scene_id, asset_id, body, base_id)
             _audit_ok(db, request, context, action="knowledge.asset.source.create",
                       target_type="knowledge_asset", target_id=asset_id,
                       after={"scene_id": scene_id, "source_id": data["id"], "source_type": data["source_type"]})

@@ -1,15 +1,13 @@
 """文本嵌入：本地 ONNX 默认使用 BAAI/bge-small-zh-v1.5（512 维）。
 
 - 本地 ONNX 仅保留 BGE small zh v1.5，统一 CLS 池化、中文检索 Query 前缀与 512 维；
-- Ollama 作为可选外部 Provider，不参与本地模型预设与索引兼容回退；
+- 不提供 Ollama、MiniLM 或哈希嵌入运行时切换；
 - 模型文件缺失、维度不符或推理失败均显式抛出 EmbeddingError，不静默切换模型。
 """
 
 from __future__ import annotations
 
-import hashlib
 import logging
-import math
 import os
 import re
 import threading
@@ -18,15 +16,11 @@ from typing import Any, Protocol, runtime_checkable
 
 logger = logging.getLogger("cangqing_product.runtime.kernel.embeddings")
 
-_DIM = 256
-_TOKEN_RE = re.compile(r"[\w\u4e00-\u9fff]+")
-
 DEFAULT_MODEL = "BAAI/bge-small-zh-v1.5"
 DEFAULT_MODEL_DIM = 512
 DEFAULT_MAX_TOKENS = 512
 
 # 模型预设（仅元数据与推荐参数；权重不随仓库分发，需部署到 deploy/models/<model>/onnx 或配置 model_dir）
-# 许可证提示：BAAI/bge-* 为 MIT；text2vec 系列为 Apache-2.0（使用前复核模型仓库 LICENSE）。
 EMBEDDING_MODEL_PRESETS: dict[str, dict[str, Any]] = {
     DEFAULT_MODEL: {
         "display_name": "本地 ONNX · BGE small zh v1.5（中文，512 维）",
@@ -53,7 +47,7 @@ class EmbeddingError(RuntimeError):
 
 @runtime_checkable
 class EmbeddingModel(Protocol):
-    """嵌入接口位（真实 provider 实现同形态替换 hash_embed）。"""
+    """统一 BGE 嵌入接口；检索与索引必须使用同一模型 profile。"""
 
     dim: int
 
@@ -62,42 +56,6 @@ class EmbeddingModel(Protocol):
     def embed_query(self, texts: list[str]) -> list[list[float]]: ...
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]: ...
-
-
-class HashEmbedding:
-    """词袋哈希嵌入（确定性、无外部依赖；仅历史兼容/测试用）。"""
-
-    def __init__(self, dim: int = _DIM) -> None:
-        self.dim = dim
-
-    def _tokens(self, text: str) -> list[str]:
-        # 中文按单字切 + 英文/数字按词切（简化分词，M1 够用）
-        tokens: list[str] = []
-        for chunk in _TOKEN_RE.findall(text or ""):
-            if all("\u4e00" <= ch <= "\u9fff" for ch in chunk):
-                tokens.extend(chunk)
-            else:
-                tokens.append(chunk.lower())
-        return tokens
-
-    def embed(self, texts: list[str]) -> list[list[float]]:
-        out: list[list[float]] = []
-        for text in texts:
-            vec = [0.0] * self.dim
-            for tok in self._tokens(text):
-                h = hashlib.md5(tok.encode("utf-8")).digest()
-                idx = int.from_bytes(h[:4], "big") % self.dim
-                sign = 1.0 if h[4] % 2 == 0 else -1.0
-                vec[idx] += sign
-            norm = math.sqrt(sum(v * v for v in vec)) or 1.0
-            out.append([v / norm for v in vec])
-        return out
-
-    def embed_query(self, texts: list[str]) -> list[list[float]]:
-        return self.embed(texts)
-
-    def embed_documents(self, texts: list[str]) -> list[list[float]]:
-        return self.embed(texts)
 
 
 def _safe_model_dirname(model: str) -> str:

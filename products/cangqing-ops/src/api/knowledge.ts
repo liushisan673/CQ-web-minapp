@@ -666,30 +666,31 @@ export const knowledgeApi = {
       `/api/ops/knowledge/scenes/${enc(sceneId)}/assets/${enc(assetId)}?knowledge_base_id=${enc(knowledgeBaseId)}`,
       { method: 'PATCH', json: payload },
     )),
-  reviewAsset: (sceneId: string, assetId: string, payload: { action: string; reason?: string; review_type?: string; comment?: string }, reason?: string) =>
+  reviewAsset: (sceneId: string, assetId: string, payload: { action: string; reason?: string; review_type?: string; comment?: string }, reason?: string, knowledgeBaseId = '') =>
     data<Record<string, unknown>>(request(
-      `/api/ops/knowledge/scenes/${enc(sceneId)}/assets/${enc(assetId)}/reviews`,
+      `/api/ops/knowledge/scenes/${enc(sceneId)}/assets/${enc(assetId)}/reviews${knowledgeBaseId ? `?knowledge_base_id=${enc(knowledgeBaseId)}` : ''}`,
       { method: 'POST', json: payload, headers: reasonHeaders(reason || payload.reason || '') },
     )),
-  addAssetRelation: (sceneId: string, assetId: string, payload: { to_asset_id: string; relation_type?: string }) =>
+  addAssetRelation: (sceneId: string, assetId: string, payload: { to_asset_id: string; relation_type?: string }, knowledgeBaseId = '') =>
     data<Record<string, unknown>>(request(
-      `/api/ops/knowledge/scenes/${enc(sceneId)}/assets/${enc(assetId)}/relations`,
+      `/api/ops/knowledge/scenes/${enc(sceneId)}/assets/${enc(assetId)}/relations${knowledgeBaseId ? `?knowledge_base_id=${enc(knowledgeBaseId)}` : ''}`,
       { method: 'POST', json: payload },
     )),
-  deleteAssetRelation: (sceneId: string, assetId: string, relationId: string) =>
+  deleteAssetRelation: (sceneId: string, assetId: string, relationId: string, knowledgeBaseId = '') =>
     data<Record<string, unknown>>(request(
-      `/api/ops/knowledge/scenes/${enc(sceneId)}/assets/${enc(assetId)}/relations/${enc(relationId)}`,
+      `/api/ops/knowledge/scenes/${enc(sceneId)}/assets/${enc(assetId)}/relations/${enc(relationId)}${knowledgeBaseId ? `?knowledge_base_id=${enc(knowledgeBaseId)}` : ''}`,
       { method: 'DELETE' },
     )),
 
   // ------------------------------------------------------------ WP13 标准知识
   async listSceneDocuments(
     sceneId: string,
-    params: { q?: string; status?: string; limit?: number; offset?: number } = {},
+    params: { q?: string; status?: string; knowledge_base_id?: string; limit?: number; offset?: number } = {},
   ) {
     const query = new URLSearchParams()
     if (params.q) query.set('q', params.q)
     if (params.status) query.set('status', params.status)
+    if (params.knowledge_base_id) query.set('knowledge_base_id', params.knowledge_base_id)
     if (params.limit) query.set('limit', String(params.limit))
     if (params.offset) query.set('offset', String(params.offset))
     const suffix = query.toString() ? `?${query.toString()}` : ''
@@ -1345,6 +1346,7 @@ export type KnowledgeStandard = {
   document?: {
     id: string
     knowledge_base_id: string
+    knowledge_base_name?: string
     file_name: string
     status: string
     current_version_id: string
@@ -1955,6 +1957,7 @@ export type GraphEntitySummary = {
 
 export type GraphEntity = {
   id: string
+  knowledge_base_id?: string
   entity_id: string
   scene_id: string
   asset_id: string
@@ -1980,6 +1983,7 @@ export type GraphEntity = {
 
 export type GraphRelation = {
   id: string
+  knowledge_base_id?: string
   relation_id: string
   scene_id: string
   source_entity_id: string

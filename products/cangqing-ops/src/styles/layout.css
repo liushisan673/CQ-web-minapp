@@ -366,3 +366,21 @@
 .cq-ops-dashboard .cq-ops-metric-icon.is-tone-5{background:color-mix(in srgb,var(--cq-chart-5) 15%,transparent);color:var(--cq-chart-5)}
 .cq-ops-dashboard .cq-ops-metric-icon.is-tone-6{background:color-mix(in srgb,var(--cq-chart-6) 15%,transparent);color:var(--cq-chart-6)}
 .cq-ops-dashboard .cq-ops-metric-card.is-unavailable .cq-ops-metric-icon{background:var(--cq-color-bg-subtle);color:var(--cq-color-text-tertiary)}
+
+
+/* Dashboard finishing pass: clearer section rhythm and consistent interactive feedback. */
+.cq-ops-dashboard .cq-ops-dashboard-welcome{display:flex;align-items:center;justify-content:space-between;gap:24px}
+.cq-ops-dashboard .cq-ops-dashboard-welcome h2{margin:7px 0 8px}
+.cq-ops-dashboard .cq-ops-dashboard-kicker{font-size:9px;font-weight:800;letter-spacing:1.6px;color:var(--cq-color-primary)}
+.cq-ops-dashboard .cq-ops-dashboard-section-heading,.cq-ops-dashboard .cq-ops-analytics-section-head{min-width:0}
+.cq-ops-dashboard .cq-ops-dashboard-section-heading p{max-width:100%;overflow-wrap:anywhere}
+.cq-ops-dashboard .cq-ops-dashboard-presets{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:14px}
+.cq-ops-dashboard .cq-ops-dashboard-presets>span{margin-right:3px;font-size:10px;font-weight:650;color:var(--cq-color-text-tertiary)}
+.cq-ops-dashboard .cq-ops-dashboard-presets .ant-btn{height:29px;padding-inline:11px;border-radius:8px;font-size:11px}
+.cq-ops-dashboard .cq-ops-dashboard-filter-controls .cq-ops-row{gap:7px;flex-wrap:wrap}
+.cq-ops-dashboard .cq-ops-dashboard-filter-controls .ant-btn{height:36px;border-radius:9px}
+.cq-ops-dashboard .cq-ops-metric-card:focus-within{outline:2px solid var(--cq-color-primary);outline-offset:2px}
+.cq-ops-dashboard .cq-ops-analytics-section{min-width:0}
+.cq-ops-dashboard .cq-ops-chart-fallback{max-width:100%;overflow-x:auto}
+.cq-ops-dashboard .cq-ops-dashboard-section-heading .cq-ops-dashboard-caption{flex:0 0 auto}
+@media(max-width:760px){.cq-ops-dashboard .cq-ops-dashboard-welcome{align-items:flex-start;flex-direction:column;gap:12px}.cq-ops-dashboard .cq-ops-dashboard-welcome-meta{max-width:none}.cq-ops-dashboard .cq-ops-dashboard-presets{margin-bottom:12px}}

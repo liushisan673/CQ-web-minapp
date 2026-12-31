@@ -479,6 +479,14 @@ async def test_wp12_assets_and_directories_api(env):
             f"/api/ops/knowledge/scenes/{scene['id']}/assets", params={"directory_id": custom_id, "knowledge_base_id": base["id"]},
         )
         assert filtered.status_code == 200 and filtered.json()["page"]["total"] == 1
+        # 资产 API 必须显式限定知识库，跨知识库 ID 不得读取。
+        missing_scope = await client.get(f"/api/ops/knowledge/scenes/{scene['id']}/assets/{asset_id}")
+        assert missing_scope.status_code == 422
+        cross_scope = await client.get(
+            f"/api/ops/knowledge/scenes/{scene['id']}/assets/{asset_id}",
+            params={"knowledge_base_id": other_base["id"]},
+        )
+        assert cross_scope.status_code == 404
         # 详情 + 审核需 reason（无 header 400，有 header 200）
         detail_resp = await client.get(f"/api/ops/knowledge/scenes/{scene['id']}/assets/{asset_id}", params={"knowledge_base_id": base["id"]})
         assert detail_resp.status_code == 200 and detail_resp.json()["data"]["directories"][0]["id"] == custom_id
@@ -491,6 +499,13 @@ async def test_wp12_assets_and_directories_api(env):
         assert review_no_reason.json()["error"]["code"] in ("KNOWLEDGE_REASON_REQUIRED", "OPS_REASON_REQUIRED")
         from urllib.parse import quote
 
+        submit_review = await client.post(
+            f"/api/ops/knowledge/scenes/{scene['id']}/assets/{asset_id}/reviews",
+            params={"knowledge_base_id": base["id"]},
+            json={"action": "submit_review", "reason": "提交内容审核"},
+            headers={"X-Ops-Reason": quote("提交内容审核")},
+        )
+        assert submit_review.status_code == 200, submit_review.text
         review_ok = await client.post(
             f"/api/ops/knowledge/scenes/{scene['id']}/assets/{asset_id}/reviews",
             params={"knowledge_base_id": base["id"]},

@@ -1151,12 +1151,12 @@ function DocumentDrawer({ sceneId, baseId, documentId, open, onClose, onChanged 
               </div>
             </Card>
           )}
-          {doc?.latest_ingest_run?.parser_result?.graph_extract_error && (
+          {Boolean(doc?.latest_ingest_run?.parser_result?.graph_extract_error) && (
             <Alert
               type="warning"
               showIcon
               title="知识图谱自动抽取未能入队"
-              description={String(doc.latest_ingest_run.parser_result.graph_extract_error)}
+              description={String(doc?.latest_ingest_run?.parser_result?.graph_extract_error ?? '')}
             />
           )}
           {doc?.latest_ingest_run?.error_code || doc?.latest_ingest_run?.error_message ? (

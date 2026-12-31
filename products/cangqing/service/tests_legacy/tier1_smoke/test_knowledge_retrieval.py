@@ -14,7 +14,6 @@ from cangqing_product.runtime.kernel.knowledge import KnowledgeStore
 from cangqing_product.runtime.kernel.knowledge.retrieval import RetrievalSettingsStore
 from cangqing_product.runtime.kernel.llm.embeddings import (
     EmbeddingError,
-    OllamaEmbedding,
     embed_texts,
 )
 from cangqing_product.runtime.services.app import build_component_app
@@ -158,41 +157,16 @@ def test_default_factory_uses_chroma_backend(db):
     assert store.healthy()
 
 
-def test_ollama_embedding_uses_new_endpoint(monkeypatch):
-    calls: list[str] = []
+def test_embedding_failure_raises_without_model_fallback(db, monkeypatch):
+    import cangqing_product.runtime.kernel.llm.embeddings as embeddings_mod
 
-    def fake_post(url, **kwargs):
-        calls.append(url)
-        return _Resp({"embeddings": [[0.1, 0.2, 0.3], [0.4, 0.5, 0.6]]})
+    class BrokenEmbedding:
+        model = "BAAI/bge-small-zh-v1.5"
 
-    monkeypatch.setattr(httpx, "post", fake_post)
-    model = OllamaEmbedding("http://localhost:11434", "nomic-embed-text")
-    vectors = model.embed(["甲", "乙"])
-    assert len(vectors) == 2
-    assert model.dim == 3
-    assert calls == ["http://localhost:11434/api/embed"]
+        def embed(self, texts):
+            raise RuntimeError("local BGE inference failed")
 
-
-def test_ollama_falls_back_to_legacy_endpoint(monkeypatch):
-    def fake_post(url, **kwargs):
-        if url.endswith("/api/embed"):
-            return _Resp({}, status_code=404)
-        return _Resp({"embedding": [0.2, 0.8]})
-
-    monkeypatch.setattr(httpx, "post", fake_post)
-    vectors = OllamaEmbedding("http://localhost:11434", "old-model").embed(["甲"])
-    assert vectors == [[0.2, 0.8]]
-
-
-def test_embedding_failure_raises_instead_of_hash_fallback(db, monkeypatch):
-    RetrievalSettingsStore(db).save(
-        embedding_provider="ollama", embedding_model="nomic-embed-text"
-    )
-
-    def boom(url, **kwargs):
-        raise httpx.ConnectError("connection refused")
-
-    monkeypatch.setattr(httpx, "post", boom)
+    monkeypatch.setattr(embeddings_mod, "get_embedding_model", lambda _db=None: BrokenEmbedding())
     with pytest.raises(EmbeddingError, match="嵌入模型调用失败"):
         embed_texts(["付款条款"], db=db)
 
