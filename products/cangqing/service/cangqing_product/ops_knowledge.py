@@ -293,6 +293,8 @@ def create_ops_knowledge_router() -> APIRouter:
         with _ops_db() as db:
             context, reason = _auth(db, request, "ops.knowledge.manage")
             before = scenes.require_scene(db, tenant, scene_id)
+            if before.get("scene_key") == "agent-knowledge":
+                raise O5Error("KNOWLEDGE_FIXED_SCENE", "智能体场景为平台固定场景，不支持手动修改", 409)
             data = scenes.update_scene(
                 db, tenant, _actor(context), scene_id, body,
                 reason=str(body.get("change_reason") or reason or ""),
@@ -324,6 +326,9 @@ def create_ops_knowledge_router() -> APIRouter:
             context, reason = _auth(
                 db, request, "ops.knowledge.manage", reauth=True, require_reason=True,
             )
+            scene = scenes.require_scene(db, tenant, scene_id)
+            if scene.get("scene_key") == "agent-knowledge":
+                raise O5Error("KNOWLEDGE_FIXED_SCENE", "智能体场景始终保持启用，不支持停用", 409)
             data = scenes.disable_scene(db, tenant, _actor(context), scene_id)
             _audit_ok(db, request, context, action="knowledge.scene.disable",
                       target_type="knowledge_scene", target_id=scene_id, reason=reason,
@@ -335,6 +340,9 @@ def create_ops_knowledge_router() -> APIRouter:
         tenant = platform_tenant()
         with _ops_db() as db:
             context, reason = _auth(db, request, "ops.knowledge.manage")
+            scene = scenes.require_scene(db, tenant, scene_id)
+            if scene.get("scene_key") == "agent-knowledge":
+                raise O5Error("KNOWLEDGE_FIXED_SCENE", "智能体场景为平台固定场景，不支持归档", 409)
             data = scenes.archive_scene(db, tenant, _actor(context), scene_id)
             _audit_ok(db, request, context, action="knowledge.scene.archive",
                       target_type="knowledge_scene", target_id=scene_id, reason=reason,
@@ -433,6 +441,9 @@ def create_ops_knowledge_router() -> APIRouter:
         tenant = platform_tenant()
         with _ops_db() as db:
             context, _reason = _auth(db, request, "ops.knowledge.manage")
+            scene = scenes.require_scene(db, tenant, scene_id)
+            if scene.get("scene_key") == "agent-knowledge":
+                raise O5Error("KNOWLEDGE_FIXED_SCENE", "智能体专属知识库由系统自动创建，不支持手动新建", 409)
             data = scenes.create_base(db, tenant, _actor(context), scene_id, body)
             _audit_ok(db, request, context, action="knowledge.base.create",
                       target_type="knowledge_base", target_id=data["id"],
@@ -465,6 +476,9 @@ def create_ops_knowledge_router() -> APIRouter:
         tenant = platform_tenant()
         with _ops_db() as db:
             context, reason = _auth(db, request, "ops.knowledge.manage")
+            scene = scenes.require_scene(db, tenant, scene_id)
+            if scene.get("scene_key") == "agent-knowledge":
+                raise O5Error("KNOWLEDGE_FIXED_SCENE", "智能体专属知识库名称由智能体资料自动维护", 409)
             before = scenes.require_base(db, tenant, scene_id, base_id)
             data = scenes.update_base(db, tenant, _actor(context), scene_id, base_id, body)
             _audit_ok(db, request, context, action="knowledge.base.update",
@@ -480,6 +494,9 @@ def create_ops_knowledge_router() -> APIRouter:
             context, reason = _auth(
                 db, request, "ops.knowledge.manage", reauth=True, require_reason=True,
             )
+            scene = scenes.require_scene(db, tenant, scene_id)
+            if scene.get("scene_key") == "agent-knowledge":
+                raise O5Error("KNOWLEDGE_FIXED_SCENE", "智能体专属知识库由系统维护，不支持停用", 409)
             data = scenes.disable_base(db, tenant, _actor(context), scene_id, base_id)
             _audit_ok(db, request, context, action="knowledge.base.disable",
                       target_type="knowledge_base", target_id=base_id, reason=reason,
@@ -493,6 +510,9 @@ def create_ops_knowledge_router() -> APIRouter:
             context, reason = _auth(
                 db, request, "ops.knowledge.manage", reauth=True, require_reason=True,
             )
+            scene = scenes.require_scene(db, tenant, scene_id)
+            if scene.get("scene_key") == "agent-knowledge":
+                raise O5Error("KNOWLEDGE_FIXED_SCENE", "智能体专属知识库状态由系统维护", 409)
             data = scenes.activate_base(db, tenant, _actor(context), scene_id, base_id)
             _audit_ok(db, request, context, action="knowledge.base.activate",
                       target_type="knowledge_base", target_id=base_id, reason=reason,
@@ -504,6 +524,9 @@ def create_ops_knowledge_router() -> APIRouter:
         tenant = platform_tenant()
         with _ops_db() as db:
             context, reason = _auth(db, request, "ops.knowledge.manage")
+            scene = scenes.require_scene(db, tenant, scene_id)
+            if scene.get("scene_key") == "agent-knowledge":
+                raise O5Error("KNOWLEDGE_FIXED_SCENE", "智能体专属知识库由系统维护，不支持归档", 409)
             data = scenes.archive_base(db, tenant, _actor(context), scene_id, base_id)
             _audit_ok(db, request, context, action="knowledge.base.archive",
                       target_type="knowledge_base", target_id=base_id, reason=reason,
