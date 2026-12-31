@@ -153,24 +153,29 @@ def _publish(entity_kind, db, scene_id, item_id):
 
 
 def _setup_export_assets(db, scene_id, up):
+    base_rows = db.query(
+        "SELECT id FROM knowledge_base WHERE tenant_id = ? AND scene_id = ? ORDER BY created_at ASC LIMIT 1",
+        (TENANT, scene_id),
+    )
+    base_id = str(base_rows[0][0])
     img1 = images.create_image_from_upload(
         db, TENANT, scene_id, "ops-1", raw=_png("#3366cc", (64, 48)),
         file_name="img1.png",
-        body={"title": "浮力示意图", "caption": "浮力方向", "image_type": "diagram"},
+        body={"title": "浮力示意图", "caption": "浮力方向", "image_type": "diagram", "knowledge_base_id": base_id},
     )
     _publish("image", db, scene_id, img1["image_id"])
     img2 = images.create_image_from_upload(
         db, TENANT, scene_id, "ops-1", raw=_png("#cc3366", (48, 48)),
-        file_name="img2.png", body={"title": "压强示意图"},
+        file_name="img2.png", body={"title": "压强示意图", "knowledge_base_id": base_id},
     )
     _publish("image", db, scene_id, img2["image_id"])
     img_draft = images.create_image_from_upload(
         db, TENANT, scene_id, "ops-1", raw=_png("#66cc33", (40, 40)),
-        file_name="draft.png", body={"title": "草稿图"},
+        file_name="draft.png", body={"title": "草稿图", "knowledge_base_id": base_id},
     )
     paper = exams.create_paper(db, TENANT, scene_id, "ops-1", {
         "title": "2025 物理期末试卷", "year": 2025, "region": "安徽",
-        "exam_type": "final", "subject": "物理",
+        "exam_type": "final", "subject": "物理", "knowledge_base_id": base_id,
     })
     _publish("paper", db, scene_id, paper["id"])
     question = exams.create_question(db, TENANT, scene_id, "ops-1", {
@@ -187,7 +192,7 @@ def _setup_export_assets(db, scene_id, up):
     })
     _publish("standard", db, scene_id, std["id"])
     kp = graph.create_entity(db, TENANT, scene_id, "ops-1", {
-        "name": "浮力", "entity_type": "knowledge_point", "properties": {"subject": "物理"},
+        "name": "浮力", "entity_type": "knowledge_point", "knowledge_base_id": base_id, "properties": {"subject": "物理"},
     })
     _publish("entity", db, scene_id, kp["id"])
     return {
