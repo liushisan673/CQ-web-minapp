@@ -325,9 +325,10 @@ def create_ops_agents_router(
     ) -> dict[str, int]:
         """把场景包 library 中非文本附件导入该智能体 O5 专属库；md/txt 仍由既有 Kernel 入库。"""
         result = {'documents': 0, 'images': 0, 'skipped': 0, 'failed': 0}
+        document_ids: list[str] = []
         if not archive_bytes or not zipfile.is_zipfile(io.BytesIO(archive_bytes)):
             return result
-        from cangqing_product import knowledge_assets, knowledge_images, knowledge_scene_documents
+        from cangqing_product import knowledge_assets, knowledge_images, knowledge_runtime, knowledge_scene_documents
 
         try:
             with zipfile.ZipFile(io.BytesIO(archive_bytes)) as archive:
@@ -405,11 +406,6 @@ def create_ops_agents_router(
                     root_id = ensure_directory('智能体标准知识')
                     for item, relative_path in selected:
                         suffix = relative_path.suffix.lower()
-                        if suffix in ('.md', '.txt'):
-                            # 既有 Kernel 已把这两类文件写入 employee-scoped KnowledgeStore；
-                            # 避免 hybrid 检索时重复返回同一内容。
-                            result['skipped'] += 1
-                            continue
                         try:
                             raw = archive.read(item)
                             if not raw:
@@ -439,7 +435,7 @@ def create_ops_agents_router(
                                     result['images'] += 1
                                 else:
                                     result['failed'] += 1
-                            elif suffix in ('.pdf', '.docx', '.xlsx', '.csv', '.json', '.yaml', '.yml', '.log', '.markdown'):
+                            elif suffix in ('.md', '.txt', '.markdown', '.pdf', '.docx', '.xlsx', '.csv', '.json', '.yaml', '.yml', '.log'):
                                 digest = hashlib.sha256(raw).hexdigest()
                                 idempotency_key = 'pack-' + hashlib.sha256(
                                     f'{employee_id}:{relative_path.as_posix()}:{digest}'.encode('utf-8')
@@ -453,6 +449,8 @@ def create_ops_agents_router(
                                     idempotency_key=idempotency_key,
                                 )
                                 document_id = str(uploaded.get('document_id') or '')
+                                if document_id and document_id not in document_ids:
+                                    document_ids.append(document_id)
                                 asset = knowledge_assets.sync_document_asset(
                                     db, tenant, scene_id, document_id, actor=actor,
                                 ) if document_id else None
@@ -468,6 +466,41 @@ def create_ops_agents_router(
                                 result['skipped'] += 1
                         except Exception:
                             result['failed'] += 1
+
+                    binding_rows = db.query(
+                        'SELECT id,retrieval_profile FROM knowledge_scene_agent_binding WHERE tenant_id=? AND scene_id=? AND employee_id=? AND status=\'active\' LIMIT 1',
+                        (tenant, scene_id, employee_id),
+                    )
+                    if binding_rows:
+                        try:
+                            profile_data = json.loads(binding_rows[0][1] or '{}')
+                        except (TypeError, ValueError):
+                            profile_data = {}
+                        if not isinstance(profile_data, dict):
+                            profile_data = {}
+                        profile_data['pack_import_document_ids'] = document_ids
+                        complete = not document_ids and result['failed'] == 0 and result['skipped'] == 0
+                        if document_ids and result['failed'] == 0:
+                            placeholders = ','.join('?' for _ in document_ids)
+                            statuses = db.query(
+                                f'SELECT id,status FROM knowledge_scene_document WHERE tenant_id=? AND scene_id=? AND knowledge_base_id=? AND id IN ({placeholders})',
+                                (tenant, scene_id, base_id, *document_ids),
+                            )
+                            complete = len(statuses) == len(document_ids) and all(str(row[1]) == 'ready' for row in statuses)
+                        profile_data['pack_import_complete'] = bool(complete)
+                        profile_data['pack_import_pending'] = bool(document_ids) and not complete
+                        db.execute(
+                            'UPDATE knowledge_scene_agent_binding SET retrieval_profile=? WHERE tenant_id=? AND id=?',
+                            (json.dumps(profile_data, ensure_ascii=False), tenant, str(binding_rows[0][0])),
+                        )
+                        employee_exists = db.query(
+                            'SELECT 1 FROM employee WHERE tenant_id=? AND id=? LIMIT 1',
+                            (tenant, employee_id),
+                        )
+                        if employee_exists:
+                            knowledge_runtime.set_employee_access_mode(
+                                db, tenant, employee_id, 'scene' if complete else 'hybrid',
+                            )
                 return result
         except Exception:
             return {'documents': 0, 'images': 0, 'skipped': 0, 'failed': 1}
