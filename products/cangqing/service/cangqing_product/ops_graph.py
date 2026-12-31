@@ -72,7 +72,7 @@ def create_ops_graph_router() -> APIRouter:
         scene_id: str, request: Request,
         q: str = "", entity_type: str = "", status: str = "",
         review_status: str = "", source_kind: str = "", manual_locked: str = "",
-        merged_into: str = "", only_published: str = "",
+        merged_into: str = "", only_published: str = "", knowledge_base_id: str = "",
         limit: str = "20", offset: str = "0",
     ) -> JSONResponse:
         tenant = platform_tenant()
@@ -83,7 +83,7 @@ def create_ops_graph_router() -> APIRouter:
                 review_status=review_status, source_kind=source_kind,
                 manual_locked=manual_locked, merged_into=merged_into,
                 only_published=str(only_published or "").strip().lower() in ("1", "true", "yes"),
-                limit=limit, offset=offset,
+                knowledge_base_id=knowledge_base_id, limit=limit, offset=offset,
             )
             return _page(request, items, page)
 
@@ -107,26 +107,26 @@ def create_ops_graph_router() -> APIRouter:
 
     @router.get("/api/ops/knowledge/scenes/{scene_id}/graph/entities/{entity_id}")
     async def get_entity(
-        scene_id: str, entity_id: str, request: Request,
+        scene_id: str, entity_id: str, request: Request, knowledge_base_id: str = "",
     ) -> JSONResponse:
         tenant = platform_tenant()
         with _ops_db() as db:
             _auth(db, request, "ops.knowledge.read")
             return _ok(
-                request, graph_mod.get_entity_detail(db, tenant, scene_id, entity_id),
+                request, graph_mod.get_entity_detail(db, tenant, scene_id, entity_id, knowledge_base_id),
             )
 
     @router.patch("/api/ops/knowledge/scenes/{scene_id}/graph/entities/{entity_id}")
     async def update_entity(
-        scene_id: str, entity_id: str, request: Request,
+        scene_id: str, entity_id: str, request: Request, knowledge_base_id: str = "",
     ) -> JSONResponse:
         body = await _json_body(request)
         tenant = platform_tenant()
         with _ops_db() as db:
             context, _reason = _auth(db, request, "ops.knowledge.manage")
-            before = graph_mod.get_entity_detail(db, tenant, scene_id, entity_id)
+            before = graph_mod.get_entity_detail(db, tenant, scene_id, entity_id, knowledge_base_id)
             data = graph_mod.update_entity(
-                db, tenant, scene_id, entity_id, _actor(context), body,
+                db, tenant, scene_id, entity_id, _actor(context), body, knowledge_base_id,
             )
             _audit_ok(
                 db, request, context, action="knowledge.graph.entity.update",
@@ -148,7 +148,7 @@ def create_ops_graph_router() -> APIRouter:
 
     @router.post("/api/ops/knowledge/scenes/{scene_id}/graph/entities/{entity_id}/actions")
     async def entity_action(
-        scene_id: str, entity_id: str, request: Request,
+        scene_id: str, entity_id: str, request: Request, knowledge_base_id: str = "",
     ) -> JSONResponse:
         body = await _json_body(request)
         action = str(body.get("action") or "").strip().lower()
@@ -161,7 +161,7 @@ def create_ops_graph_router() -> APIRouter:
             if not str(body.get("reason") or "").strip():
                 body = {**body, "reason": reason}
             data = graph_mod.entity_action(
-                db, tenant, scene_id, entity_id, _actor(context), body,
+                db, tenant, scene_id, entity_id, _actor(context), body, knowledge_base_id,
             )
             _audit_ok(
                 db, request, context, action=f"knowledge.graph.entity.{action}",
@@ -176,7 +176,7 @@ def create_ops_graph_router() -> APIRouter:
         scene_id: str, request: Request,
         q: str = "", relation_type: str = "", status: str = "",
         review_status: str = "", source_kind: str = "", manual_locked: str = "",
-        entity_id: str = "", only_published: str = "",
+        entity_id: str = "", only_published: str = "", knowledge_base_id: str = "",
         limit: str = "20", offset: str = "0",
     ) -> JSONResponse:
         tenant = platform_tenant()
@@ -187,7 +187,7 @@ def create_ops_graph_router() -> APIRouter:
                 review_status=review_status, source_kind=source_kind,
                 manual_locked=manual_locked, entity_id=entity_id,
                 only_published=str(only_published or "").strip().lower() in ("1", "true", "yes"),
-                limit=limit, offset=offset,
+                knowledge_base_id=knowledge_base_id, limit=limit, offset=offset,
             )
             return _page(request, items, page)
 
@@ -212,26 +212,26 @@ def create_ops_graph_router() -> APIRouter:
 
     @router.get("/api/ops/knowledge/scenes/{scene_id}/graph/relations/{relation_id}")
     async def get_relation(
-        scene_id: str, relation_id: str, request: Request,
+        scene_id: str, relation_id: str, request: Request, knowledge_base_id: str = "",
     ) -> JSONResponse:
         tenant = platform_tenant()
         with _ops_db() as db:
             _auth(db, request, "ops.knowledge.read")
             return _ok(
-                request, graph_mod.get_relation_detail(db, tenant, scene_id, relation_id),
+                request, graph_mod.get_relation_detail(db, tenant, scene_id, relation_id, knowledge_base_id),
             )
 
     @router.patch("/api/ops/knowledge/scenes/{scene_id}/graph/relations/{relation_id}")
     async def update_relation(
-        scene_id: str, relation_id: str, request: Request,
+        scene_id: str, relation_id: str, request: Request, knowledge_base_id: str = "",
     ) -> JSONResponse:
         body = await _json_body(request)
         tenant = platform_tenant()
         with _ops_db() as db:
             context, _reason = _auth(db, request, "ops.knowledge.manage")
-            before = graph_mod.get_relation_detail(db, tenant, scene_id, relation_id)
+            before = graph_mod.get_relation_detail(db, tenant, scene_id, relation_id, knowledge_base_id)
             data = graph_mod.update_relation(
-                db, tenant, scene_id, relation_id, _actor(context), body,
+                db, tenant, scene_id, relation_id, _actor(context), body, knowledge_base_id,
             )
             _audit_ok(
                 db, request, context, action="knowledge.graph.relation.update",
@@ -253,7 +253,7 @@ def create_ops_graph_router() -> APIRouter:
 
     @router.post("/api/ops/knowledge/scenes/{scene_id}/graph/relations/{relation_id}/actions")
     async def relation_action(
-        scene_id: str, relation_id: str, request: Request,
+        scene_id: str, relation_id: str, request: Request, knowledge_base_id: str = "",
     ) -> JSONResponse:
         body = await _json_body(request)
         action = str(body.get("action") or "").strip().lower()
@@ -266,7 +266,7 @@ def create_ops_graph_router() -> APIRouter:
             if not str(body.get("reason") or "").strip():
                 body = {**body, "reason": reason}
             data = graph_mod.relation_action(
-                db, tenant, scene_id, relation_id, _actor(context), body,
+                db, tenant, scene_id, relation_id, _actor(context), body, knowledge_base_id,
             )
             _audit_ok(
                 db, request, context, action=f"knowledge.graph.relation.{action}",
@@ -399,7 +399,7 @@ def create_ops_graph_router() -> APIRouter:
         scene_id: str, request: Request,
         q: str = "", entity_type: str = "", relation_type: str = "",
         status: str = "", source_kind: str = "", only_published: str = "",
-        limit: str = "50",
+        knowledge_base_id: str = "", limit: str = "50",
     ) -> JSONResponse:
         tenant = platform_tenant()
         with _ops_db() as db:
@@ -408,7 +408,7 @@ def create_ops_graph_router() -> APIRouter:
                 db, tenant, scene_id, q=q, entity_type=entity_type,
                 relation_type=relation_type, status=status, source_kind=source_kind,
                 only_published=str(only_published or "").strip().lower() in ("1", "true", "yes"),
-                limit=limit,
+                knowledge_base_id=knowledge_base_id, limit=limit,
             )
             return _ok(request, data)
 
@@ -416,7 +416,7 @@ def create_ops_graph_router() -> APIRouter:
     async def neighborhood(
         scene_id: str, entity_id: str, request: Request,
         depth: str = "1", only_published: str = "", relation_types: str = "",
-        limit: str = "200",
+        limit: str = "200", knowledge_base_id: str = "",
     ) -> JSONResponse:
         tenant = platform_tenant()
         with _ops_db() as db:
@@ -424,7 +424,7 @@ def create_ops_graph_router() -> APIRouter:
             data = graph_mod.get_neighborhood(
                 db, tenant, scene_id, entity_id, depth=depth,
                 only_published=str(only_published or "").strip().lower() in ("1", "true", "yes"),
-                relation_types=relation_types, limit=limit,
+                relation_types=relation_types, knowledge_base_id=knowledge_base_id, limit=limit,
             )
             return _ok(request, data)
 
@@ -450,14 +450,14 @@ def create_ops_graph_router() -> APIRouter:
 
     @router.get("/api/ops/knowledge/scenes/{scene_id}/graph/extracts")
     async def list_extracts(
-        scene_id: str, request: Request, limit: str = "20",
+        scene_id: str, request: Request, limit: str = "20", knowledge_base_id: str = "",
     ) -> JSONResponse:
         tenant = platform_tenant()
         with _ops_db() as db:
             _auth(db, request, "ops.knowledge.read")
             return _ok(
                 request,
-                graph_mod.list_graph_extract_jobs(db, tenant, scene_id, limit=limit),
+                graph_mod.list_graph_extract_jobs(db, tenant, scene_id, knowledge_base_id=knowledge_base_id, limit=limit),
             )
 
     return router
