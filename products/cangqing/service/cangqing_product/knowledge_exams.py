@@ -1165,12 +1165,16 @@ def get_paper_detail(
         "WHERE tenant_id = ? AND scene_id = ? AND paper_id = ? ORDER BY question_no ASC, created_at ASC",
         (tenant_id, scene_id, paper_id),
     )
-    questions = [_question_public(_question_dict(r)) for r in question_rows]
+    questions = []
+    for row in question_rows:
+        question = _question_dict(row)
+        question["knowledge_base_id"] = _asset_base_id(db, tenant_id, scene_id, question["asset_id"])
+        questions.append(_question_public(question))
     out["questions"] = questions
     out["question_count"] = len(questions)
     out["auto_extract"] = _auto_extract_status(get_exam_config(db))
     out["file_url"] = (
-        f"/api/ops/knowledge/scenes/{scene_id}/papers/{paper_id}/file"
+        f"/api/ops/knowledge/scenes/{scene_id}/papers/{paper_id}/file?knowledge_base_id={paper['knowledge_base_id']}"
         if paper.get("has_source_file") else ""
     )
     return out
@@ -1248,7 +1252,7 @@ def list_papers(
         item = _paper_public(paper)
         item["question_count"] = counts.get(item["id"], 0)
         item["file_url"] = (
-            f"/api/ops/knowledge/scenes/{scene_id}/papers/{item['id']}/file"
+            f"/api/ops/knowledge/scenes/{scene_id}/papers/{item['id']}/file?knowledge_base_id={item['knowledge_base_id']}"
             if item.get("has_source_file") else ""
         )
         items.append(item)
