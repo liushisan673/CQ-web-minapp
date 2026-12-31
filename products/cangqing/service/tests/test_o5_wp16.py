@@ -889,12 +889,14 @@ async def test_wp16_ops_api_permissions_reason_reauth_audit(env):
         for action, label in (("submit_review", "提交实体审核"), ("approve", "实体审核通过")):
             resp = await client.post(
                 f"/api/ops/knowledge/scenes/{scene['id']}/graph/entities/{entity_a['id']}/actions",
+                params={"knowledge_base_id": base_id},
                 json={"action": action},
                 headers={"X-Ops-Reason": quote(label)},
             )
             assert resp.status_code == 200, resp.text
         pub_no_reauth = await client.post(
             f"/api/ops/knowledge/scenes/{scene['id']}/graph/entities/{entity_a['id']}/actions",
+            params={"knowledge_base_id": base_id},
             json={"action": "publish"},
             headers={"X-Ops-Reason": quote("发布实体")},
         )
@@ -902,6 +904,7 @@ async def test_wp16_ops_api_permissions_reason_reauth_audit(env):
         assert pub_no_reauth.json()["error"]["code"] == "KNOWLEDGE_REAUTH_REQUIRED"
         pub = await client.post(
             f"/api/ops/knowledge/scenes/{scene['id']}/graph/entities/{entity_a['id']}/actions",
+            params={"knowledge_base_id": base_id},
             json={"action": "publish"},
             headers={"X-Ops-Reason": quote("发布实体"), "X-Ops-Reauth": await _reauth(client)},
         )
@@ -925,6 +928,7 @@ async def test_wp16_ops_api_permissions_reason_reauth_audit(env):
         assert rel_pub_no.status_code == 403
         rel_pub = await client.post(
             f"/api/ops/knowledge/scenes/{scene['id']}/graph/relations/{relation['id']}/actions",
+            params={"knowledge_base_id": base_id},
             json={"action": "publish"},
             headers={"X-Ops-Reason": quote("发布关系"), "X-Ops-Reauth": await _reauth(client)},
         )
