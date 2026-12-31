@@ -153,14 +153,14 @@ def _publish_entity(db, scene_id, entity_id):
     for action in ("submit_review", "approve", "publish"):
         graph.entity_action(db, TENANT, scene_id, entity_id, "ops-1", {
             "action": action, "reason": f"实体{action}",
-        })
+        }, _base_id(db, scene_id))
 
 
 def _publish_relation(db, scene_id, relation_id):
     for action in ("submit_review", "approve", "publish"):
         graph.relation_action(db, TENANT, scene_id, relation_id, "ops-1", {
             "action": action, "reason": f"关系{action}",
-        })
+        }, _base_id(db, scene_id))
 
 
 def _publish_paper(db, scene_id, paper_id):

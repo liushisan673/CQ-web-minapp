@@ -58,6 +58,29 @@ def _base_id(db, scene_id):
     return scenes.create_base(db, TENANT, "ops-1", scene_id, {
         "base_key": "wp16-graph-base", "name": "知识图谱知识库",
     })["id"]
+def _update_entity(db, tenant_id, scene_id, entity_id, actor, body):
+    return graph.update_entity(db, tenant_id, scene_id, entity_id, actor, body, _base_id(db, scene_id))
+
+
+def _entity_action(db, tenant_id, scene_id, entity_id, actor, body):
+    return graph.entity_action(db, tenant_id, scene_id, entity_id, actor, body, _base_id(db, scene_id))
+
+
+def _update_relation(db, tenant_id, scene_id, relation_id, actor, body):
+    return graph.update_relation(db, tenant_id, scene_id, relation_id, actor, body, _base_id(db, scene_id))
+
+
+def _relation_action(db, tenant_id, scene_id, relation_id, actor, body):
+    return graph.relation_action(db, tenant_id, scene_id, relation_id, actor, body, _base_id(db, scene_id))
+
+
+def _merge_entities(db, tenant_id, scene_id, actor, body):
+    return graph.merge_entities(db, tenant_id, scene_id, actor, {**body, "knowledge_base_id": _base_id(db, scene_id)})
+
+
+def _split_entity(db, tenant_id, scene_id, actor, body):
+    return graph.split_entity(db, tenant_id, scene_id, actor, {**body, "knowledge_base_id": _base_id(db, scene_id)})
+
 
 
 def _entity(db, scene_id, name, **overrides):
@@ -169,7 +192,7 @@ def test_wp16_migration_config_entity_relation_crud_and_isolation(env):
     assert graph.list_entities(db, TENANT, scene["id"], entity_type="chapter")[1]["total"] == 0
 
     # 实体编辑：人工编辑自动锁定；重复归一化键拒绝
-    updated = graph.update_entity(db, TENANT, scene["id"], entity_id, "ops-1", {
+    updated = _update_entity(db, TENANT, scene["id"], entity_id, "ops-1", {
         "properties": {"subject": "物理", "grade": "初中二年级"},
         "aliases": ["浮力公式", "阿基米德原理"],
         "reason": "人工补充属性",
@@ -179,12 +202,12 @@ def test_wp16_migration_config_entity_relation_crud_and_isolation(env):
     assert any(r["action"] == "edit" for r in updated["reviews"])
     other = _entity(db, scene["id"], "压强")
     with pytest.raises(O5Error) as dup_edit:
-        graph.update_entity(db, TENANT, scene["id"], other["id"], "ops-1", {
+        _update_entity(db, TENANT, scene["id"], other["id"], "ops-1", {
             "canonical_key": "浮力",
         })
     assert dup_edit.value.code == "KG_ENTITY_DUPLICATE"
     with pytest.raises(O5Error) as bad_field:
-        graph.update_entity(db, TENANT, scene["id"], entity_id, "ops-1", {"unknown": 1})
+        _update_entity(db, TENANT, scene["id"], entity_id, "ops-1", {"unknown": 1})
     assert bad_field.value.code == "KNOWLEDGE_INVALID_INPUT"
 
     # 关系创建（校验/去重/来源证据/统一关系）
@@ -219,7 +242,7 @@ def test_wp16_migration_config_entity_relation_crud_and_isolation(env):
     assert listed_rels[0]["evidence_count"] == 1
 
     # 关系编辑自动锁定
-    rel_updated = graph.update_relation(db, TENANT, scene["id"], relation_id, "ops-1", {
+    rel_updated = _update_relation(db, TENANT, scene["id"], relation_id, "ops-1", {
         "confidence": 0.65, "properties": {"weight": 0.9},
     })
     assert rel_updated["manual_locked"] is True and rel_updated["confidence"] == 0.65
@@ -255,19 +278,19 @@ def test_wp16_migration_config_entity_relation_crud_and_isolation(env):
 
     # 实体/关系审核发布生命周期
     with pytest.raises(O5Error) as need_review:
-        graph.entity_action(db, TENANT, scene["id"], entity_id, "ops-1", {
+        _entity_action(db, TENANT, scene["id"], entity_id, "ops-1", {
             "action": "publish", "reason": "未审核尝试发布",
         })
     assert need_review.value.code == "KG_REVIEW_REQUIRED" and need_review.value.status == 409
-    e_sub = graph.entity_action(db, TENANT, scene["id"], entity_id, "ops-1", {
+    e_sub = _entity_action(db, TENANT, scene["id"], entity_id, "ops-1", {
         "action": "submit_review", "reason": "提交实体审核",
     })
     assert e_sub["status"] == "pending_review" and e_sub["review_status"] == "pending"
-    e_approve = graph.entity_action(db, TENANT, scene["id"], entity_id, "ops-1", {
+    e_approve = _entity_action(db, TENANT, scene["id"], entity_id, "ops-1", {
         "action": "approve", "reason": "实体审核通过",
     })
     assert e_approve["status"] == "ready" and e_approve["review_status"] == "approved"
-    e_pub = graph.entity_action(db, TENANT, scene["id"], entity_id, "ops-1", {
+    e_pub = _entity_action(db, TENANT, scene["id"], entity_id, "ops-1", {
         "action": "publish", "reason": "发布实体",
     })
     assert e_pub["status"] == "published"
@@ -277,41 +300,41 @@ def test_wp16_migration_config_entity_relation_crud_and_isolation(env):
     assert asset_status[0] == "published" and asset_status[1] == "approved"
     assert any(r["review_type"] == "kg_entity_review" and r["action"] == "publish"
                for r in e_pub["reviews"])
-    e_arch = graph.entity_action(db, TENANT, scene["id"], entity_id, "ops-1", {
+    e_arch = _entity_action(db, TENANT, scene["id"], entity_id, "ops-1", {
         "action": "archive", "reason": "归档实体",
     })
     assert e_arch["status"] == "archived"
     with pytest.raises(O5Error) as invalid_state:
-        graph.entity_action(db, TENANT, scene["id"], entity_id, "ops-1", {
+        _entity_action(db, TENANT, scene["id"], entity_id, "ops-1", {
             "action": "approve", "reason": "非法流转",
         })
     assert invalid_state.value.code == "KG_INVALID_STATE"
     with pytest.raises(O5Error) as locked_entity:
-        graph.update_entity(db, TENANT, scene["id"], entity_id, "ops-1", {"name": "改名"})
+        _update_entity(db, TENANT, scene["id"], entity_id, "ops-1", {"name": "改名"})
     assert locked_entity.value.code == "KG_ENTITY_IMMUTABLE"
 
     with pytest.raises(O5Error) as rel_need_review:
-        graph.relation_action(db, TENANT, scene["id"], relation_id, "ops-1", {
+        _relation_action(db, TENANT, scene["id"], relation_id, "ops-1", {
             "action": "publish", "reason": "未审核发布",
         })
     assert rel_need_review.value.code == "KG_REVIEW_REQUIRED"
-    graph.relation_action(db, TENANT, scene["id"], relation_id, "ops-1", {
+    _relation_action(db, TENANT, scene["id"], relation_id, "ops-1", {
         "action": "submit_review", "reason": "提交关系审核",
     })
-    graph.relation_action(db, TENANT, scene["id"], relation_id, "ops-1", {
+    _relation_action(db, TENANT, scene["id"], relation_id, "ops-1", {
         "action": "approve", "reason": "关系审核通过",
     })
-    r_pub = graph.relation_action(db, TENANT, scene["id"], relation_id, "ops-1", {
+    r_pub = _relation_action(db, TENANT, scene["id"], relation_id, "ops-1", {
         "action": "publish", "reason": "发布关系",
     })
     assert r_pub["status"] == "published"
     assert any(r["review_type"] == "kg_relation_review" for r in r_pub["reviews"])
-    r_arch = graph.relation_action(db, TENANT, scene["id"], relation_id, "ops-1", {
+    r_arch = _relation_action(db, TENANT, scene["id"], relation_id, "ops-1", {
         "action": "archive", "reason": "归档关系",
     })
     assert r_arch["status"] == "archived"
     with pytest.raises(O5Error) as locked_rel:
-        graph.update_relation(db, TENANT, scene["id"], relation_id, "ops-1", {"confidence": 0.5})
+        _update_relation(db, TENANT, scene["id"], relation_id, "ops-1", {"confidence": 0.5})
     assert locked_rel.value.code == "KG_RELATION_IMMUTABLE"
 
     # 场景隔离
@@ -358,7 +381,7 @@ def test_wp16_merge_split_neighborhood_query_and_published_filter(env):
     #  - E->C prerequisite_of 与 B->C prerequisite_of 重复 → 归档去重
     #  - 试题知识点 ID 与统一资产关系迁移到 B
     #  - 源实体标记 merged 并保留 merged_into/审核留痕
-    merged = graph.merge_entities(db, TENANT, scene["id"], "ops-1", {
+    merged = _merge_entities(db, TENANT, scene["id"], "ops-1", {
         "target_entity_id": b["id"],
         "source_entity_ids": [e["id"]],
         "reason": "同义实体合并",
@@ -390,12 +413,12 @@ def test_wp16_merge_split_neighborhood_query_and_published_filter(env):
         _relation(db, scene["id"], e["id"], a["id"])
     assert merged_entity.value.code == "KG_ENTITY_UNAVAILABLE"
     with pytest.raises(O5Error) as merged_source:
-        graph.merge_entities(db, TENANT, scene["id"], "ops-1", {
+        _merge_entities(db, TENANT, scene["id"], "ops-1", {
             "target_entity_id": a["id"], "source_entity_ids": [e["id"]],
         })
     assert merged_source.value.code == "KG_ENTITY_IMMUTABLE"
     with pytest.raises(O5Error) as merged_action:
-        graph.entity_action(db, TENANT, scene["id"], e["id"], "ops-1", {
+        _entity_action(db, TENANT, scene["id"], e["id"], "ops-1", {
             "action": "submit_review", "reason": "x",
         })
     assert merged_action.value.code == "KG_INVALID_STATE"
@@ -403,7 +426,7 @@ def test_wp16_merge_split_neighborhood_query_and_published_filter(env):
     # 合并 F -> B：F->A 关系迁移到 B->A
     f = _entity(db, scene["id"], "压力")
     rel_f_a = _relation(db, scene["id"], f["id"], a["id"], "prerequisite_of")
-    merged2 = graph.merge_entities(db, TENANT, scene["id"], "ops-1", {
+    merged2 = _merge_entities(db, TENANT, scene["id"], "ops-1", {
         "target_entity_id": b["id"], "source_entity_ids": [f["id"]],
         "reason": "并入受力分析",
     })
@@ -415,7 +438,7 @@ def test_wp16_merge_split_neighborhood_query_and_published_filter(env):
     # 拆分 B：新建实体并迁移指定关系
     g = _entity(db, scene["id"], "惯性定律")
     rel_b_g = _relation(db, scene["id"], b["id"], g["id"], "related_to")
-    split = graph.split_entity(db, TENANT, scene["id"], "ops-1", {
+    split = _split_entity(db, TENANT, scene["id"], "ops-1", {
         "entity_id": b["id"],
         "name": "受力分析方法",
         "entity_type": "knowledge_point",
@@ -435,7 +458,7 @@ def test_wp16_merge_split_neighborhood_query_and_published_filter(env):
     assert moved_rel["source_entity_id"] == new_entity["id"]
     assert moved_rel["target_entity_id"] == g["id"]
     with pytest.raises(O5Error) as dup_split:
-        graph.split_entity(db, TENANT, scene["id"], "ops-1", {
+        _split_entity(db, TENANT, scene["id"], "ops-1", {
             "entity_id": b["id"], "name": "受力分析",
         })
     assert dup_split.value.code == "KG_ENTITY_DUPLICATE"
@@ -443,12 +466,12 @@ def test_wp16_merge_split_neighborhood_query_and_published_filter(env):
     # 发布 A、B、C 与 A->B、B->C 关系，保留 D 与 C->D 草稿
     for ent in (a, b, c):
         for action, reason in (("submit_review", "提交"), ("approve", "通过"), ("publish", "发布")):
-            graph.entity_action(db, TENANT, scene["id"], ent["id"], "ops-1", {
+            _entity_action(db, TENANT, scene["id"], ent["id"], "ops-1", {
                 "action": action, "reason": reason,
             })
     for rel in (rel_a_b, rel_b_c):
         for action, reason in (("submit_review", "提交"), ("approve", "通过"), ("publish", "发布")):
-            graph.relation_action(db, TENANT, scene["id"], rel["id"], "ops-1", {
+            _relation_action(db, TENANT, scene["id"], rel["id"], "ops-1", {
                 "action": action, "reason": reason,
             })
     # 邻域查询：管理员全量 vs 仅已发布
@@ -628,7 +651,7 @@ def test_wp16_extraction_no_fake_and_manual_lock_protection(env):
 
         # 人工编辑锁定 加速度（并修改属性）
         acc_id = by_name["加速度"]["id"]
-        graph.update_entity(db, TENANT, scene["id"], acc_id, "ops-1", {
+        _update_entity(db, TENANT, scene["id"], acc_id, "ops-1", {
             "properties": {"unit": "m/s^2", "manual": True},
             "aliases": ["a", "加速度（人工确认）"],
         })
@@ -673,7 +696,7 @@ def test_wp16_extraction_no_fake_and_manual_lock_protection(env):
 
         # 发布锁定实体后重跑仍不被自动抽取覆盖
         for action, reason in (("submit_review", "提交"), ("approve", "通过"), ("publish", "发布")):
-            graph.entity_action(db, TENANT, scene["id"], acc_id, "ops-1", {
+            _entity_action(db, TENANT, scene["id"], acc_id, "ops-1", {
                 "action": action, "reason": reason,
             })
         fourth = graph.enqueue_graph_extract(db, TENANT, scene["id"], "ops-1", {
