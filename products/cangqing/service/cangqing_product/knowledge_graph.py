@@ -1136,8 +1136,10 @@ def list_entities(
         item = _entity_public(entity)
         degree_row = db.query(
             "SELECT COUNT(*) FROM kg_relation WHERE tenant_id = ? AND scene_id = ? "
-            "AND (source_entity_id = ? OR target_entity_id = ?) AND status <> 'archived'",
-            (tenant_id, scene_id, item["id"], item["id"]),
+            "AND (source_entity_id = ? OR target_entity_id = ?) AND status <> 'archived' "
+            "AND source_entity_id IN (SELECT e.id FROM kg_entity e JOIN knowledge_asset a ON a.id = e.asset_id WHERE a.knowledge_base_id = ?) "
+            "AND target_entity_id IN (SELECT e.id FROM kg_entity e JOIN knowledge_asset a ON a.id = e.asset_id WHERE a.knowledge_base_id = ?)",
+            (tenant_id, scene_id, item["id"], item["id"], entity["knowledge_base_id"], entity["knowledge_base_id"]),
         )[0]
         item["relation_count"] = int(degree_row[0] or 0)
         items.append(item)
