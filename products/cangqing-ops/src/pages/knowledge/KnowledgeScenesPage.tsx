@@ -242,6 +242,9 @@ export default function KnowledgeScenesPage() {
           </p>
         </div>
         <div className="cq-ops-page-actions">
+          <Button onClick={() => navigate('/knowledge/overview')}>
+            知识总览
+          </Button>
           <Button icon={<ReloadOutlined />} onClick={() => void load()} loading={loading}>
             刷新
           </Button>

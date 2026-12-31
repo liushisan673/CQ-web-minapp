@@ -8,6 +8,7 @@ import McpProfilesPage from '../pages/agents/McpProfilesPage'
 import RoutingPoliciesPage from '../pages/agents/RoutingPoliciesPage'
 import KnowledgeSceneDetailPage from '../pages/knowledge/KnowledgeSceneDetailPage'
 import KnowledgeScenesPage from '../pages/knowledge/KnowledgeScenesPage'
+import KnowledgeOverviewPage from '../pages/knowledge/KnowledgeOverviewPage'
 import AuditCenterPage from '../pages/audit/AuditCenterPage'
 import AnnouncementsPage from '../pages/content/AnnouncementsPage'
 import BackgroundJobsPage from '../pages/content/BackgroundJobsPage'
@@ -121,6 +122,8 @@ export default function RouterView({ themeMode, onToggleTheme }: Props) {
     content = <ForbiddenPage permissions={route.permission ?? []} />
   } else if (route.kind === 'dashboard') {
     content = <DashboardPage />
+  } else if (route.kind === 'knowledge-overview') {
+    content = <KnowledgeOverviewPage />
   } else if (route.kind === 'knowledge-scenes') {
     content = <KnowledgeScenesPage />
   } else if (route.kind === 'settings') {

@@ -266,7 +266,7 @@ export default function KnowledgeSceneDetailPage({ sceneId, baseId, section }: P
       <div className="cq-ops-page-header">
         <div className="cq-ops-page-header-left">
           <Space align="center" wrap>
-            <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/knowledge')}>返回</Button>
+            <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/knowledge/scenes')}>返回</Button>
             <h2>{scene.name}</h2>
             {sceneStatusTag(scene.status)}
             {healthTag(scene.retrieval_health)}

@@ -62,7 +62,7 @@ export const MENU_GROUPS: Array<{ key: MenuGroupKey; label: string }> = [
   { key: 'billing-account', label: '用户账户' },
   { key: 'billing-analytics', label: '经营分析' },
   { key: 'agents', label: '智能体管理' },
-  { key: 'knowledge', label: '知识库管理' },
+  { key: 'knowledge', label: '知识场景' },
   { key: 'models', label: '模型管理' },
   { key: 'content', label: '内容运营' },
   { key: 'files', label: '文件管理' },
@@ -119,6 +119,7 @@ export type RouteMeta = {
     | 'user-detail'
     | 'feedback'
     | 'minor-mode'
+    | 'knowledge-overview'
     | 'knowledge-scenes'
     | 'knowledge-scene-detail'
     | 'route-policies'
@@ -1086,19 +1087,48 @@ export const ROUTES: RouteMeta[] = [
       migrationDeps: ['081 minor_mode_policy / minor_mode_policy_version（P-01 前仅结构占位）'],
     },
   },
-  // O5 知识场景管理（通用知识场景工作空间）
+  // O5 知识场景总览（统一查看知识资产与智能体知识来源）
   {
     path: '/knowledge',
     key: 'knowledge',
     title: '知识场景',
-    kind: 'knowledge-scenes',
+    kind: 'knowledge-overview',
     phase: 'O5',
     group: 'knowledge',
     menu: true,
     order: 1,
     icon: <BookOutlined />,
     permission: ['ops.knowledge.read'],
-    breadcrumb: ['知识场景管理', '知识场景'],
+    breadcrumb: ['知识场景'],
+    module: {
+      summary: '统一查看知识场景、知识资产与智能体实际使用的知识来源；不展示模拟指标。',
+      features: [
+        '知识场景总览、智能体知识绑定概览与知识资产分类入口',
+        '复用既有知识库领域逻辑（受控运营接口）；写操作确认/原因/审计',
+        '未就绪显示模块未开通与依赖说明；不向消费端开放管理入口',
+      ],
+      apiDeps: [
+        'GET /api/ops/agents 与 /api/knowledge/sources?employee_id={employee_id}',
+        'GET/PATCH/DELETE /api/ops/knowledge/bases/{kb_id}',
+        'GET /api/ops/knowledge/bases/{kb_id}/overview',
+      ],
+      migrationDeps: ['082 O5 独立知识场景领域表', '085 统一资产与目录', '086 标准/章节/质量治理', 'KnowledgeStorage', 'background_job 统一任务'],
+    },
+  },
+  // O5 知识场景管理（通用知识场景工作空间）
+  {
+    path: '/knowledge/scenes',
+    key: 'knowledge-scenes',
+    title: '知识场景管理',
+    kind: 'knowledge-scenes',
+    phase: 'O5',
+    group: 'knowledge',
+    menu: false,
+    menuKey: 'knowledge',
+    order: 2,
+    icon: <BookOutlined />,
+    permission: ['ops.knowledge.read'],
+    breadcrumb: ['知识场景', '场景管理'],
     module: {
       summary: '通用知识场景管理平台：场景是逻辑容器，内部可创建多个知识库；O5 独立领域表与旧员工知识库隔离，共享解析/切片/嵌入/向量/FTS/RRF 引擎。',
       features: [
