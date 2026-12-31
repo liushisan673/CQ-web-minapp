@@ -289,11 +289,22 @@ def test_wp12_manual_asset_lifecycle_relations_sources_and_scope(env):
         (legacy_id, TENANT, scene["id"], "", "custom", "manual", "", "", "历史未归属资产", "",
          "draft", "none", 1, "{}", "ops-1", "ops-1", now, now),
     )
+    legacy_dir_id = "legacy-unassigned-directory"
+    db.execute(
+        "INSERT INTO knowledge_directory "
+        "(id, tenant_id, scene_id, knowledge_base_id, parent_id, name, node_type, order_index, is_system, "
+        "metadata, created_by, updated_by, created_at, updated_at) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (legacy_dir_id, TENANT, scene["id"], "", "", "历史目录", "custom", 0, 0, "{}",
+         "ops-1", "ops-1", now, now),
+    )
     for mutation in (
         lambda: assets.update_asset(db, TENANT, scene["id"], legacy_id, "ops-1", {"title": "不应允许修改"}),
         lambda: assets.add_asset_review(db, TENANT, scene["id"], legacy_id, "ops-1", {"action": "archive"}),
         lambda: assets.add_asset_source(db, TENANT, scene["id"], legacy_id, {"source_type": "manual"}),
         lambda: assets.create_directory(db, TENANT, scene["id"], "ops-1", {"name": "不应创建在历史范围"}),
+        lambda: assets.update_directory(db, TENANT, scene["id"], legacy_dir_id, "ops-1", {"name": "不应重命名"}),
+        lambda: assets.delete_directory(db, TENANT, scene["id"], legacy_dir_id),
     ):
         with pytest.raises(O5Error) as read_only:
             mutation()
