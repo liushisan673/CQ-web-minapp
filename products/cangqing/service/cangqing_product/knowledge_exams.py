@@ -141,6 +141,17 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _require_education_scene(db: Any, tenant_id: str, scene_id: str) -> dict[str, Any]:
+    scene = require_scene(db, tenant_id, scene_id)
+    if str(scene.get("scene_type") or "education") != "education":
+        raise O5Error(
+            "KNOWLEDGE_EDUCATION_FEATURE_DISABLED",
+            "试卷与试题库仅在教育场景中启用",
+            409,
+        )
+    return scene
+
+
 def _tenant_id(db: Any = None) -> str:
     tenant = getattr(db, "tenant_id", None) if db is not None else None
     return str(tenant or "default")
@@ -1084,7 +1095,7 @@ def _insert_paper(
 def create_paper(
     db: Any, tenant_id: str, scene_id: str, actor: str, body: dict[str, Any],
 ) -> dict[str, Any]:
-    require_scene(db, tenant_id, scene_id)
+    _require_education_scene(db, tenant_id, scene_id)
     config = get_exam_config(db)
     base_id = str((body or {}).get("knowledge_base_id") or "").strip()
     if not base_id:
@@ -1101,7 +1112,7 @@ def update_paper(
     db: Any, tenant_id: str, scene_id: str, paper_id: str, actor: str, body: dict[str, Any],
     knowledge_base_id: str | None = None,
 ) -> dict[str, Any]:
-    require_scene(db, tenant_id, scene_id)
+    _require_education_scene(db, tenant_id, scene_id)
     paper = _require_paper(db, tenant_id, scene_id, paper_id, knowledge_base_id)
     require_writable_scope(db, tenant_id, scene_id, paper["knowledge_base_id"])
     if paper["status"] != "draft":
@@ -1142,7 +1153,7 @@ def get_paper_detail(
     db: Any, tenant_id: str, scene_id: str, paper_id: str,
     knowledge_base_id: str | None = None,
 ) -> dict[str, Any]:
-    require_scene(db, tenant_id, scene_id)
+    _require_education_scene(db, tenant_id, scene_id)
     paper = _require_paper(db, tenant_id, scene_id, paper_id, knowledge_base_id)
     out = _paper_public(paper)
     asset_id = paper["asset_id"]
@@ -1188,7 +1199,7 @@ def list_papers(
     subject: str = "", stage: str = "", grade: str = "", status: str = "",
     review_status: str = "", knowledge_base_id: str = "", limit: Any = 20, offset: Any = 0,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    require_scene(db, tenant_id, scene_id)
+    _require_education_scene(db, tenant_id, scene_id)
     try:
         size = max(1, min(int(limit or 20), 200))
     except (TypeError, ValueError):
@@ -1274,7 +1285,7 @@ def _sort_key_factory(order: list[str]):
 def get_paper_facets(
     db: Any, tenant_id: str, scene_id: str, knowledge_base_id: str = "",
 ) -> dict[str, Any]:
-    require_scene(db, tenant_id, scene_id)
+    _require_education_scene(db, tenant_id, scene_id)
     config = get_exam_config(db)
     exam_order = [str(e["value"]) for e in config.get("exam_types") or []]
     subject_order = [str(s) for s in config.get("subjects") or []]
@@ -1426,7 +1437,7 @@ def upload_paper_file(
     db: Any, tenant_id: str, scene_id: str, paper_id: str, actor: str,
     *, raw: bytes, file_name: str, knowledge_base_id: str | None = None,
 ) -> dict[str, Any]:
-    require_scene(db, tenant_id, scene_id)
+    _require_education_scene(db, tenant_id, scene_id)
     paper = _require_paper(db, tenant_id, scene_id, paper_id, knowledge_base_id)
     if paper["status"] != "draft":
         raise O5Error("KNOWLEDGE_EXAM_IMMUTABLE", "仅草稿状态试卷可上传/替换原始文件", 409)
@@ -1487,7 +1498,7 @@ def paper_file_stream(
     db: Any, tenant_id: str, scene_id: str, paper_id: str,
     knowledge_base_id: str | None = None,
 ) -> tuple[Any, str, str, int]:
-    require_scene(db, tenant_id, scene_id)
+    _require_education_scene(db, tenant_id, scene_id)
     paper = _require_paper(db, tenant_id, scene_id, paper_id, knowledge_base_id)
     if not paper.get("source_blob_key"):
         raise O5Error("KNOWLEDGE_EXAM_FILE_NOT_FOUND", "试卷暂无原始文件", 404)
@@ -1611,7 +1622,7 @@ def _update_question_row(
 def create_question(
     db: Any, tenant_id: str, scene_id: str, actor: str, body: dict[str, Any],
 ) -> dict[str, Any]:
-    require_scene(db, tenant_id, scene_id)
+    _require_education_scene(db, tenant_id, scene_id)
     payload = dict(body) if isinstance(body, dict) else {}
     paper_id = str(payload.pop("paper_id", "") or "").strip()
     requested_base_id = str(payload.get("knowledge_base_id") or "").strip()
@@ -1651,7 +1662,7 @@ def update_question(
     db: Any, tenant_id: str, scene_id: str, question_id: str, actor: str,
     body: dict[str, Any], knowledge_base_id: str | None = None,
 ) -> dict[str, Any]:
-    require_scene(db, tenant_id, scene_id)
+    _require_education_scene(db, tenant_id, scene_id)
     question = _require_question(db, tenant_id, scene_id, question_id, knowledge_base_id)
     require_writable_scope(db, tenant_id, scene_id, question["knowledge_base_id"])
     if question["status"] != "draft":
@@ -1694,7 +1705,7 @@ def _question_payload_for_import(
 def import_questions_json(
     db: Any, tenant_id: str, scene_id: str, actor: str, body: dict[str, Any],
 ) -> dict[str, Any]:
-    require_scene(db, tenant_id, scene_id)
+    _require_education_scene(db, tenant_id, scene_id)
     if not isinstance(body, dict):
         raise O5Error("KNOWLEDGE_EXAM_INVALID_BODY", "导入数据必须为对象", 422)
     allowed = {"paper_id", "knowledge_base_id", "questions", "mode", "source_version_id", "license_type", "source_note"}
@@ -1855,7 +1866,7 @@ def list_questions(
     review_status: str = "", knowledge_point: str = "", knowledge_base_id: str = "",
     limit: Any = 20, offset: Any = 0,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    require_scene(db, tenant_id, scene_id)
+    _require_education_scene(db, tenant_id, scene_id)
     try:
         size = max(1, min(int(limit or 20), 200))
     except (TypeError, ValueError):
@@ -1946,7 +1957,7 @@ def get_question_detail(
     db: Any, tenant_id: str, scene_id: str, question_id: str,
     knowledge_base_id: str | None = None,
 ) -> dict[str, Any]:
-    require_scene(db, tenant_id, scene_id)
+    _require_education_scene(db, tenant_id, scene_id)
     question = _require_question(db, tenant_id, scene_id, question_id, knowledge_base_id)
     out = _question_public(question)
     asset_id = question["asset_id"]
@@ -2118,7 +2129,7 @@ def paper_action(
     db: Any, tenant_id: str, scene_id: str, paper_id: str, actor: str, body: dict[str, Any],
     knowledge_base_id: str | None = None,
 ) -> dict[str, Any]:
-    require_scene(db, tenant_id, scene_id)
+    _require_education_scene(db, tenant_id, scene_id)
     paper = _require_paper(db, tenant_id, scene_id, paper_id, knowledge_base_id)
     action = _validate_action(str(body.get("action") or ""))
     reason = str(body.get("reason") or "").strip()[:500]
@@ -2133,7 +2144,7 @@ def question_action(
     db: Any, tenant_id: str, scene_id: str, question_id: str, actor: str,
     body: dict[str, Any], knowledge_base_id: str | None = None,
 ) -> dict[str, Any]:
-    require_scene(db, tenant_id, scene_id)
+    _require_education_scene(db, tenant_id, scene_id)
     question = _require_question(db, tenant_id, scene_id, question_id, knowledge_base_id)
     action = _validate_action(str(body.get("action") or ""))
     reason = str(body.get("reason") or "").strip()[:500]
@@ -2159,7 +2170,7 @@ def auto_extract_paper(
     db: Any, tenant_id: str, scene_id: str, paper_id: str,
     knowledge_base_id: str | None = None,
 ) -> dict[str, Any]:
-    require_scene(db, tenant_id, scene_id)
+    _require_education_scene(db, tenant_id, scene_id)
     _require_paper(db, tenant_id, scene_id, paper_id, knowledge_base_id)
     config = get_exam_config(db)
     status = _auto_extract_status(config)
