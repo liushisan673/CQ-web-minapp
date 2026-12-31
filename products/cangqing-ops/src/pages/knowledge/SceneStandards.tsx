@@ -169,11 +169,13 @@ export default function SceneStandards({ sceneId }: { sceneId: string }) {
   const [detailLoading, setDetailLoading] = useState(false)
 
   const docOptions = useMemo(
-    () => docs.filter((d) => Boolean(d.knowledge_base_id)).map((d) => ({
-      value: d.id,
-      label: `${d.file_name} · ${d.knowledge_base_name || '知识库'}（${DOC_STATUS_LABEL[d.status] ?? d.status}）`,
-    })),
-    [docs],
+    () => docs
+      .filter((d) => Boolean(d.knowledge_base_id) && (!editing || d.knowledge_base_id === editing.knowledge_base_id))
+      .map((d) => ({
+        value: d.id,
+        label: `${d.file_name} · ${d.knowledge_base_name || '知识库'}（${DOC_STATUS_LABEL[d.status] ?? d.status}）`,
+      })),
+    [docs, editing],
   )
   const baseOptions = useMemo(
     () => bases.filter((b) => b.status === 'active').map((b) => ({ value: b.id, label: b.name })),
