@@ -324,7 +324,7 @@ def create_ops_agents_router(
         employee_id: str, archive_name: str, archive_bytes: bytes, actor: str,
     ) -> dict[str, int]:
         """把场景包 library 中非文本附件导入该智能体 O5 专属库；md/txt 仍由既有 Kernel 入库。"""
-        result = {'documents': 0, 'images': 0, 'skipped': 0, 'failed': 0}
+        result = {'documents': 0, 'images': 0, 'skipped': 0, 'failed': 0, 'document_failed': 0}
         document_ids: list[str] = []
         if not archive_bytes or not zipfile.is_zipfile(io.BytesIO(archive_bytes)):
             return result
@@ -466,6 +466,8 @@ def create_ops_agents_router(
                                 result['skipped'] += 1
                         except Exception:
                             result['failed'] += 1
+                            if suffix in ('.md', '.txt', '.markdown', '.pdf', '.docx', '.xlsx', '.csv', '.json', '.yaml', '.yml', '.log'):
+                                result['document_failed'] += 1
 
                     binding_rows = db.query(
                         'SELECT id,retrieval_profile FROM knowledge_scene_agent_binding WHERE tenant_id=? AND scene_id=? AND employee_id=? AND status=\'active\' LIMIT 1',
@@ -480,8 +482,8 @@ def create_ops_agents_router(
                             profile_data = {}
                         profile_data['pack_import_document_ids'] = document_ids
                         profile_data['pack_import_summary'] = dict(result)
-                        complete = not document_ids and result['failed'] == 0 and result['skipped'] == 0
-                        if document_ids and result['failed'] == 0:
+                        complete = not document_ids and result['document_failed'] == 0 and result['skipped'] == 0
+                        if document_ids and result['document_failed'] == 0:
                             placeholders = ','.join('?' for _ in document_ids)
                             statuses = db.query(
                                 f'SELECT id,status FROM knowledge_scene_document WHERE tenant_id=? AND scene_id=? AND knowledge_base_id=? AND id IN ({placeholders})',
