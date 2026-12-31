@@ -220,8 +220,8 @@ def test_o1_dashboard_date_and_client_filters_are_applied(db, monkeypatch):
     assert metrics["message_count"]["value"] == 1
 
     # DAU 始终是所选结束日的单日活跃用户，不能把整个区间的去重人数当成 DAU。
-    yesterday_dt = now - timedelta(days=1)
-    yesterday = yesterday_dt.astimezone(ua.SHANGHAI_TZ).date().isoformat()
+    yesterday_dt = datetime.fromisoformat(today).replace(tzinfo=ua.SHANGHAI_TZ) - timedelta(days=1)
+    yesterday = yesterday_dt.date().isoformat()
     ua.record_activity_event(
         db, "default", "user-yesterday-only", client_type="web", event_type="app_active",
         active_seconds=30, session_id="yesterday-session", occurred_at=yesterday_dt.isoformat(),
