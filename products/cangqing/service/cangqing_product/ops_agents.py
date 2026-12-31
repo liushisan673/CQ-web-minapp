@@ -613,6 +613,9 @@ def create_ops_agents_router(
 
     @router.post("/api/ops/agents/import")
     async def import_agent(request: Request) -> Response:
+        _account, access_error = _require_ops(request, 'ops.agent.manage')
+        if access_error is not None:
+            return access_error
         request_body = await request.body()
         uploaded_pack = _extract_uploaded_pack(request.headers.get('content-type', ''), request_body)
         response = await _forward(
