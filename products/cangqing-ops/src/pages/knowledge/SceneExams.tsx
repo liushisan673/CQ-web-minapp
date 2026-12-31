@@ -39,6 +39,7 @@ import {
   type KnowledgeExamQuestion,
   type KnowledgeExamQuestionDetail,
   type KnowledgeImageAsset,
+  type KnowledgeBase,
 } from '../../api/knowledge'
 import { useAuth } from '../../auth/AuthContext'
 import EmptyState from '../../components/common/EmptyState'
@@ -263,10 +264,15 @@ function QuestionActionButtons({
   return <Space wrap>{buttons}</Space>
 }
 
-export default function SceneExams({ sceneId }: { sceneId: string }) {
+export default function SceneExams({
+  sceneId, bases = [], baseId,
+}: { sceneId: string; bases?: KnowledgeBase[]; baseId?: string }) {
   const { message } = App.useApp()
   const { hasPerm } = useAuth()
   const canManage = hasPerm('ops.knowledge.manage')
+  const [selectedBaseId, setSelectedBaseId] = useState<string | null>(baseId ?? null)
+  const activeBaseId = baseId || (selectedBaseId === '__all__' ? '' : selectedBaseId || bases[0]?.id || '')
+  const canManageBase = canManage && Boolean(activeBaseId)
 
   const [config, setConfig] = useState<ExamConfig | null>(null)
   const [facets, setFacets] = useState<ExamFacets | null>(null)
@@ -328,9 +334,9 @@ export default function SceneExams({ sceneId }: { sceneId: string }) {
     try {
       const [cfg, facetData, imageData, paperData] = await Promise.all([
         knowledgeApi.getExamConfig(),
-        knowledgeApi.getPaperFacets(sceneId),
-        knowledgeApi.listImages(sceneId, { limit: 200 }),
-        knowledgeApi.listPapers(sceneId, { limit: 200 }),
+        knowledgeApi.getPaperFacets(sceneId, activeBaseId),
+        knowledgeApi.listImages(sceneId, { limit: 200, knowledge_base_id: activeBaseId || undefined }),
+        knowledgeApi.listPapers(sceneId, { limit: 200, knowledge_base_id: activeBaseId || undefined }),
       ])
       setConfig(cfg)
       setFacets(facetData)
@@ -339,7 +345,7 @@ export default function SceneExams({ sceneId }: { sceneId: string }) {
     } catch (err) {
       message.error(errorMessage(err, '加载试卷库配置与统计失败'))
     }
-  }, [sceneId, message])
+  }, [sceneId, activeBaseId, message])
 
   const loadPapers = useCallback(async () => {
     setPaperLoading(true)
@@ -352,6 +358,7 @@ export default function SceneExams({ sceneId }: { sceneId: string }) {
         subject: paperFilters.subject || undefined,
         status: paperFilters.status || undefined,
         review_status: paperFilters.review_status || undefined,
+        knowledge_base_id: activeBaseId || undefined,
         limit: paperPageSize,
         offset: pageOffset(paperPage, paperPageSize),
       })
@@ -362,7 +369,7 @@ export default function SceneExams({ sceneId }: { sceneId: string }) {
     } finally {
       setPaperLoading(false)
     }
-  }, [sceneId, paperFilters, paperPage, message])
+  }, [sceneId, activeBaseId, paperFilters, paperPage, message])
 
   const loadQuestions = useCallback(async () => {
     setQuestionLoading(true)
@@ -374,6 +381,7 @@ export default function SceneExams({ sceneId }: { sceneId: string }) {
         difficulty: questionFilters.difficulty || undefined,
         status: questionFilters.status || undefined,
         review_status: questionFilters.review_status || undefined,
+        knowledge_base_id: activeBaseId || undefined,
         limit: questionPageSize,
         offset: pageOffset(questionPage, questionPageSize),
       })
@@ -384,7 +392,15 @@ export default function SceneExams({ sceneId }: { sceneId: string }) {
     } finally {
       setQuestionLoading(false)
     }
-  }, [sceneId, questionFilters, questionPage, message])
+  }, [sceneId, activeBaseId, questionFilters, questionPage, message])
+
+  useEffect(() => {
+    if (baseId) setSelectedBaseId(baseId)
+    else if (selectedBaseId === null && bases.length) setSelectedBaseId(bases[0].id)
+    else if (selectedBaseId && selectedBaseId !== '__all__' && !bases.some((base) => base.id === selectedBaseId)) {
+      setSelectedBaseId(bases[0]?.id ?? '__all__')
+    }
+  }, [baseId, bases, selectedBaseId])
 
   useEffect(() => { void loadMeta() }, [loadMeta])
   useEffect(() => { void loadPapers() }, [loadPapers])
@@ -464,7 +480,7 @@ export default function SceneExams({ sceneId }: { sceneId: string }) {
     } finally {
       setPaperDetailLoading(false)
     }
-  }, [sceneId, message])
+  }, [sceneId, activeBaseId, message])
 
   // ------------------------------------------------------------ 试题详情
   const loadQuestionDetail = useCallback(async (questionId: string, open = true) => {
@@ -477,7 +493,7 @@ export default function SceneExams({ sceneId }: { sceneId: string }) {
     } finally {
       setQuestionDetailLoading(false)
     }
-  }, [sceneId, message])
+  }, [sceneId, activeBaseId, message])
 
   // ------------------------------------------------------------ 试卷创建/编辑
   function openCreatePaper() {
