@@ -162,11 +162,13 @@ export default function KnowledgeScenesPage() {
       render: (_value, row) => (
         <Space direction="vertical" size={0}>
           <Space wrap><RobotOutlined /><strong>{row.employee_name}</strong>
-            {Boolean(row.binding.retrieval_profile.pack_import_pending)
-              ? <Tag color="processing">场景包知识入库中</Tag>
-              : Boolean(row.binding.retrieval_profile.pack_import_complete)
-                ? <Tag color="success">O5 检索已接管</Tag>
-                : <Tag>兼容检索模式</Tag>}
+            {Boolean(row.binding.retrieval_profile.pack_import_document_failed)
+              ? <Tag color="error">场景包入库失败 · 兼容检索</Tag>
+              : Boolean(row.binding.retrieval_profile.pack_import_pending)
+                ? <Tag color="processing">场景包知识入库中</Tag>
+                : Boolean(row.binding.retrieval_profile.pack_import_complete)
+                  ? <Tag color="success">O5 检索已接管</Tag>
+                  : <Tag>兼容检索模式</Tag>}
           </Space>
           <span className="cq-ops-code">{row.employee_id}</span>
         </Space>
