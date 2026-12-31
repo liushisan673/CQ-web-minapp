@@ -32,6 +32,7 @@ from cangqing_product.runtime.kernel.knowledge.parsing import (
 )
 from cangqing_product.runtime.kernel.knowledge.retrieval import RetrievalSettingsStore
 from cangqing_product.runtime.storage.db import Database
+from cangqing_product.runtime.storage.knowledge_storage import get_knowledge_storage
 from cangqing_product.runtime.storage.jsonutil import json_load  # noqa: F401 - 保持与其他 store 一致
 from cangqing_product.runtime.storage.tenant import resolve_tenant_id, tenant_collection
 from cangqing_product.runtime.storage.vector import get_vector_store
@@ -360,7 +361,7 @@ class KnowledgeStore:
         rows = self.db.query(
             "SELECT id, employee_id, filename, source, content, chunk_count, source_ref, "
             "project_id, source_path, content_sha256, structure, ingest_status, ingest_error, "
-            "truncated, folder_id "
+            "truncated, folder_id, storage_key "
             "FROM knowledge_document WHERE id = ? AND tenant_id = ?",
             (doc_id, self.tenant_id),
         )
@@ -383,6 +384,7 @@ class KnowledgeStore:
             "ingest_error": str(r[12] or ""),
             "truncated": bool(r[13]),
             "folder_id": str(r[14] or ""),
+            "storage_key": str(r[15] or ""),
         }
 
     def find_project_document(
@@ -578,19 +580,29 @@ class KnowledgeStore:
             ensure_ascii=False,
         ) if blocks else ""
         chunk_list = chunks if chunks is not None else chunk_blocks(blocks)
-        self.db.execute(
-            "INSERT INTO knowledge_document "
-            "(id, employee_id, filename, content, source, created_at, updated_at, tenant_id, "
-            "content_sha256, source_ref, project_id, source_path, chunk_count, structure, "
-            "ingest_status, truncated, folder_id) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            (
-                doc_id, employee_id, filename, content, source, now, now, self.tenant_id,
-                sha, source_ref, project_id, source_path, len(chunk_list), structure,
-                ingest_status, 1 if truncated else 0, folder_id,
-            ),
-        )
-        self._insert_chunks(doc_id, chunk_list)
+        object_storage = get_knowledge_storage()
+        storage_key = f"{self.tenant_id}/{employee_id}/{doc_id}.txt"
+        object_storage.put(storage_key, content.encode("utf-8"), "text/plain; charset=utf-8")
+        try:
+            self.db.execute(
+                "INSERT INTO knowledge_document "
+                "(id, employee_id, filename, content, source, created_at, updated_at, tenant_id, "
+                "content_sha256, source_ref, project_id, source_path, chunk_count, structure, "
+                "ingest_status, truncated, folder_id, storage_key) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    doc_id, employee_id, filename, content, source, now, now, self.tenant_id,
+                    sha, source_ref, project_id, source_path, len(chunk_list), structure,
+                    ingest_status, 1 if truncated else 0, folder_id, storage_key,
+                ),
+            )
+            self._insert_chunks(doc_id, chunk_list)
+        except Exception:
+            try:
+                object_storage.delete(storage_key)
+            except Exception:  # noqa: BLE001 - 保留原始数据库异常
+                logger.warning("知识对象回滚清理失败 key=%s", storage_key, exc_info=True)
+            raise
         return {
             "id": doc_id,
             "filename": filename,
@@ -598,6 +610,7 @@ class KnowledgeStore:
             "chars": len(content),
             "chunk_count": len(chunk_list),
             "content_sha256": sha,
+            "storage_key": storage_key,
             "truncated": bool(truncated),
         }
 
@@ -684,10 +697,18 @@ class KnowledgeStore:
     def replace_source(self, employee_id: str, source: str, docs: list[tuple[str, str]]) -> int:
         """整体替换某来源（场景包重新导入时用），返回写入条数。"""
         old_rows = self.db.query(
-            "SELECT id FROM knowledge_document WHERE employee_id = ? AND source = ? AND tenant_id = ?",
+            "SELECT id, storage_key FROM knowledge_document WHERE employee_id = ? AND source = ? AND tenant_id = ?",
             (employee_id, source, self.tenant_id),
         )
         old_ids = [str(r[0]) for r in old_rows]
+        if any(str(r[1] or "") for r in old_rows):
+            object_storage = get_knowledge_storage()
+            for _old_id, old_key in old_rows:
+                if old_key:
+                    try:
+                        object_storage.delete(str(old_key))
+                    except Exception:  # noqa: BLE001 - 数据库删除继续，孤儿对象由后续清理任务处理
+                        logger.warning("知识对象清理失败 key=%s", old_key, exc_info=True)
         vector_ids = self._vector_ids_for_docs(old_ids)
         if old_ids:
             self._delete_chunk_rows(old_ids)
@@ -723,12 +744,18 @@ class KnowledgeStore:
             return None
         vector_ids = self._vector_ids_for_docs([doc_id])
         employee_id = str(doc["employee_id"])
+        storage_key = str(doc.get("storage_key") or "")
         self._delete_chunk_rows([doc_id])
         self.db.execute(
             "DELETE FROM knowledge_document WHERE id = ? AND tenant_id = ?",
             (doc_id, self.tenant_id),
         )
         self._delete_keyword_document(employee_id, doc_id)
+        if storage_key:
+            try:
+                get_knowledge_storage().delete(storage_key)
+            except Exception:  # noqa: BLE001 - 对象清理失败不回滚已删除的知识记录
+                logger.warning("知识对象删除失败 key=%s", storage_key, exc_info=True)
         if vector_ids:
             store = get_vector_store(db=self.db, tenant_id=self.tenant_id)
             self._delete_vector_ids(store, self._collection(employee_id), vector_ids)
