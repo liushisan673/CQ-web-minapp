@@ -1270,6 +1270,7 @@ def rebuild_base_index(db: Any, tenant_id: str, scene_id: str, base_id: str, *,
     total_chunks = 0
     all_entries: list[dict[str, Any]] = []
     dimension = 0
+    validation_vector: list[float] | None = None
     batch_size = _env_int("CQ_KB_EMBED_BATCH_SIZE", EMBED_BATCH_SIZE, 1, 512)
     for doc_id, version_id, file_name in docs:
         rows = db.query(
@@ -1292,6 +1293,8 @@ def rebuild_base_index(db: Any, tenant_id: str, scene_id: str, base_id: str, *,
             if not vectors:
                 continue
             batch_dim = len(vectors[0])
+            if validation_vector is None:
+                validation_vector = [float(value) for value in vectors[0]]
             if dimension and batch_dim != dimension:
                 raise O5Error("KNOWLEDGE_EMBEDDING_MISMATCH", "embedding 向量维度不一致，重建终止", 409)
             dimension = batch_dim
@@ -1330,6 +1333,22 @@ def rebuild_base_index(db: Any, tenant_id: str, scene_id: str, base_id: str, *,
                 "content": str(r[5] or ""),
             })
     profile_id = str(profile["profile_id"])
+    # 在切换前验证临时向量集合可读，并确认命中来自本知识库与当前 BGE profile。
+    # search 端口对不存在/不可读集合可能返回空列表，因此必须显式失败，保留旧索引。
+    if total_chunks > 0:
+        if validation_vector is None:
+            raise O5Error("KNOWLEDGE_INDEX_VALIDATION_FAILED", "新向量索引没有可验证的向量", 503)
+        validation_hits = store.search(temp_collection, validation_vector, top_k=min(5, total_chunks))
+        if not any(
+            str(hit.get("payload", {}).get("knowledge_base_id") or "") == base_id
+            and str(hit.get("payload", {}).get("embedding_profile_id") or "") == profile_id
+            for hit in validation_hits
+        ):
+            raise O5Error(
+                "KNOWLEDGE_INDEX_VALIDATION_FAILED",
+                "新向量索引写入后读取验证失败，保留旧索引不切换",
+                503,
+            )
     # FTS 重建（整体替换该 KB collection）
     from cangqing_product.runtime.kernel.knowledge import keyword_index
 
