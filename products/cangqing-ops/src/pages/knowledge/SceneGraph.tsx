@@ -508,6 +508,12 @@ export default function SceneGraph({
     // 切换知识库时清空上一库的图谱与详情，并使旧请求失效。
     graphRequestId.current += 1
     setGraphView({ nodes: [], edges: [] })
+    setEntityItems([])
+    setEntityTotal(0)
+    setRelationItems([])
+    setRelationTotal(0)
+    setEntityOptions([])
+    setExtractJobs([])
     setSelectedEntityId('')
     setEntityDetail(null)
     setEntityDetailOpen(false)
