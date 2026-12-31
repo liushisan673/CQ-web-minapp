@@ -378,6 +378,7 @@ export default function SceneImages({
         tags: values.tags || '',
         license_type: values.license_type || '',
         source_note: values.source_note || '',
+        knowledge_base_id: activeBaseId,
       })
       if (result.deduplicated) {
         message.success('检测到相同图片（sha256 去重），已复用已有图片资产并追加来源记录')
