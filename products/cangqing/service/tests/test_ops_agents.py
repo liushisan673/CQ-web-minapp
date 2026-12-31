@@ -304,6 +304,7 @@ def test_ops_agents_reuses_real_kernel_employee_and_skill_flow(ops_db):
 def test_ops_agents_real_upload_import_pack(ops_db):
     """端到端（ASGI 进程内）：上传 zip 场景包并进入详情/提示词修改。"""
     import asyncio
+    import base64
     import io
     import zipfile
     from pathlib import Path
@@ -317,6 +318,11 @@ def test_ops_agents_real_upload_import_pack(ops_db):
         for file_path in sorted(pack_dir.rglob("*")):
             if file_path.is_file():
                 archive.write(file_path, file_path.relative_to(pack_dir).as_posix())
+        # Kernel 的 legacy library 只摄取 md/txt；O5 产品层必须额外保存场景包图片附件。
+        archive.writestr(
+            "knowledge/library/pack-reference.png",
+            base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"),
+        )
     zip_bytes = buffer.getvalue()
 
     kernel_app = build_component_app("kernel")
@@ -358,6 +364,20 @@ def test_ops_agents_real_upload_import_pack(ops_db):
             )
             assert len(native_binding) == 1
             assert json.loads(native_binding[0][0])["knowledge_base_ids"] == [native_base[0][0]]
+            image_count = ops_db.query(
+                "SELECT COUNT(*) FROM knowledge_image_asset WHERE tenant_id='default' AND scene_id=?",
+                (native_scene[0][0],),
+            )[0][0]
+            image_directory = ops_db.query(
+                "SELECT id FROM knowledge_directory WHERE tenant_id='default' AND scene_id=? AND knowledge_base_id=? AND name='智能体标准知识'",
+                (native_scene[0][0], native_base[0][0]),
+            )
+            image_links = ops_db.query(
+                "SELECT COUNT(*) FROM knowledge_directory_asset WHERE tenant_id='default' AND scene_id=? AND directory_id=?",
+                (native_scene[0][0], image_directory[0][0]),
+            )[0][0]
+            assert image_count == 1
+            assert len(image_directory) == 1 and image_links == 1
             employee_config = ops_db.query(
                 "SELECT config FROM employee WHERE tenant_id='default' AND id=?",
                 (employee_id,),
