@@ -1161,6 +1161,8 @@ def _validate_relation_entities(
                 "KG_ENTITY_UNAVAILABLE", f"关系{label}实体已合并或已归档，不可建立关系", 422,
                 {"entity_id": entity["id"]},
             )
+    if source["knowledge_base_id"] != target["knowledge_base_id"]:
+        raise O5Error("KNOWLEDGE_ASSET_SCOPE_MISMATCH", "图谱关系两端必须属于同一个知识库", 409)
     return source, target
 
 
@@ -1191,9 +1193,14 @@ def create_relation(
     require_scene(db, tenant_id, scene_id)
     config = get_graph_config(db)
     fields = _parse_relation_payload(body, config)
-    _validate_relation_entities(
+    source, target = _validate_relation_entities(
         db, tenant_id, scene_id, fields["source_entity_id"], fields["target_entity_id"],
     )
+    base_id = source["knowledge_base_id"]
+    if fields.get("knowledge_base_id") and fields["knowledge_base_id"] != base_id:
+        raise O5Error("KNOWLEDGE_ASSET_SCOPE_MISMATCH", "关系必须归属两端实体所在知识库", 409)
+    require_writable_scope(db, tenant_id, scene_id, base_id)
+    fields["knowledge_base_id"] = base_id
     _check_relation_duplicate(
         db, tenant_id, scene_id, fields["source_entity_id"], fields["target_entity_id"],
         fields["relation_type"],
@@ -1229,17 +1236,21 @@ def create_relation(
 
 def update_relation(
     db: Any, tenant_id: str, scene_id: str, relation_id: str, actor: str,
-    body: dict[str, Any],
+    body: dict[str, Any], knowledge_base_id: str | None = None,
 ) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
-    relation = _require_relation(db, tenant_id, scene_id, relation_id)
+    relation = _require_relation(db, tenant_id, scene_id, relation_id, knowledge_base_id)
+    require_writable_scope(db, tenant_id, scene_id, relation["knowledge_base_id"])
     if relation["status"] == "archived":
         raise O5Error("KG_RELATION_IMMUTABLE", "已归档关系不可编辑", 409)
     config = get_graph_config(db)
     fields = _parse_relation_payload(body, config, current=relation)
-    _validate_relation_entities(
+    source, target = _validate_relation_entities(
         db, tenant_id, scene_id, fields["source_entity_id"], fields["target_entity_id"],
     )
+    if source["knowledge_base_id"] != relation["knowledge_base_id"] or target["knowledge_base_id"] != relation["knowledge_base_id"]:
+        raise O5Error("KNOWLEDGE_ASSET_SCOPE_MISMATCH", "关系不能移动到其他知识库", 409)
+    fields["knowledge_base_id"] = relation["knowledge_base_id"]
     _check_relation_duplicate(
         db, tenant_id, scene_id, fields["source_entity_id"], fields["target_entity_id"],
         fields["relation_type"], exclude_id=relation_id,
@@ -1283,9 +1294,10 @@ def update_relation(
 
 def get_relation_detail(
     db: Any, tenant_id: str, scene_id: str, relation_id: str,
+    knowledge_base_id: str | None = None,
 ) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
-    relation = _require_relation(db, tenant_id, scene_id, relation_id)
+    relation = _require_relation(db, tenant_id, scene_id, relation_id, knowledge_base_id)
     out = _relation_public(relation)
     for key, field in (("source_entity", "source_entity_id"), ("target_entity", "target_entity_id")):
         entity_id = relation[field]
@@ -1311,7 +1323,7 @@ def list_relations(
     db: Any, tenant_id: str, scene_id: str, *,
     q: str = "", relation_type: str = "", status: str = "",
     review_status: str = "", source_kind: str = "", manual_locked: str = "",
-    entity_id: str = "", only_published: bool = False,
+    entity_id: str = "", only_published: bool = False, knowledge_base_id: str = "",
     limit: Any = 20, offset: Any = 0,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     require_scene(db, tenant_id, scene_id)
@@ -1325,6 +1337,9 @@ def list_relations(
         off = 0
     where = ["tenant_id = ?", "scene_id = ?"]
     params: list[Any] = [tenant_id, scene_id]
+    if knowledge_base_id:
+        where.append("source_entity_id IN (SELECT e.id FROM kg_entity e JOIN knowledge_asset a ON a.id = e.asset_id AND a.tenant_id = e.tenant_id WHERE a.tenant_id = ? AND a.scene_id = ? AND a.knowledge_base_id = ?)")
+        params.extend([tenant_id, scene_id, knowledge_base_id])
     if relation_type:
         where.append("relation_type = ?")
         params.append(str(relation_type).strip())
@@ -1369,6 +1384,8 @@ def list_relations(
     items: list[dict[str, Any]] = []
     for row in rows:
         rel = _relation_dict(row)
+        source = _require_entity(db, tenant_id, scene_id, rel["source_entity_id"])
+        rel["knowledge_base_id"] = source["knowledge_base_id"]
         evidence_count = int(db.query(
             "SELECT COUNT(*) FROM kg_evidence WHERE tenant_id = ? AND scene_id = ? AND relation_id = ?",
             (tenant_id, scene_id, rel["id"]),
@@ -1395,10 +1412,11 @@ def list_relations(
 
 def relation_action(
     db: Any, tenant_id: str, scene_id: str, relation_id: str, actor: str,
-    body: dict[str, Any],
+    body: dict[str, Any], knowledge_base_id: str | None = None,
 ) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
-    relation = _require_relation(db, tenant_id, scene_id, relation_id)
+    relation = _require_relation(db, tenant_id, scene_id, relation_id, knowledge_base_id)
+    require_writable_scope(db, tenant_id, scene_id, relation["knowledge_base_id"])
     action = _validate_action(str((body or {}).get("action") or ""))
     reason = str((body or {}).get("reason") or "").strip()[:500]
     _apply_action(
