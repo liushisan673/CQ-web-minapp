@@ -279,19 +279,32 @@ export default function KnowledgeScenesPage() {
               pagination={{ pageSize: 10, showSizeChanger: true }}
               scroll={{ x: 920 }}
               expandable={{
-                expandedRowRender: row => (
-                  <Card size="small" title={`场景包/旧知识空间附带文件（${row.packDocuments.length}）`}>
-                    <Table<AgentKnowledgeDocument>
-                      size="small"
-                      rowKey="id"
-                      pagination={false}
-                      columns={packDocumentColumns(row.employee_id)}
-                      dataSource={row.packDocuments}
-                      locale={{ emptyText: <Empty description="该智能体暂无场景包附带文件" /> }}
-                    />
-                    <div className="cq-ops-page-desc">这些文件在导入时保留于原员工知识空间，同时复制到 O5 专属知识库；O5 加工全部成功后自动切换为 scene 检索，若加工失败则保持 hybrid，避免知识中断。</div>
-                  </Card>
-                ),
+                expandedRowRender: row => {
+                  const summary = row.binding.retrieval_profile.pack_import_summary as
+                    | { documents?: number; images?: number; skipped?: number; failed?: number }
+                    | undefined
+                  return (
+                    <Card size="small" title={`场景包/旧知识空间附带文件（${row.packDocuments.length}）`}>
+                      {summary && (
+                        <Space wrap style={{ marginBottom: 10 }}>
+                          <Tag color="success">O5 文档：{summary.documents ?? 0}</Tag>
+                          <Tag color="success">O5 图片：{summary.images ?? 0}</Tag>
+                          <Tag>跳过：{summary.skipped ?? 0}</Tag>
+                          {(summary.failed ?? 0) > 0 && <Tag color="error">失败：{summary.failed}</Tag>}
+                        </Space>
+                      )}
+                      <Table<AgentKnowledgeDocument>
+                        size="small"
+                        rowKey="id"
+                        pagination={false}
+                        columns={packDocumentColumns(row.employee_id)}
+                        dataSource={row.packDocuments}
+                        locale={{ emptyText: <Empty description="该智能体暂无场景包附带文件" /> }}
+                      />
+                      <div className="cq-ops-page-desc">这些文件在导入时保留于原员工知识空间，同时复制到 O5 专属知识库；O5 加工全部成功后自动切换为 scene 检索，若加工失败则保持 hybrid，避免知识中断。</div>
+                    </Card>
+                  )
+                },
               }}
               locale={{ emptyText: <Empty description="当前没有已同步的智能体知识库" /> }}
             />
