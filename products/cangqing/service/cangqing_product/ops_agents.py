@@ -646,10 +646,17 @@ def create_ops_agents_router(
             rows = db.query("SELECT scene_id,name,description,status,created_at,updated_at FROM o5_knowledge_scene WHERE tenant_id=? AND scene_id=?",(tenant,scene_id))
             if not rows:
                 return _o5_error(404,"知识场景不存在")
-            kb = db.query("SELECT k.knowledge_base_id,k.name,k.description,k.storage_scope,k.owner_employee_id,k.status FROM o5_knowledge_base k JOIN o5_scene_knowledge_base x ON x.tenant_id=k.tenant_id AND x.knowledge_base_id=k.knowledge_base_id WHERE x.tenant_id=? AND x.scene_id=? ORDER BY k.name",(tenant,scene_id))
+            kb = db.query(
+                "SELECT k.knowledge_base_id,k.name,k.description,k.storage_scope,k.owner_employee_id,k.status,"
+                "(SELECT COUNT(*) FROM knowledge_document d WHERE d.tenant_id=k.tenant_id AND d.employee_id=k.owner_employee_id),"
+                "(SELECT COUNT(*) FROM knowledge_document d WHERE d.tenant_id=k.tenant_id AND d.employee_id=k.owner_employee_id AND d.ingest_status='ready' AND d.chunk_count>0) "
+                "FROM o5_knowledge_base k JOIN o5_scene_knowledge_base x ON x.tenant_id=k.tenant_id AND x.knowledge_base_id=k.knowledge_base_id "
+                "WHERE x.tenant_id=? AND x.scene_id=? ORDER BY k.name",
+                (tenant,scene_id),
+            )
             agents = db.query("SELECT employee_id,knowledge_access_mode,status FROM o5_scene_agent_binding WHERE tenant_id=? AND scene_id=? ORDER BY employee_id",(tenant,scene_id))
         r=rows[0]
-        return JSONResponse({"scene":{"scene_id":str(r[0]),"name":str(r[1]),"description":str(r[2] or ""),"status":str(r[3]),"created_at":str(r[4]),"updated_at":str(r[5])},"knowledge_bases":[{"knowledge_base_id":str(x[0]),"name":str(x[1]),"description":str(x[2] or ""),"storage_scope":str(x[3]),"owner_employee_id":str(x[4] or ""),"status":str(x[5])} for x in kb],"agents":[{"employee_id":str(x[0]),"knowledge_access_mode":str(x[1]),"status":str(x[2])} for x in agents]})
+        return JSONResponse({"scene":{"scene_id":str(r[0]),"name":str(r[1]),"description":str(r[2] or ""),"status":str(r[3]),"created_at":str(r[4]),"updated_at":str(r[5])},"knowledge_bases":[{"knowledge_base_id":str(x[0]),"name":str(x[1]),"description":str(x[2] or ""),"storage_scope":str(x[3]),"owner_employee_id":str(x[4] or ""),"status":str(x[5]),"document_count":int(x[6] or 0),"indexed_document_count":int(x[7] or 0)} for x in kb],"agents":[{"employee_id":str(x[0]),"knowledge_access_mode":str(x[1]),"status":str(x[2])} for x in agents]})
 
     @router.put("/api/ops/knowledge/scenes/{scene_id}/knowledge-bases")
     async def set_scene_knowledge_bases(request: Request, scene_id: str) -> Response:
@@ -748,8 +755,14 @@ def create_ops_agents_router(
         account,error=_require_ops(request,"ops.knowledge.read")
         if error is not None: return error
         with _ops_db() as db:
-            rows=db.query("SELECT knowledge_base_id,name,description,storage_scope,owner_employee_id,status,created_at,updated_at FROM o5_knowledge_base WHERE tenant_id=? ORDER BY updated_at DESC,name",(tenant,))
-        return JSONResponse({"items":[{"knowledge_base_id":str(r[0]),"name":str(r[1]),"description":str(r[2] or ""),"storage_scope":str(r[3]),"owner_employee_id":str(r[4] or ""),"status":str(r[5]),"created_at":str(r[6]),"updated_at":str(r[7])} for r in rows]})
+            rows=db.query(
+                "SELECT k.knowledge_base_id,k.name,k.description,k.storage_scope,k.owner_employee_id,k.status,k.created_at,k.updated_at,"
+                "(SELECT COUNT(*) FROM knowledge_document d WHERE d.tenant_id=k.tenant_id AND d.employee_id=k.owner_employee_id),"
+                "(SELECT COUNT(*) FROM knowledge_document d WHERE d.tenant_id=k.tenant_id AND d.employee_id=k.owner_employee_id AND d.ingest_status='ready' AND d.chunk_count>0) "
+                "FROM o5_knowledge_base k WHERE k.tenant_id=? ORDER BY k.updated_at DESC,k.name",
+                (tenant,),
+            )
+        return JSONResponse({"items":[{"knowledge_base_id":str(r[0]),"name":str(r[1]),"description":str(r[2] or ""),"storage_scope":str(r[3]),"owner_employee_id":str(r[4] or ""),"status":str(r[5]),"created_at":str(r[6]),"updated_at":str(r[7]),"document_count":int(r[8] or 0),"indexed_document_count":int(r[9] or 0)} for r in rows]})
 
     @router.post("/api/ops/knowledge/bases")
     async def create_knowledge_base(request: Request) -> Response:
