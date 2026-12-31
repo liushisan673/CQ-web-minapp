@@ -1,101 +1,77 @@
-import { useCallback, useEffect, useState } from 'react'
-import {
-  App,
-  Button,
-  Card,
-  Form,
-  Input,
-  Modal,
-  Select,
-  Space,
-  Table,
-  Tag,
-  Tooltip,
-} from 'antd'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { App, Alert, Button, Card, Empty, Input, Space, Statistic, Table, Tag, Tooltip } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
-import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
+import { BookOutlined, ReloadOutlined, SearchOutlined, RobotOutlined } from '@ant-design/icons'
 import { errorMessage } from '../../api/client'
-import { knowledgeApi, type KnowledgeScene } from '../../api/knowledge'
+import { knowledgeApi, type AgentBinding, type KnowledgeBase, type KnowledgeScene } from '../../api/knowledge'
+import { o5KnowledgeApi } from '../../api/opsAgents'
 import { useAuth } from '../../auth/AuthContext'
-import EmptyState from '../../components/common/EmptyState'
 import ErrorState from '../../components/common/ErrorState'
-import SensitiveAction from '../../components/sensitive/SensitiveAction'
 import { navigate } from '../../router/hash'
 import { formatDateTime } from '../../utils/format'
 
-const STATUS_OPTIONS = [
-  { value: '', label: '全部状态' },
-  { value: 'draft', label: '草稿' },
-  { value: 'active', label: '已启用' },
-  { value: 'disabled', label: '已停用' },
-  { value: 'archived', label: '已归档' },
-]
-
-const STATUS_LABEL: Record<string, string> = {
-  draft: '草稿',
-  active: '已启用',
-  disabled: '已停用',
-  archived: '已归档',
-}
-
-function statusTag(status: string) {
-  const color = status === 'active' ? 'green' : status === 'draft' ? 'blue' : status === 'disabled' ? 'orange' : 'default'
-  return <Tag color={color}>{STATUS_LABEL[status] ?? status}</Tag>
+type AgentKnowledgeRow = {
+  employee_id: string
+  employee_name: string
+  base?: KnowledgeBase
+  binding: AgentBinding
 }
 
 function healthTag(health?: string, reason?: string) {
   const value = health || 'pending'
   const color = value === 'healthy' ? 'green' : value === 'degraded' ? 'orange' : value === 'unavailable' ? 'red' : 'default'
   const label = value === 'healthy' ? '健康' : value === 'degraded' ? '降级' : value === 'unavailable' ? '不可用' : '待检查'
-  return (
-    <Tooltip title={reason || undefined}>
-      <Tag color={color}>{label}</Tag>
-    </Tooltip>
-  )
-}
-
-type SceneFormValues = {
-  scene_key: string
-  name: string
-  description?: string
-  icon?: string
-  scene_type?: 'education' | 'general'
-  metadata_schema_text?: string
-  retrieval_config_text?: string
+  return <Tooltip title={reason || undefined}><Tag color={color}>{label}</Tag></Tooltip>
 }
 
 export default function KnowledgeScenesPage() {
   const { message } = App.useApp()
   const { hasPerm } = useAuth()
-  const canManage = hasPerm('ops.knowledge.manage')
   const canRead = hasPerm('ops.knowledge.read')
-  const [items, setItems] = useState<KnowledgeScene[]>([])
+  const canManage = hasPerm('ops.knowledge.manage')
+  const [scene, setScene] = useState<KnowledgeScene | null>(null)
+  const [bases, setBases] = useState<KnowledgeBase[]>([])
+  const [bindings, setBindings] = useState<AgentBinding[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<unknown>(null)
-  const [q, setQ] = useState('')
-  const [status, setStatus] = useState('')
-  const [page, setPage] = useState(1)
-  const [total, setTotal] = useState(0)
-  const [modalOpen, setModalOpen] = useState(false)
-  const [editing, setEditing] = useState<KnowledgeScene | null>(null)
-  const [saving, setSaving] = useState(false)
-  const [form] = Form.useForm<SceneFormValues>()
+  const [syncWarning, setSyncWarning] = useState('')
+  const [keyword, setKeyword] = useState('')
 
   const load = useCallback(async (signal?: AbortSignal) => {
     if (!canRead) return
     setLoading(true)
     setError(null)
+    setSyncWarning('')
     try {
-      const result = await knowledgeApi.listScenes({ q: q.trim() || undefined, status: status || undefined, limit: 20 })
+      if (canManage) {
+        try {
+          await o5KnowledgeApi.syncAgents()
+        } catch (err) {
+          if (!signal?.aborted) setSyncWarning(errorMessage(err, '智能体知识空间同步暂不可用，已展示现有数据'))
+        }
+      }
+      const result = await knowledgeApi.listScenes({ q: '智能体场景', limit: 20 })
       if (signal?.aborted) return
-      setItems(result.items ?? [])
-      setTotal(result.page?.total ?? result.items.length)
+      const fixed = (result.items ?? []).find(item => item.scene_key === 'agent-knowledge' || item.name === '智能体场景') ?? null
+      setScene(fixed)
+      if (!fixed) {
+        setBases([])
+        setBindings([])
+        return
+      }
+      const [baseResult, bindingResult] = await Promise.all([
+        knowledgeApi.listBases(fixed.id, { limit: 200 }),
+        knowledgeApi.listAgentBindings(fixed.id),
+      ])
+      if (signal?.aborted) return
+      setBases(baseResult.items ?? [])
+      setBindings((bindingResult.items ?? []).filter(item => item.status === 'active'))
     } catch (err) {
       if (!signal?.aborted) setError(err)
     } finally {
       if (!signal?.aborted) setLoading(false)
     }
-  }, [canRead, q, status])
+  }, [canRead, canManage])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -103,334 +79,155 @@ export default function KnowledgeScenesPage() {
     return () => controller.abort()
   }, [load])
 
-  function openCreate() {
-    setEditing(null)
-    form.resetFields()
-    form.setFieldsValue({ scene_type: 'education' })
-    setModalOpen(true)
-  }
-
-  function openEdit(scene: KnowledgeScene) {
-    setEditing(scene)
-    form.setFieldsValue({
-      scene_key: scene.scene_key,
-      name: scene.name,
-      description: scene.description,
-      icon: scene.icon,
-      scene_type: scene.scene_type === 'general' ? 'general' : 'education',
-    })
-    setModalOpen(true)
-  }
-
-  async function handleSave() {
-    let values: SceneFormValues
-    try {
-      values = await form.validateFields()
-    } catch {
-      return
-    }
-    // 普通场景创建/编辑只维护业务信息；Schema 与检索策略在场景高级设置中管理。
-    const metadataSchema = editing?.metadata_schema ?? { fields: [] }
-    const retrievalConfig = editing?.retrieval_config ?? {}
-    setSaving(true)
-    try {
-      if (editing) {
-        await knowledgeApi.updateScene(editing.id, {
-          name: values.name.trim(),
-          description: values.description || '',
-          icon: values.icon || '',
-          scene_type: values.scene_type || 'education',
-          metadata_schema: metadataSchema,
-          retrieval_config: retrievalConfig,
-        })
-        message.success('场景已更新')
-      } else {
-        await knowledgeApi.createScene({
-          scene_key: values.scene_key.trim(),
-          name: values.name.trim(),
-          description: values.description || '',
-          icon: values.icon || '',
-          scene_type: values.scene_type || 'education',
-          metadata_schema: metadataSchema,
-          retrieval_config: retrievalConfig,
-        })
-        message.success('场景已创建')
+  const rows = useMemo<AgentKnowledgeRow[]>(() => {
+    const baseMap = new Map(bases.map(base => [base.id, base]))
+    return bindings.map(binding => {
+      const ids = Array.isArray(binding.retrieval_profile?.knowledge_base_ids)
+        ? binding.retrieval_profile.knowledge_base_ids.map(String)
+        : []
+      const base = ids.length ? baseMap.get(ids[0]) : undefined
+      return {
+        employee_id: binding.employee_id,
+        employee_name: binding.employee_name || binding.employee_id,
+        base,
+        binding,
       }
-      setModalOpen(false)
-      await load()
-    } catch (err) {
-      message.error(errorMessage(err, editing ? '更新场景失败' : '创建场景失败'))
-    } finally {
-      setSaving(false)
-    }
-  }
+    }).filter(row => {
+      const q = keyword.trim().toLowerCase()
+      return !q || [row.employee_name, row.employee_id, row.base?.name, row.base?.base_key]
+        .some(value => String(value ?? '').toLowerCase().includes(q))
+    })
+  }, [bindings, bases, keyword])
 
-  async function runAction(action: () => Promise<unknown>, successText: string) {
-    try {
-      await action()
-      message.success(successText)
-      await load()
-    } catch (err) {
-      message.error(errorMessage(err, '操作失败'))
-    }
-  }
+  const totalDocuments = bases.reduce((sum, base) => sum + (base.document_count ?? 0), 0)
+  const readyDocuments = bases.reduce((sum, base) => sum + (base.ready_document_count ?? 0), 0)
+  const failedDocuments = bases.reduce((sum, base) => sum + (base.failed_document_count ?? 0), 0)
 
-  const columns: ColumnsType<KnowledgeScene> = [
+  const columns: ColumnsType<AgentKnowledgeRow> = [
     {
-      title: '场景',
-      dataIndex: 'name',
-      key: 'name',
-      render: (_value, record) => (
-        <div className="cq-ops-stack cq-ops-gap-1">
-          <Button
-            type="link"
-            className="cq-ops-link-button"
-            onClick={() => navigate(`/knowledge/${encodeURIComponent(record.id)}/overview`)}
-          >
-            {record.name}
-          </Button>
-          <span className="cq-ops-code">{record.scene_key}</span>
-        </div>
+      title: '智能体',
+      key: 'agent',
+      render: (_value, row) => (
+        <Space direction="vertical" size={0}>
+          <Space><RobotOutlined /><strong>{row.employee_name}</strong></Space>
+          <span className="cq-ops-code">{row.employee_id}</span>
+        </Space>
       ),
     },
-    { title: '状态', dataIndex: 'status', key: 'status', width: 110, render: (value: string) => statusTag(value) },
     {
-      title: '知识库 / 文档',
-      key: 'counts',
-      width: 150,
-      render: (_value, record) => (
-        <span>
-          {record.base_count ?? 0} 库 / {record.ready_document_count ?? 0} 可用 / {record.document_count ?? 0} 总
-        </span>
-      ),
+      title: '专属知识库',
+      key: 'base',
+      render: (_value, row) => row.base ? (
+        <Space direction="vertical" size={0}>
+          <strong>{row.base.name}</strong>
+          <span className="cq-ops-page-desc">{row.base.base_key}</span>
+        </Space>
+      ) : <Tag color="warning">知识库待同步</Tag>,
     },
-    { title: '失败', dataIndex: 'failed_document_count', key: 'failed', width: 80, render: (v?: number) => v ?? 0 },
-    { title: 'Agent', dataIndex: 'active_agent_count', key: 'agents', width: 80, render: (v?: number) => v ?? 0 },
+    {
+      title: '文档',
+      key: 'documents',
+      width: 130,
+      render: (_value, row) => row.base
+        ? <span>{row.base.ready_document_count ?? 0} / {row.base.document_count ?? 0} 可检索</span>
+        : '—',
+    },
+    {
+      title: '加工任务',
+      key: 'jobs',
+      width: 100,
+      render: (_value, row) => row.base?.pending_job_count ?? 0,
+    },
     {
       title: '检索健康',
       key: 'health',
-      width: 100,
-      render: (_value, record) => healthTag(record.retrieval_health, record.retrieval_health_reason),
+      width: 110,
+      render: (_value, row) => row.base ? healthTag(row.base.retrieval_health, row.base.retrieval_health_reason) : <Tag>待同步</Tag>,
     },
     {
-      title: '更新时间',
-      dataIndex: 'updated_at',
-      key: 'updated_at',
-      width: 170,
-      render: (value: string) => formatDateTime(value),
+      title: '操作',
+      key: 'actions',
+      width: 160,
+      fixed: 'right',
+      render: (_value, row) => (
+        <Space size={4}>
+          {row.base && <Button type="link" size="small" onClick={() => navigate(`/knowledge/${encodeURIComponent(scene!.id)}/bases/${encodeURIComponent(row.base!.id)}`)}>管理知识库</Button>}
+          <Button type="link" size="small" onClick={() => navigate(`/agents/${encodeURIComponent(row.employee_id)}`)}>智能体详情</Button>
+        </Space>
+      ),
     },
   ]
 
   if (!canRead) {
-    return (
-      <div className="cq-ops-page">
-        <ErrorState
-          title="无权限访问知识场景"
-          message="当前运营账号缺少 ops.knowledge.read 权限。"
-        />
-      </div>
-    )
+    return <div className="cq-ops-page"><ErrorState title="无权限访问知识场景" message="当前运营账号缺少 ops.knowledge.read 权限。" /></div>
   }
 
   return (
     <div className="cq-ops-page cq-ops-knowledge-page">
       <div className="cq-ops-page-header">
         <div className="cq-ops-page-header-left">
-          <h2>知识场景</h2>
-          <p className="cq-ops-page-desc">
-            通用知识场景工作空间：场景是逻辑容器，内部可创建多个知识库并配置元数据与检索策略；独立领域表与旧员工知识库隔离。
-          </p>
+          <h2>智能体场景</h2>
+          <p className="cq-ops-page-desc">全平台唯一固定知识场景。每个智能体自动拥有独立知识库，场景包附带知识与新增教育内容统一纳入该智能体的知识检索范围。</p>
         </div>
         <div className="cq-ops-page-actions">
-          <Button onClick={() => navigate('/knowledge/overview')}>
-            知识总览
-          </Button>
-          <Button icon={<ReloadOutlined />} onClick={() => void load()} loading={loading}>
-            刷新
-          </Button>
-          {canManage && (
-            <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-              创建场景
-            </Button>
-          )}
+          <Button icon={<ReloadOutlined />} onClick={() => void load()} loading={loading}>同步并刷新</Button>
+          {scene && <Button type="primary" icon={<BookOutlined />} onClick={() => navigate(`/knowledge/${encodeURIComponent(scene.id)}/overview`)}>进入知识管理</Button>}
         </div>
       </div>
 
-      <Card>
-        <div className="cq-ops-toolbar">
-          <Input.Search
-            allowClear
-            placeholder="搜索场景名称 / scene_key"
-            style={{ maxWidth: 320 }}
-            onSearch={(value) => {
-              setQ(value)
-              setPage(1)
-            }}
-          />
-          <Select
-            value={status}
-            options={STATUS_OPTIONS}
-            style={{ width: 150 }}
-            onChange={(value) => {
-              setStatus(value)
-              setPage(1)
-            }}
-          />
-          <span className="cq-ops-page-desc">共 {total} 个场景</span>
-        </div>
-      </Card>
+      {syncWarning && <Alert type="warning" showIcon message={syncWarning} style={{ marginBottom: 16 }} />}
+      {error && <ErrorState title="加载智能体知识场景失败" message={errorMessage(error, '请稍后重试')} onRetry={() => void load()} />}
 
-      {error ? (
-        <ErrorState title="加载知识场景失败" message={errorMessage(error, '请稍后重试')} onRetry={() => void load()} />
-      ) : (
-        <Card>
-          <Table<KnowledgeScene>
-            rowKey="id"
-            loading={loading}
-            columns={[
-              ...columns,
-              {
-                title: '操作',
-                key: 'actions',
-                width: 300,
-                fixed: 'right',
-                render: (_value, record) => (
-                  <Space size={4} wrap>
-                    <Button
-                      type="link"
-                      size="small"
-                      onClick={() => navigate(`/knowledge/${encodeURIComponent(record.id)}/overview`)}
-                    >
-                      进入
-                    </Button>
-                    {canManage && (
-                      <Button type="link" size="small" onClick={() => openEdit(record)}>
-                        编辑
-                      </Button>
-                    )}
-                    {canManage && ['draft', 'disabled'].includes(record.status) && (
-                      <Tooltip title={(record.base_count ?? 0) === 0 ? '请先创建并启用知识库、上传文档并完成加工' : undefined}>
-                        <span>
-                          <SensitiveAction
-                            buttonText="启用"
-                            title={`启用场景「${record.name}」`}
-                            description="启用后 Agent 可检索该场景；要求至少一个可用知识库且具备有效可检索内容。"
-                            confirmText="确认启用"
-                            type="link"
-                            size="small"
-                            disabled={(record.base_count ?? 0) === 0}
-                            onConfirm={async (reason) => {
-                              await runAction(() => knowledgeApi.activateScene(record.id, reason), '场景已启用')
-                            }}
-                          />
-                        </span>
-                      </Tooltip>
-                    )}
-                    {canManage && record.status === 'active' && (
-                      <SensitiveAction
-                        buttonText="停用"
-                        title={`停用场景「${record.name}」`}
-                        description="停用后新的 Agent 检索立即被拒绝，已有数据与配置保留。"
-                        impact="Agent 下一次检索将无法访问该场景"
-                        confirmText="确认停用"
-                        danger
-                        type="link"
-                        size="small"
-                        onConfirm={async (reason) => {
-                          await runAction(() => knowledgeApi.disableScene(record.id, reason), '场景已停用')
-                        }}
-                      />
-                    )}
-                    {canManage && record.status === 'disabled' && (
-                      <SensitiveAction
-                        buttonText="归档"
-                        title={`归档场景「${record.name}」`}
-                        description="归档后场景只读；存在活跃 Agent 绑定或运行中任务时会拒绝。"
-                        requireReason={false}
-                        confirmText="确认归档"
-                        danger
-                        type="link"
-                        size="small"
-                        onConfirm={async (reason) => {
-                          await runAction(() => knowledgeApi.archiveScene(record.id, reason), '场景已归档')
-                        }}
-                      />
-                    )}
-                  </Space>
-                ),
-              },
-            ] as ColumnsType<KnowledgeScene>}
-            dataSource={items}
-            locale={{
-              emptyText: (
-                <EmptyState
-                  title="暂无知识场景"
-                  description={canManage ? '点击右上角「创建场景」开始搭建知识场景。' : '暂无可见的知识场景。'}
-                />
-              ),
-            }}
-            pagination={{
-              current: page,
-              pageSize: 20,
-              total,
-              showSizeChanger: false,
-              onChange: setPage,
-            }}
-            scroll={{ x: 1080 }}
-            size="middle"
-          />
-        </Card>
-      )}
-
-      <Modal
-        open={modalOpen}
-        title={editing ? '编辑知识场景' : '创建知识场景'}
-        onCancel={() => setModalOpen(false)}
-        onOk={() => void handleSave()}
-        confirmLoading={saving}
-        okText={editing ? '保存' : '创建'}
-        width={720}
-        destroyOnHidden
-      >
-        <Form form={form} layout="vertical">
-          <Form.Item
-            name="scene_key"
-            label="scene_key"
-            rules={[
-              { required: true, message: '请输入 scene_key' },
-              { pattern: /^[a-z0-9][a-z0-9_-]{1,63}$/, message: '2-64 位小写字母、数字、- 或 _' },
-            ]}
-          >
-            <Input disabled={Boolean(editing)} placeholder="例如 high-school-math" />
-          </Form.Item>
-          <Form.Item name="name" label="名称" rules={[{ required: true, message: '请输入场景名称' }]}>
-            <Input placeholder="例如 高中数学" maxLength={100} />
-          </Form.Item>
-          <Form.Item name="description" label="说明">
-            <Input.TextArea rows={2} maxLength={2000} placeholder="场景用途说明" />
-          </Form.Item>
-          <Form.Item name="icon" label="图标 key">
-            <Input placeholder="例如 calculator" maxLength={64} />
-          </Form.Item>
-          <Form.Item
-            name="scene_type"
-            label="场景类型"
-            extra={editing ? '场景类型创建后固定，避免既有目录与业务数据被错误转换。' : '选择场景能力模板；目录结构仍由运营人员自行创建。'}
-            rules={[{ required: true }]}
-          >
-            <Select
-              disabled={Boolean(editing)}
-              options={[
-                { value: 'education', label: '教育知识场景' },
-                { value: 'general', label: '通用知识场景' },
-              ]}
-            />
-          </Form.Item>
-          <div className="cq-ops-form-hint">
-            创建后进入场景工作空间，再按实际业务需要配置知识库、目录和资料。高级元数据与检索策略不需要在创建时填写。
+      {!error && (
+        <>
+          <div className="cq-ops-stat-grid">
+            <Card><Statistic title="统一知识场景" value={scene ? 1 : loading ? '—' : 0} /></Card>
+            <Card><Statistic title="智能体专属知识库" value={loading ? '—' : bases.length} /></Card>
+            <Card><Statistic title="文档总数" value={loading ? '—' : totalDocuments} /></Card>
+            <Card><Statistic title="已完成加工" value={loading ? '—' : readyDocuments} /></Card>
+            <Card><Statistic title="加工失败" value={loading ? '—' : failedDocuments} /></Card>
           </div>
-        </Form>
-      </Modal>
+
+          <Card
+            title={<Space><BookOutlined />固定场景：智能体场景<Tag color="success">系统维护</Tag></Space>}
+            extra={scene ? healthTag(scene.retrieval_health, scene.retrieval_health_reason) : null}
+            loading={loading}
+          >
+            {scene ? (
+              <Space direction="vertical" size={12} style={{ width: '100%' }}>
+                <div>{scene.description}</div>
+                <Space wrap>
+                  <Tag>教育知识场景</Tag>
+                  <Tag color="success">启用中</Tag>
+                  <span className="cq-ops-page-desc">创建于 {formatDateTime(scene.created_at)}</span>
+                  <span className="cq-ops-page-desc">最近更新 {formatDateTime(scene.updated_at)}</span>
+                </Space>
+                <Button type="primary" onClick={() => navigate(`/knowledge/${encodeURIComponent(scene.id)}/overview`)}>进入场景工作空间</Button>
+              </Space>
+            ) : (
+              <Empty description={loading ? '正在初始化固定知识场景…' : '尚未初始化智能体场景；导入智能体后刷新，系统会自动创建。'} />
+            )}
+          </Card>
+
+          <Card
+            title="智能体知识库"
+            extra={<Input allowClear prefix={<SearchOutlined />} placeholder="搜索智能体或知识库" value={keyword} onChange={event => setKeyword(event.target.value)} style={{ width: 260 }} />}
+          >
+            <Table<AgentKnowledgeRow>
+              rowKey="employee_id"
+              loading={loading}
+              columns={columns}
+              dataSource={rows}
+              pagination={{ pageSize: 10, showSizeChanger: true }}
+              scroll={{ x: 920 }}
+              locale={{ emptyText: <Empty description="当前没有已同步的智能体知识库" /> }}
+            />
+          </Card>
+          <Card title="知识管理范围">
+            <div className="cq-ops-page-desc">知识目录、教材、课程标准、题库、图库、知识图谱、文档版本、加工任务、审核发布和检索配置均在固定场景工作空间内统一管理。试卷、题库等是可自由创建的目录与资产类型，不作为固定菜单强制展示。</div>
+          </Card>
+        </>
+      )}
     </div>
   )
 }
