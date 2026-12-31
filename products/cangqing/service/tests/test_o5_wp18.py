@@ -221,7 +221,7 @@ def test_wp18_eval_config_and_call_quality_aggregation(env):
     from cangqing_product.runtime.storage import db as db_mod
 
     # WP18 评估/预览复用既有表与 system_setting，无需新增迁移（当前版本随仓库迁移推进）
-    assert db_mod.CURRENT_VERSION == "092"
+    assert db_mod.CURRENT_VERSION == "093"
     scene = scenes.create_scene(db, TENANT, "ops-1", {
         "scene_key": "s-wp18-quality", "name": "质量评估场景", "scene_type": "education",
     })
