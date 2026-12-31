@@ -252,7 +252,7 @@ def test_o1_analytics_min_group_threshold(db):
     client = _client()
     _ops_login(client)
     now = datetime.now(timezone.utc).isoformat()
-    # 3 个用户（低于阈值 5）应被合并为「其他」，不暴露小样本个人分组
+    # 单个小样本分组即使被标记为「其他」也不能展示，避免聚合后仍低于阈值。
     for i in range(3):
         uid = f"u-min-{i}"
         db.execute(
@@ -267,9 +267,26 @@ def test_o1_analytics_min_group_threshold(db):
         )
     dist = client.get("/api/ops/analytics/distribution").json()
     assert dist["min_group_threshold"] == 5
+    assert dist["empty"] is True
+    assert dist["rows"]["grade"] == []
+
+    # 多个小分组合并后达到阈值 5，才允许展示脱敏的「其他」总量。
+    for i in range(2):
+        uid = f"u-min-extra-{i}"
+        phone = f"1390000030{i}"
+        db.execute(
+            "INSERT INTO auth_user (tenant_id, username, password_hash, role, status, "
+            "created_at, updated_at, user_id, display_name, email, mobile, title, source) "
+            "VALUES ('default', ?, 'x', 'member', 'active', ?,?,?,?, '', ?, '', 'phone')",
+            (phone, now, now, uid, "用户", phone),
+        )
+        db.execute(
+            "INSERT INTO consumer_profile (tenant_id, user_id, grade, created_at, updated_at) "
+            "VALUES ('default', ?, '初二', ?, ?)", (uid, now, now),
+        )
+    dist = client.get("/api/ops/analytics/distribution").json()
     grades = {g["label"]: g["users"] for g in dist["rows"]["grade"]}
-    assert "初一" not in grades
-    assert grades.get("其他（小样本合并）") == 3
+    assert grades == {"其他（小样本合并）": 5}
 
 
 def test_o2_users_list_detail_pii_and_permissions(db):
