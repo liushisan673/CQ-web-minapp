@@ -283,7 +283,7 @@ export default function KnowledgeScenesPage() {
                       dataSource={row.packDocuments}
                       locale={{ emptyText: <Empty description="该智能体暂无场景包附带文件" /> }}
                     />
-                    <div className="cq-ops-page-desc">这些文件保留在原员工知识空间，并通过该智能体的 hybrid 检索模式继续参与知识检索；新上传的教育资料在上方 O5 专属知识库中管理。</div>
+                    <div className="cq-ops-page-desc">这些文件在导入时保留于原员工知识空间，同时复制到 O5 专属知识库；O5 加工全部成功后自动切换为 scene 检索，若加工失败则保持 hybrid，避免知识中断。</div>
                   </Card>
                 ),
               }}
@@ -295,7 +295,7 @@ export default function KnowledgeScenesPage() {
               column={1}
               size="small"
               items={[
-                { key: 'library', label: '文本知识文件', children: '场景包 knowledge.library 下的 Markdown/TXT 进入原员工知识空间，归入“智能体标准知识”目录；通过 hybrid 检索兼容并在上方展开查看。' },
+                { key: 'library', label: '文本知识文件', children: '场景包 knowledge.library 下的 Markdown/TXT 先进入原员工知识空间，再由产品层复制到 O5 专属库；O5 加工完成后自动切换 scene 检索，失败时保留 hybrid 兼容。' },
                 { key: 'attachments', label: 'PDF / Word / Excel / 图片', children: '非文本附件由产品层导入该智能体的 O5 专属知识库，保存在“智能体标准知识”目录，经过解析加工后可检索或由 asset 工具读取。' },
                 { key: 'onboarding', label: '上岗知识', children: 'knowledge.onboarding 写入智能体 official memory，作为运行时官方记忆上下文；它不是普通文件检索条目。' },
                 { key: 'management', label: '教育内容管理', children: '标准知识、教材目录、题库/试卷、图片素材在内容管理中按目录和资产类型组织；知识点与关系在知识图谱中维护，不强制展示独立知识点菜单。' },
