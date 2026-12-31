@@ -525,7 +525,6 @@ export default function SceneGraph({
         only_published: graphOnlyPublished,
         knowledge_base_id: activeBaseId || undefined,
         limit: 100,
-        knowledge_base_id: activeBaseId || undefined,
       })
       setGraphView({ nodes: data.entities as GraphEntitySummary[], edges: data.relations })
     } catch (err) {
