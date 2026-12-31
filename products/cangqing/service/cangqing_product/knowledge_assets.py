@@ -260,87 +260,10 @@ def _directory_counts(db: Any, tenant_id: str, scene_id: str) -> dict[str, int]:
     return {str(r[0]): int(r[1] or 0) for r in rows}
 
 
-def ensure_default_directories(
-    db: Any, tenant_id: str, scene_id: str, scene_type: str = "education",
-) -> dict[str, Any]:
-    """教育场景初始化默认目录模板：学段（初中/高中）→ 年级（来自合法年级配置）。
-
-    仅当场景尚无任何目录时创建；已有目录时幂等返回（不覆盖用户自定义目录）。
-    """
-    scene = require_scene(db, tenant_id, scene_id)
-    actual_type = str(scene_type or scene.get("scene_type") or "education")
-    existing = int(db.query(
-        "SELECT COUNT(*) FROM knowledge_directory WHERE tenant_id = ? AND scene_id = ?",
-        (tenant_id, scene_id),
-    )[0][0] or 0)
-    if actual_type != "education" or existing > 0:
-        return {"created": 0, "skipped": True, "scene_type": actual_type}
-
-    try:
-        from cangqing_product.consumer import grade_options
-
-        grades = grade_options()
-    except Exception:  # noqa: BLE001
-        grades = []
-    if not grades:
-        return {"created": 0, "skipped": True, "scene_type": actual_type}
-
-    stages: dict[str, dict[str, Any]] = {}
-    created = 0
-    now = _now()
-    # 按学段分组（value 前缀 junior_/senior_，未匹配归入“其他”）
-    grouped: dict[str, list[dict[str, str]]] = {}
-    stage_names = {"junior": "初中", "senior": "高中", "other": "其他学段"}
-    for grade in grades:
-        value = str(grade.get("value") or "")
-        key = "junior" if value.startswith("junior") else ("senior" if value.startswith("senior") else "other")
-        grouped.setdefault(key, []).append(grade)
-    try:
-        for order, key in enumerate(("junior", "senior", "other")):
-            if key not in grouped:
-                continue
-            stage_id = new_id()
-            db.execute(
-                "INSERT INTO knowledge_directory "
-                "(id, tenant_id, scene_id, parent_id, name, node_type, order_index, is_system, "
-                "metadata, created_by, updated_by, created_at, updated_at) "
-                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (
-                    stage_id, tenant_id, scene_id, "", stage_names[key], "stage",
-                    (order + 1) * 10, 1, dumps({"template": "default_education"}),
-                    "system", "system", now, now,
-                ),
-            )
-            created += 1
-            stages[key] = {"id": stage_id}
-            for g_order, grade in enumerate(grouped[key]):
-                db.execute(
-                    "INSERT INTO knowledge_directory "
-                    "(id, tenant_id, scene_id, parent_id, name, node_type, order_index, is_system, "
-                    "metadata, created_by, updated_by, created_at, updated_at) "
-                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                    (
-                        new_id(), tenant_id, scene_id, stage_id,
-                        str(grade.get("label") or grade.get("value") or "未命名年级"),
-                        "grade", (g_order + 1) * 10, 1,
-                        dumps({"grade_value": str(grade.get("value") or ""), "template": "default_education"}),
-                        "system", "system", now, now,
-                    ),
-                )
-                created += 1
-    except Exception as exc:  # noqa: BLE001
-        # 并发/唯一冲突时忽略；保留已有目录
-        logger_text = str(exc).lower()
-        if "unique" not in logger_text and "duplicate" not in logger_text:
-            raise
-    return {"created": created, "skipped": False, "scene_type": actual_type}
-
-
 def list_directories(
     db: Any, tenant_id: str, scene_id: str, *, knowledge_base_id: str = "",
-    ensure_default: bool = False,
 ) -> dict[str, Any]:
-    scene = require_scene(db, tenant_id, scene_id)
+    require_scene(db, tenant_id, scene_id)
     if knowledge_base_id:
         from cangqing_product.knowledge_scenes import require_base
         require_base(db, tenant_id, scene_id, knowledge_base_id)
