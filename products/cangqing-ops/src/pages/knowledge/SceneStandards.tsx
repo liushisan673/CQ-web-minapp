@@ -102,7 +102,7 @@ function scopeToForm(scope: StandardScope) {
     stages_input: (scope.stages ?? []).join('，'),
     grades_input: (scope.grades ?? []).join('，'),
     subjects_input: (scope.subjects ?? []).join('，'),
-    agents_input: (scope.agents ?? []).join('，'),
+    agents_input: scope.agents ?? [],
     kb_input: (scope.knowledge_base_ids ?? []).join('，'),
     textbook_input: (scope.textbook_versions ?? []).join('，'),
     scope_note: scope.note ?? '',
@@ -115,7 +115,6 @@ function buildScope(values: Record<string, unknown>): StandardScope {
     ['stages_input', 'stages'],
     ['grades_input', 'grades'],
     ['subjects_input', 'subjects'],
-    ['agents_input', 'agents'],
     ['kb_input', 'knowledge_base_ids'],
     ['textbook_input', 'textbook_versions'],
   ]
@@ -123,6 +122,10 @@ function buildScope(values: Record<string, unknown>): StandardScope {
     const list = parseList(String(values[field] ?? ''))
     if (list.length) (scope as Record<string, unknown>)[key] = list
   }
+  const agents = Array.isArray(values.agents_input)
+    ? values.agents_input.map(String).filter(Boolean)
+    : parseList(String(values.agents_input ?? ''))
+  if (agents.length) scope.agents = agents
   if (values.scope_note) scope.note = String(values.scope_note)
   return scope
 }
@@ -152,6 +155,7 @@ export default function SceneStandards({ sceneId }: { sceneId: string }) {
 
   const [docs, setDocs] = useState<KnowledgeSceneDocumentSummary[]>([])
   const [bases, setBases] = useState<KnowledgeBase[]>([])
+  const [agentOptions, setAgentOptions] = useState<Array<{ value: string; label: string }>>([])
 
   const [createOpen, setCreateOpen] = useState(false)
   const [createForm] = Form.useForm()
@@ -207,12 +211,16 @@ export default function SceneStandards({ sceneId }: { sceneId: string }) {
 
   const loadRefs = useCallback(async () => {
     try {
-      const [docData, baseData] = await Promise.all([
+      const [docData, baseData, bindingData] = await Promise.all([
         knowledgeApi.listSceneDocuments(sceneId, { limit: 200 }),
         knowledgeApi.listBases(sceneId, { limit: 100 }),
+        knowledgeApi.listAgentBindings(sceneId),
       ])
       setDocs(docData.items ?? [])
       setBases(baseData.items ?? [])
+      setAgentOptions((bindingData.items ?? [])
+        .filter(item => item.status === 'active')
+        .map(item => ({ value: item.employee_id, label: item.employee_name ? `${item.employee_name}（${item.employee_id}）` : item.employee_id })))
     } catch {
       // 参考数据失败不阻塞列表
     }
@@ -691,7 +699,7 @@ export default function SceneStandards({ sceneId }: { sceneId: string }) {
           </Space>
           <Space wrap style={{ width: '100%' }}>
             <Form.Item name="subjects_input" label="适用科目（逗号分隔）"><Input placeholder="数学，物理" style={{ width: 200 }} /></Form.Item>
-            <Form.Item name="agents_input" label="限定 Agent ID（逗号分隔，可选）"><Input placeholder="留空表示不限定" style={{ width: 230 }} /></Form.Item>
+            <Form.Item name="agents_input" label="适用智能体（可选）"><Select mode="multiple" allowClear showSearch optionFilterProp="label" options={agentOptions} placeholder="留空表示全部智能体" style={{ minWidth: 260 }} /></Form.Item>
           </Space>
           <Space wrap style={{ width: '100%' }}>
             <Form.Item name="textbook_input" label="教材版本（逗号分隔，可选）"><Input placeholder="人教版八年级数学上册" style={{ width: 230 }} /></Form.Item>
@@ -733,7 +741,7 @@ export default function SceneStandards({ sceneId }: { sceneId: string }) {
           </Space>
           <Space wrap style={{ width: '100%' }}>
             <Form.Item name="subjects_input" label="适用科目"><Input style={{ width: 200 }} /></Form.Item>
-            <Form.Item name="agents_input" label="限定 Agent ID"><Input style={{ width: 230 }} /></Form.Item>
+            <Form.Item name="agents_input" label="适用智能体"><Select mode="multiple" allowClear showSearch optionFilterProp="label" options={agentOptions} placeholder="留空表示全部智能体" style={{ minWidth: 260 }} /></Form.Item>
           </Space>
           <Space wrap style={{ width: '100%' }}>
             <Form.Item name="textbook_input" label="教材版本"><Input style={{ width: 230 }} /></Form.Item>
