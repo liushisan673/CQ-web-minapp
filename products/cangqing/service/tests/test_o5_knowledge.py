@@ -109,7 +109,7 @@ def _publish_document(db, scene_id, document_id):
 
 def test_migration_082_creates_independent_tables_and_keeps_legacy(env):
     db, _store = env
-    assert CURRENT_VERSION == "093"
+    assert CURRENT_VERSION == "096"
     tables = db.table_names()
     for name in (
         "knowledge_scene", "knowledge_base", "knowledge_scene_document",

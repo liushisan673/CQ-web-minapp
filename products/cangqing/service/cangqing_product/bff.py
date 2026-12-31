@@ -452,6 +452,10 @@ def create_app(
     app.include_router(create_ops_router())
     # 运营端 O9 操作审计与运营账号/角色管理（复用 migration 070 ops_* 表）
     app.include_router(create_ops_center_router())
+    # 运营端 O5 知识场景平台（独立领域表 + KnowledgeStorage + RBAC 五权限）
+    # 必须先于 ops_agents 注册：ops_agents 内存在同名路径 /api/ops/knowledge/scenes（兼容旧场景接口），
+    # 按 FastAPI 先注册优先原则，O5 独立知识场景平台的路由优先命中。
+    app.include_router(create_ops_knowledge_router())
     # 运营端内部智能体模块（复用 kernel 员工/技能实现；只接受运营会话）
     app.include_router(
         create_ops_agents_router(
@@ -468,8 +472,6 @@ def create_app(
             tenant_key=default_tenant,
         )
     )
-    # 运营端 O5 知识场景平台（独立领域表 + KnowledgeStorage + RBAC 五权限）
-    app.include_router(create_ops_knowledge_router())
     app.include_router(create_ops_assets_router())
     app.include_router(create_ops_images_router())
     app.include_router(create_ops_exams_router())
