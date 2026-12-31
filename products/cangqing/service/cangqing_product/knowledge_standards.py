@@ -1618,6 +1618,11 @@ def get_textbook_tree(db: Any, tenant_id: str, scene_id: str) -> dict[str, Any]:
     except Exception:  # noqa: BLE001
         logger.debug("同步场景文档资产失败（教材树继续）", exc_info=True)
     rows = _directory_rows(db, tenant_id, scene_id)
+    base_rows = db.query(
+        "SELECT id, name FROM knowledge_base WHERE tenant_id = ? AND scene_id = ?",
+        (tenant_id, scene_id),
+    )
+    base_names = {str(row[0]): str(row[1] or "") for row in base_rows}
     by_id = {r["id"]: r for r in rows}
     children_map: dict[str, list[dict[str, Any]]] = {}
     for row in rows:
@@ -1691,6 +1696,7 @@ def get_textbook_tree(db: Any, tenant_id: str, scene_id: str) -> dict[str, Any]:
         out: dict[str, Any] = {
             "id": node["id"],
             "knowledge_base_id": node["knowledge_base_id"],
+            "knowledge_base_name": base_names.get(node["knowledge_base_id"], "历史未归属"),
             "name": node["name"],
             "node_type": node["node_type"],
             "parent_id": node["parent_id"],
