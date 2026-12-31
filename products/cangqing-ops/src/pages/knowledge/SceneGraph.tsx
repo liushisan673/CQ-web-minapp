@@ -382,6 +382,8 @@ export default function SceneGraph({
   const [graphOnlyPublished, setGraphOnlyPublished] = useState(false)
   const [graphLoading, setGraphLoading] = useState(false)
   const graphRequestId = useRef(0)
+  const entityDetailRequestId = useRef(0)
+  const relationDetailRequestId = useRef(0)
   const [selectedEntityId, setSelectedEntityId] = useState('')
 
   const [entityModalOpen, setEntityModalOpen] = useState(false)
@@ -507,6 +509,8 @@ export default function SceneGraph({
   useEffect(() => {
     // 切换知识库时清空上一库的图谱与详情，并使旧请求失效。
     graphRequestId.current += 1
+    entityDetailRequestId.current += 1
+    relationDetailRequestId.current += 1
     setGraphView({ nodes: [], edges: [] })
     setEntityItems([])
     setEntityTotal(0)
@@ -517,8 +521,10 @@ export default function SceneGraph({
     setSelectedEntityId('')
     setEntityDetail(null)
     setEntityDetailOpen(false)
+    setEntityDetailLoading(false)
     setRelationDetail(null)
     setRelationDetailOpen(false)
+    setRelationDetailLoading(false)
     setEntityModalOpen(false)
     setEntityEditing(null)
     entityForm.resetFields()
@@ -591,30 +597,36 @@ export default function SceneGraph({
   useEffect(() => { void loadSubgraphFromQuery() }, [loadSubgraphFromQuery])
 
   const loadEntityDetail = useCallback(async (entityId: string, open = true) => {
+    const requestId = ++entityDetailRequestId.current
     if (open) setEntityDetailOpen(true)
     setEntityDetailLoading(true)
     try {
       const listed = entityItems.find((item) => item.id === entityId)
       const knowledgeBaseId = listed?.knowledge_base_id ?? entityDetail?.knowledge_base_id ?? activeBaseId
-      setEntityDetail(await knowledgeApi.getGraphEntity(sceneId, entityId, knowledgeBaseId))
+      const detail = await knowledgeApi.getGraphEntity(sceneId, entityId, knowledgeBaseId)
+      if (requestId !== entityDetailRequestId.current) return
+      setEntityDetail(detail)
     } catch (err) {
-      message.error(errorMessage(err, '加载实体详情失败'))
+      if (requestId === entityDetailRequestId.current) message.error(errorMessage(err, '加载实体详情失败'))
     } finally {
-      setEntityDetailLoading(false)
+      if (requestId === entityDetailRequestId.current) setEntityDetailLoading(false)
     }
   }, [sceneId, activeBaseId, entityItems, entityDetail?.knowledge_base_id, message])
 
   const loadRelationDetail = useCallback(async (relationId: string, open = true) => {
+    const requestId = ++relationDetailRequestId.current
     if (open) setRelationDetailOpen(true)
     setRelationDetailLoading(true)
     try {
       const listed = relationItems.find((item) => item.id === relationId)
       const knowledgeBaseId = listed?.knowledge_base_id ?? relationDetail?.knowledge_base_id ?? activeBaseId
-      setRelationDetail(await knowledgeApi.getGraphRelation(sceneId, relationId, knowledgeBaseId))
+      const detail = await knowledgeApi.getGraphRelation(sceneId, relationId, knowledgeBaseId)
+      if (requestId !== relationDetailRequestId.current) return
+      setRelationDetail(detail)
     } catch (err) {
-      message.error(errorMessage(err, '加载关系详情失败'))
+      if (requestId === relationDetailRequestId.current) message.error(errorMessage(err, '加载关系详情失败'))
     } finally {
-      setRelationDetailLoading(false)
+      if (requestId === relationDetailRequestId.current) setRelationDetailLoading(false)
     }
   }, [sceneId, activeBaseId, relationItems, relationDetail?.knowledge_base_id, message])
 
