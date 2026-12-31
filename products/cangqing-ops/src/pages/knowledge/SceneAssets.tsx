@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
   Alert,
@@ -115,6 +115,9 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
   const activeBase = bases.find((base) => base.id === activeBaseId)
   const canManageBase = canManage && Boolean(baseId) && activeBase?.status === 'active'
   const [dirs, setDirs] = useState<KnowledgeDirectory[]>([])
+  const dirRequestId = useRef(0)
+  const assetRequestId = useRef(0)
+  const detailRequestId = useRef(0)
   const [dirLoading, setDirLoading] = useState(false)
   const [selectedDirId, setSelectedDirId] = useState('')
   const [unassigned, setUnassigned] = useState(0)
@@ -149,20 +152,46 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
     if (baseId && !bases.some((base) => base.id === baseId)) setBaseId(bases[0]?.id ?? '')
   }, [baseId, bases])
 
+  useEffect(() => {
+    // 切换知识库后清空旧目录、资产与详情，并使前一个知识库的在途响应失效。
+    dirRequestId.current += 1
+    assetRequestId.current += 1
+    detailRequestId.current += 1
+    setDirs([])
+    setUnassigned(0)
+    setAssets([])
+    setAssetTotal(0)
+    setSelectedDirId('')
+    setDirLoading(false)
+    setAssetLoading(false)
+    setDetail(null)
+    setDetailOpen(false)
+    setDetailLoading(false)
+    setDirModal({ open: false, mode: 'create' })
+    setDeleteDir(null)
+    setAssetModalOpen(false)
+    setReviewModal(null)
+    setEditModal(false)
+    setLinkDirId('')
+  }, [activeBaseId])
+
   const loadDirs = useCallback(async () => {
+    const requestId = ++dirRequestId.current
     setDirLoading(true)
     try {
       const data = await knowledgeApi.getDirectories(sceneId, activeBaseId)
+      if (requestId !== dirRequestId.current) return
       setDirs(data.items ?? [])
       setUnassigned(data.unassigned_assets ?? 0)
     } catch (err) {
-      message.error(errorMessage(err, '加载目录失败'))
+      if (requestId === dirRequestId.current) message.error(errorMessage(err, '加载目录失败'))
     } finally {
-      setDirLoading(false)
+      if (requestId === dirRequestId.current) setDirLoading(false)
     }
   }, [sceneId, activeBaseId, message])
 
   const loadAssets = useCallback(async () => {
+    const requestId = ++assetRequestId.current
     setAssetLoading(true)
     try {
       const data = await knowledgeApi.listAssets(sceneId, {
@@ -174,12 +203,13 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
         directory_id: selectedDirId || undefined,
         limit: 50,
       })
+      if (requestId !== assetRequestId.current) return
       setAssets(data.items ?? [])
       setAssetTotal(data.page?.total ?? data.items?.length ?? 0)
     } catch (err) {
-      message.error(errorMessage(err, '加载资产失败'))
+      if (requestId === assetRequestId.current) message.error(errorMessage(err, '加载资产失败'))
     } finally {
-      setAssetLoading(false)
+      if (requestId === assetRequestId.current) setAssetLoading(false)
     }
   }, [sceneId, activeBaseId, filters, selectedDirId, message])
 
@@ -192,17 +222,19 @@ export default function SceneAssets({ sceneId, bases }: { sceneId: string; bases
   useEffect(() => { void refreshAll() }, [refreshAll])
 
   const loadDetail = useCallback(async (assetId: string) => {
+    const requestId = ++detailRequestId.current
     setDetailLoading(true)
     try {
       const data = await knowledgeApi.getAsset(sceneId, assetId, activeBaseId)
+      if (requestId !== detailRequestId.current) return
       setDetail(data)
       editForm.setFieldsValue({ title: data.title, description: data.description })
     } catch (err) {
-      message.error(errorMessage(err, '加载资产详情失败'))
+      if (requestId === detailRequestId.current) message.error(errorMessage(err, '加载资产详情失败'))
     } finally {
-      setDetailLoading(false)
+      if (requestId === detailRequestId.current) setDetailLoading(false)
     }
-  }, [sceneId, editForm, message])
+  }, [sceneId, activeBaseId, editForm, message])
 
   function openDirModal(mode: 'create' | 'edit', target?: KnowledgeDirectory) {
     setDirModal({ open: true, mode, target })
