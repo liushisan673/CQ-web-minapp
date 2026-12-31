@@ -91,6 +91,16 @@ def _kernel_app() -> tuple[FastAPI, list[dict]]:
         calls.append({"method": "GET", "path": "/knowledge/documents", "employee_id": employee_id})
         return {"items": [{"id": "doc1", "filename": "课程标准.md", "source": "pack", "folder_id": "", "ingest_status": "ready"}], "total": 1}
 
+    @app.get("/knowledge/documents/{doc_id}")
+    async def get_knowledge_document(doc_id: str, employee_id: str):
+        calls.append({"method": "GET", "path": f"/knowledge/documents/{doc_id}", "employee_id": employee_id})
+        return {
+            "id": doc_id,
+            "employee_id": employee_id,
+            "filename": "课程标准.md",
+            "content": "# 课程标准\\n\\n教学目标与评价要求。",
+        }
+
     @app.get("/knowledge/folders")
     async def list_knowledge_folders(employee_id: str):
         calls.append({"method": "GET", "path": "/knowledge/folders", "employee_id": employee_id})
@@ -506,6 +516,12 @@ async def test_ops_agent_knowledge_routes_forward_scoped_payloads_and_permission
 
         assert any(call["path"] == "/knowledge/folders" and call["method"] == "POST" for call in calls)
         assert any(call["path"] == "/knowledge/documents/doc1/move" for call in calls)
+        migrated_docs = ops_db.query(
+            "SELECT id,status FROM knowledge_scene_document WHERE tenant_id='default' AND scene_id=? AND knowledge_base_id=?",
+            (native_scenes[0][0], native_bases[0][0]),
+        )
+        assert len(migrated_docs) == 1
+        assert migrated_docs[0][1] in {"queued", "processing", "ready"}
 
         knowledge_agents = await client.get("/api/ops/knowledge/agents")
         assert knowledge_agents.status_code == 200
