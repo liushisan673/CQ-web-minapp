@@ -888,26 +888,26 @@ export const knowledgeApi = {
       }),
     )
   },
-  getImage: (sceneId: string, imageId: string) =>
+  getImage: (sceneId: string, imageId: string, knowledgeBaseId = '') =>
     data<KnowledgeImageDetail>(request(
-      `/api/ops/knowledge/scenes/${enc(sceneId)}/images/${enc(imageId)}`,
+      `/api/ops/knowledge/scenes/${enc(sceneId)}/images/${enc(imageId)}?knowledge_base_id=${enc(knowledgeBaseId)}`,
     )),
-  updateImage: (sceneId: string, imageId: string, payload: Record<string, unknown>) =>
+  updateImage: (sceneId: string, imageId: string, payload: Record<string, unknown>, knowledgeBaseId = '') =>
     data<KnowledgeImageDetail>(request(
-      `/api/ops/knowledge/scenes/${enc(sceneId)}/images/${enc(imageId)}`,
+      `/api/ops/knowledge/scenes/${enc(sceneId)}/images/${enc(imageId)}?knowledge_base_id=${enc(knowledgeBaseId)}`,
       { method: 'PATCH', json: payload },
     )),
   imageAction: (
     sceneId: string, imageId: string,
-    payload: { action: string; reason?: string }, reason: string,
+    payload: { action: string; reason?: string }, reason: string, knowledgeBaseId = '',
   ) =>
     data<KnowledgeImageDetail>(request(
-      `/api/ops/knowledge/scenes/${enc(sceneId)}/images/${enc(imageId)}/actions`,
+      `/api/ops/knowledge/scenes/${enc(sceneId)}/images/${enc(imageId)}/actions?knowledge_base_id=${enc(knowledgeBaseId)}`,
       { method: 'POST', json: { ...payload, reason }, headers: reasonHeaders(reason) },
     )),
   batchReviewImages: (
     sceneId: string,
-    payload: { image_ids: string[]; action: string },
+    payload: { image_ids: string[]; action: string; knowledge_base_id?: string },
     reason: string,
   ) =>
     data<{ action: string; total: number; succeeded: number; failed: number; results: Array<Record<string, unknown>> }>(
@@ -915,9 +915,9 @@ export const knowledgeApi = {
         method: 'POST', json: { ...payload, reason }, headers: reasonHeaders(reason),
       }),
     ),
-  processImage: (sceneId: string, imageId: string) =>
+  processImage: (sceneId: string, imageId: string, knowledgeBaseId = '') =>
     data<{ image_id: string; job_id: string; status: string }>(request(
-      `/api/ops/knowledge/scenes/${enc(sceneId)}/images/${enc(imageId)}/process`,
+      `/api/ops/knowledge/scenes/${enc(sceneId)}/images/${enc(imageId)}/process?knowledge_base_id=${enc(knowledgeBaseId)}`,
       { method: 'POST' },
     )),
   extractDocumentImages: (sceneId: string, documentId: string) =>
@@ -931,8 +931,8 @@ export const knowledgeApi = {
     data<ImageProcessingConfig>(request('/api/ops/knowledge/images/config', {
       method: 'PUT', json: payload, headers: reasonHeaders(reason),
     })),
-  imageContentUrl: (sceneId: string, imageId: string) =>
-    `/api/ops/knowledge/scenes/${enc(sceneId)}/images/${enc(imageId)}/content`,
+  imageContentUrl: (sceneId: string, imageId: string, knowledgeBaseId = '') =>
+    `/api/ops/knowledge/scenes/${enc(sceneId)}/images/${enc(imageId)}/content?knowledge_base_id=${enc(knowledgeBaseId)}`,
 
   // ------------------------------------------------------------ WP15 试题与试卷库
   getExamConfig: () =>
