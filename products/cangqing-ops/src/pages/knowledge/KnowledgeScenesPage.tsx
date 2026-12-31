@@ -3,7 +3,7 @@ import DashboardPage from '../DashboardPage'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Alert, Button, Card, Empty, Input, Modal, Select, Space, Spin, Tag, Typography, message } from 'antd'
 import { ReloadOutlined, SearchOutlined, RobotOutlined, FolderOpenOutlined, BookOutlined } from '@ant-design/icons'
-import { opsAgentsApi, o5KnowledgeApi, type OpsAgent, type O5KnowledgeScene } from '../../api/opsAgents'
+import { opsAgentsApi, o5KnowledgeApi, type OpsAgent, type O5KnowledgeBase, type O5KnowledgeScene } from '../../api/opsAgents'
 
 const { Title, Text } = Typography
 type KnowledgeOverview = { folders: { items: Array<{ id: string; name: string }> }; documents: { items: Array<{ id: string; filename: string; folder_id?: string }>; total: number } }
@@ -19,7 +19,7 @@ export default function KnowledgeScenesPage() {
   const [detailOpen, setDetailOpen] = useState(false)
   const [detailLoading, setDetailLoading] = useState(false)
   const [sceneDetail, setSceneDetail] = useState<Awaited<ReturnType<typeof o5KnowledgeApi.scene>> | null>(null)
-  const [allBases, setAllBases] = useState<Array<{ knowledge_base_id: string; name: string }>>([])
+  const [allBases, setAllBases] = useState<O5KnowledgeBase[]>([])
   const [selectedKbIds, setSelectedKbIds] = useState<string[]>([])
   const [selectedAgentIds, setSelectedAgentIds] = useState<string[]>([])
   const [accessMode, setAccessMode] = useState<'legacy' | 'scene' | 'hybrid'>('scene')
