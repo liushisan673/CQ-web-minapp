@@ -2154,9 +2154,10 @@ def _auto_extract_status(config: dict[str, Any]) -> dict[str, Any]:
 
 def auto_extract_paper(
     db: Any, tenant_id: str, scene_id: str, paper_id: str,
+    knowledge_base_id: str | None = None,
 ) -> dict[str, Any]:
     require_scene(db, tenant_id, scene_id)
-    _require_paper(db, tenant_id, scene_id, paper_id)
+    _require_paper(db, tenant_id, scene_id, paper_id, knowledge_base_id)
     config = get_exam_config(db)
     status = _auto_extract_status(config)
     raise O5Error(
