@@ -67,10 +67,17 @@ jobs:
         with:
           node-version: "22"
           cache: pnpm
-          cache-dependency-path: products/cangqing/console/pnpm-lock.yaml
+          cache-dependency-path: |
+            products/cangqing/console/pnpm-lock.yaml
+            products/cangqing-ops/pnpm-lock.yaml
       - name: Install & build console
         run: |
           cd products/cangqing/console
+          pnpm install --frozen-lockfile
+          pnpm build
+      - name: Install & build operations frontend
+        run: |
+          cd products/cangqing-ops
           pnpm install --frozen-lockfile
           pnpm build
 
