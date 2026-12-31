@@ -764,7 +764,8 @@ def update_standard(
         )
         db.execute(
             "UPDATE knowledge_asset SET title = ?, description = ?, metadata = ?, version = version + 1, "
-            "updated_by = ?, updated_at = ? WHERE id = ? AND tenant_id = ? AND scene_id = ?",
+            "updated_by = ?, updated_at = ? WHERE id = ? AND tenant_id = ? AND scene_id = ? "
+            "AND knowledge_base_id = ?",
             (
                 title, summary,
                 dumps({"standard_type": standard_type, "document_id": document_id}),
