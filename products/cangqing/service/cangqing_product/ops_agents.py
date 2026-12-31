@@ -244,6 +244,140 @@ def create_ops_agents_router(
         except (ValueError, TypeError):
             return JSONResponse({"detail": "知识库响应格式异常"}, status_code=502)
 
+    # O5：运营端按智能体员工作用域管理场景包附带知识文件。
+    # 所有入口均停留在产品层代理，不修改 Core/Kernel 共享实现。
+    @router.get("/api/ops/agents/{employee_id}/knowledge/documents")
+    async def list_agent_knowledge_documents(request: Request, employee_id: str) -> Response:
+        return await _forward(
+            request, "GET",
+            f"/knowledge/documents?employee_id={_quote(employee_id)}",
+            permission="ops.knowledge.read",
+            action="ops.knowledge.documents_list",
+            target_type="ops_knowledge_document",
+            target_id=employee_id,
+        )
+
+    @router.get("/api/ops/agents/{employee_id}/knowledge/documents/{doc_id}")
+    async def get_agent_knowledge_document(request: Request, employee_id: str, doc_id: str) -> Response:
+        return await _forward(
+            request, "GET",
+            f"/knowledge/documents/{_quote(doc_id)}?employee_id={_quote(employee_id)}",
+            permission="ops.knowledge.read",
+            action="ops.knowledge.document_detail",
+            target_type="ops_knowledge_document",
+            target_id=doc_id,
+        )
+
+    @router.get("/api/ops/agents/{employee_id}/knowledge/documents/{doc_id}/download")
+    async def download_agent_knowledge_document(request: Request, employee_id: str, doc_id: str) -> Response:
+        return await _forward(
+            request, "GET",
+            f"/knowledge/documents/{_quote(doc_id)}/download?employee_id={_quote(employee_id)}",
+            permission="ops.knowledge.read",
+            action="ops.knowledge.document_download",
+            target_type="ops_knowledge_document",
+            target_id=doc_id,
+        )
+
+    @router.post("/api/ops/agents/{employee_id}/knowledge/upload")
+    async def upload_agent_knowledge_document(request: Request, employee_id: str) -> Response:
+        return await _forward(
+            request, "POST",
+            f"/knowledge/upload?employee_id={_quote(employee_id)}",
+            permission="ops.knowledge.manage",
+            action="ops.knowledge.document_upload",
+            target_type="ops_knowledge_document",
+            target_id=employee_id,
+        )
+
+    @router.post("/api/ops/agents/{employee_id}/knowledge/folders")
+    async def create_agent_knowledge_folder(request: Request, employee_id: str) -> Response:
+        return await _forward(
+            request, "POST",
+            f"/knowledge/folders?employee_id={_quote(employee_id)}",
+            permission="ops.knowledge.manage",
+            action="ops.knowledge.folder_create",
+            target_type="ops_knowledge_folder",
+            target_id=employee_id,
+        )
+
+    @router.delete("/api/ops/agents/{employee_id}/knowledge/folders/{folder_id}")
+    async def delete_agent_knowledge_folder(request: Request, employee_id: str, folder_id: str) -> Response:
+        return await _forward(
+            request, "DELETE",
+            f"/knowledge/folders/{_quote(folder_id)}?employee_id={_quote(employee_id)}",
+            permission="ops.knowledge.manage",
+            action="ops.knowledge.folder_delete",
+            target_type="ops_knowledge_folder",
+            target_id=folder_id,
+        )
+
+    @router.post("/api/ops/agents/{employee_id}/knowledge/documents/{doc_id}/move")
+    async def move_agent_knowledge_document(request: Request, employee_id: str, doc_id: str) -> Response:
+        return await _forward(
+            request, "POST",
+            f"/knowledge/documents/{_quote(doc_id)}/move?employee_id={_quote(employee_id)}",
+            permission="ops.knowledge.manage",
+            action="ops.knowledge.document_move",
+            target_type="ops_knowledge_document",
+            target_id=doc_id,
+        )
+
+    @router.delete("/api/ops/agents/{employee_id}/knowledge/documents/{doc_id}")
+    async def delete_agent_knowledge_document(request: Request, employee_id: str, doc_id: str) -> Response:
+        return await _forward(
+            request, "DELETE",
+            f"/knowledge/documents/{_quote(doc_id)}?employee_id={_quote(employee_id)}",
+            permission="ops.knowledge.manage",
+            action="ops.knowledge.document_delete",
+            target_type="ops_knowledge_document",
+            target_id=doc_id,
+        )
+
+    @router.post("/api/ops/agents/{employee_id}/knowledge/rebuild")
+    async def rebuild_agent_knowledge(request: Request, employee_id: str) -> Response:
+        return await _forward(
+            request, "POST",
+            f"/knowledge/rebuild?employee_id={_quote(employee_id)}",
+            permission="ops.knowledge.manage",
+            action="ops.knowledge.rebuild",
+            target_type="ops_knowledge",
+            target_id=employee_id,
+        )
+
+    @router.get("/api/ops/agents/{employee_id}/knowledge/retrieval")
+    async def get_agent_knowledge_retrieval(request: Request, employee_id: str) -> Response:
+        return await _forward(
+            request, "GET",
+            f"/knowledge/retrieval?employee_id={_quote(employee_id)}",
+            permission="ops.knowledge.read",
+            action="ops.knowledge.retrieval_read",
+            target_type="ops_knowledge",
+            target_id=employee_id,
+        )
+
+    @router.put("/api/ops/agents/{employee_id}/knowledge/retrieval")
+    async def update_agent_knowledge_retrieval(request: Request, employee_id: str) -> Response:
+        return await _forward(
+            request, "PUT",
+            f"/knowledge/retrieval?employee_id={_quote(employee_id)}",
+            permission="ops.knowledge.manage",
+            action="ops.knowledge.retrieval_update",
+            target_type="ops_knowledge",
+            target_id=employee_id,
+        )
+
+    @router.post("/api/ops/agents/{employee_id}/knowledge/retrieval/test")
+    async def test_agent_knowledge_retrieval(request: Request, employee_id: str) -> Response:
+        return await _forward(
+            request, "POST",
+            f"/knowledge/retrieval/test?employee_id={_quote(employee_id)}",
+            permission="ops.knowledge.read",
+            action="ops.knowledge.retrieval_test",
+            target_type="ops_knowledge",
+            target_id=employee_id,
+        )
+
     @router.get("/api/ops/agents/{employee_id}")
     async def get_agent(request: Request, employee_id: str) -> Response:
         return await _forward(
