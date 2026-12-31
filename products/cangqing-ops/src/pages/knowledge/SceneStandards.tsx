@@ -169,7 +169,10 @@ export default function SceneStandards({ sceneId }: { sceneId: string }) {
   const [detailLoading, setDetailLoading] = useState(false)
 
   const docOptions = useMemo(
-    () => docs.map((d) => ({ value: d.id, label: `${d.file_name}（${DOC_STATUS_LABEL[d.status] ?? d.status}）` })),
+    () => docs.filter((d) => Boolean(d.knowledge_base_id)).map((d) => ({
+      value: d.id,
+      label: `${d.file_name} · ${d.knowledge_base_name || '知识库'}（${DOC_STATUS_LABEL[d.status] ?? d.status}）`,
+    })),
     [docs],
   )
   const baseOptions = useMemo(
@@ -271,6 +274,10 @@ export default function SceneStandards({ sceneId }: { sceneId: string }) {
   }
 
   function openEdit(item: KnowledgeStandard) {
+    if (!item.knowledge_base_id) {
+      message.info('历史未归属知识库的标准为只读')
+      return
+    }
     setEditing(item)
     editForm.setFieldsValue({
       title: item.title,
@@ -285,7 +292,7 @@ export default function SceneStandards({ sceneId }: { sceneId: string }) {
   }
 
   async function submitEdit() {
-    if (!editing) return
+    if (!editing?.knowledge_base_id) return
     let values
     try { values = await editForm.validateFields() } catch { return }
     setSavingEdit(true)
@@ -324,6 +331,10 @@ export default function SceneStandards({ sceneId }: { sceneId: string }) {
   }
 
   async function runAction(item: KnowledgeStandard, action: string, okText: string) {
+    if (!item.knowledge_base_id) {
+      message.info('历史未归属知识库的标准为只读')
+      return
+    }
     try {
       await knowledgeApi.standardAction(sceneId, item.id, { action }, `${STANDARD_TYPE_LABEL[item.standard_type] ?? item.standard_type}：${okText}`)
       message.success(okText)
@@ -366,7 +377,7 @@ export default function SceneStandards({ sceneId }: { sceneId: string }) {
       render: (_v, r) => (
         <div className="cq-ops-stack-tight">
           <span>{r.document?.file_name || r.document_id}</span>
-          {r.document && <span className="cq-ops-muted">{DOC_STATUS_LABEL[r.document.status] ?? r.document.status}</span>}
+          {r.document && <span className="cq-ops-muted">{r.document.knowledge_base_name || r.document.knowledge_base_id} · {DOC_STATUS_LABEL[r.document.status] ?? r.document.status}</span>}
         </div>
       ),
     },
@@ -424,7 +435,7 @@ export default function SceneStandards({ sceneId }: { sceneId: string }) {
         const actions: ReactNode[] = [
           <Button key="detail" size="small" onClick={() => void loadDetail(r.id)}>详情</Button>,
         ]
-        if (!canManage) return <Space wrap size={6}>{actions}</Space>
+        if (!canManage || !r.knowledge_base_id) return <Space wrap size={6}>{actions}</Space>
         if (r.status === 'draft') {
           actions.push(
             <Button key="edit" size="small" onClick={() => openEdit(r)}>编辑</Button>,
@@ -745,6 +756,7 @@ export default function SceneStandards({ sceneId }: { sceneId: string }) {
               bordered
               items={[
                 { key: 'type', label: '分类', children: STANDARD_TYPE_LABEL[detail.standard_type] ?? detail.standard_type },
+                { key: 'base', label: '所属知识库', children: detail.document?.knowledge_base_name || detail.knowledge_base_id || '历史未归属' },
                 { key: 'version', label: '当前版本', children: `v${detail.version}` },
                 { key: 'status', label: '状态', children: <Space>{statusTag(detail.status)}{reviewTag(detail.review_status)}</Space> },
                 { key: 'eff', label: '生效状态', children: effectiveTag(detail) },
