@@ -453,7 +453,7 @@ def test_wp15_source_file_lifecycle_immutability_and_auto_extract(env):
     storage = get_knowledge_storage(blob_key[1] or None)
     assert storage.get_object(blob_key[0]) == raw
     assert any(s["source_ref_type"] == "paper_file" for s in uploaded["sources"])
-    assert uploaded["file_url"].endswith(f"/papers/{paper['id']}/file")
+    assert uploaded["file_url"].endswith(f"/papers/{paper['id']}/file?knowledge_base_id={paper['knowledge_base_id']}")
     asset_meta = json.loads(db.query(
         "SELECT metadata FROM knowledge_asset WHERE id = ?", (paper["asset_id"],),
     )[0][0])
@@ -587,6 +587,7 @@ def test_wp15_source_file_lifecycle_immutability_and_auto_extract(env):
 async def test_wp15_ops_api_permissions_reason_reauth_audit(env):
     db, _tmp = env
     scene = _scene(db, key="s-wp15-api", name="试卷 API 场景")
+    base_id = _base_id(db, scene["id"])
     other_scene = _scene(db, key="s-wp15-api-other", name="隔离场景")
     now = "2026-01-01T00:00:00+00:00"
     db.execute(
@@ -638,7 +639,7 @@ async def test_wp15_ops_api_permissions_reason_reauth_audit(env):
             f"/api/ops/knowledge/scenes/{scene['id']}/papers",
             json={
                 "title": "API 物理试卷", "year": 2025, "region": "安徽",
-                "exam_type": "final", "subject": "物理", "grade": "初中二年级",
+                "exam_type": "final", "subject": "物理", "grade": "初中二年级", "knowledge_base_id": base_id,
             },
         )
         assert created.status_code == 200, created.text
@@ -646,13 +647,14 @@ async def test_wp15_ops_api_permissions_reason_reauth_audit(env):
         paper_id = paper["id"]
         listed = await client.get(
             f"/api/ops/knowledge/scenes/{scene['id']}/papers",
-            params={"year": 2025, "region": "安徽", "exam_type": "final", "subject": "物理"},
+            params={"year": 2025, "region": "安徽", "exam_type": "final", "subject": "物理", "knowledge_base_id": base_id},
         )
         assert listed.status_code == 200 and listed.json()["page"]["total"] == 1
-        facets = await client.get(f"/api/ops/knowledge/scenes/{scene['id']}/papers/facets")
+        facets = await client.get(f"/api/ops/knowledge/scenes/{scene['id']}/papers/facets", params={"knowledge_base_id": base_id})
         assert facets.status_code == 200 and facets.json()["data"]["totals"]["papers"] == 1
         patched = await client.patch(
             f"/api/ops/knowledge/scenes/{scene['id']}/papers/{paper_id}",
+            params={"knowledge_base_id": base_id},
             json={"title": "API 物理试卷（修订）"},
         )
         assert patched.status_code == 200 and patched.json()["data"]["title"].endswith("（修订）")
@@ -661,10 +663,11 @@ async def test_wp15_ops_api_permissions_reason_reauth_audit(env):
         upload = await client.post(
             f"/api/ops/knowledge/scenes/{scene['id']}/papers/{paper_id}/file",
             files={"file": ("api-paper.pdf", raw, "application/pdf")},
+            data={"knowledge_base_id": base_id},
         )
         assert upload.status_code == 200, upload.text
         up_data = upload.json()["data"]
-        assert up_data["has_source_file"] is True and up_data["file_url"].endswith("/file")
+        assert up_data["has_source_file"] is True and up_data["file_url"].endswith(f"/file?knowledge_base_id={base_id}")
         download = await client.get(up_data["file_url"])
         assert download.status_code == 200 and download.content == raw
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://ops.local") as anon:
@@ -676,7 +679,7 @@ async def test_wp15_ops_api_permissions_reason_reauth_audit(env):
             json={
                 "paper_id": paper_id, "question_no": "1", "question_type": "single_choice",
                 "stem": "API 试题题干", "options": [{"key": "A", "text": "甲"}],
-                "answer": "", "score": 3,
+                "answer": "", "score": 3, "knowledge_base_id": base_id,
             },
         )
         assert q_resp.status_code == 200, q_resp.text
@@ -685,16 +688,19 @@ async def test_wp15_ops_api_permissions_reason_reauth_audit(env):
         assert question["has_answer"] is False and question["answer"] == ""
         q_get = await client.get(
             f"/api/ops/knowledge/scenes/{scene['id']}/questions/{question_id}",
+            params={"knowledge_base_id": base_id},
         )
         assert q_get.status_code == 200 and q_get.json()["data"]["paper"]["id"] == paper_id
         q_patch = await client.patch(
             f"/api/ops/knowledge/scenes/{scene['id']}/questions/{question_id}",
+            params={"knowledge_base_id": base_id},
             json={"answer": "A", "analysis": "解析"},
         )
         assert q_patch.status_code == 200 and q_patch.json()["data"]["has_answer"] is True
         # 结构化导入：需要原因头
         import_body = {
             "paper_id": paper_id,
+            "knowledge_base_id": base_id,
             "mode": "skip_existing",
             "questions": [
                 {"question_no": "2", "question_type": "fill_blank", "stem": "导入填空题"},
@@ -713,12 +719,13 @@ async def test_wp15_ops_api_permissions_reason_reauth_audit(env):
         # 试题列表筛选（独立试题 / 试卷）
         q_list = await client.get(
             f"/api/ops/knowledge/scenes/{scene['id']}/questions",
-            params={"paper_id": paper_id, "question_type": "fill_blank"},
+            params={"paper_id": paper_id, "question_type": "fill_blank", "knowledge_base_id": base_id},
         )
         assert q_list.status_code == 200 and q_list.json()["page"]["total"] == 1
         # 自动抽题：501 暂未开通
         auto = await client.post(
             f"/api/ops/knowledge/scenes/{scene['id']}/papers/{paper_id}/auto-extract",
+            params={"knowledge_base_id": base_id},
         )
         assert auto.status_code == 501
         assert auto.json()["error"]["code"] == "KNOWLEDGE_EXAM_AUTO_EXTRACT_UNAVAILABLE"
@@ -727,23 +734,27 @@ async def test_wp15_ops_api_permissions_reason_reauth_audit(env):
         # 试卷审核发布：原因 + 一次性 reauth
         action_no_reason = await client.post(
             f"/api/ops/knowledge/scenes/{scene['id']}/papers/{paper_id}/actions",
+            params={"knowledge_base_id": base_id},
             json={"action": "submit_review"},
         )
         assert action_no_reason.status_code == 400
         submit = await client.post(
             f"/api/ops/knowledge/scenes/{scene['id']}/papers/{paper_id}/actions",
+            params={"knowledge_base_id": base_id},
             json={"action": "submit_review"},
             headers={"X-Ops-Reason": quote("提交试卷审核")},
         )
         assert submit.status_code == 200 and submit.json()["data"]["status"] == "pending_review"
         approve = await client.post(
             f"/api/ops/knowledge/scenes/{scene['id']}/papers/{paper_id}/actions",
+            params={"knowledge_base_id": base_id},
             json={"action": "approve"},
             headers={"X-Ops-Reason": quote("试卷审核通过")},
         )
         assert approve.status_code == 200 and approve.json()["data"]["status"] == "ready"
         publish_no_reauth = await client.post(
             f"/api/ops/knowledge/scenes/{scene['id']}/papers/{paper_id}/actions",
+            params={"knowledge_base_id": base_id},
             json={"action": "publish"},
             headers={"X-Ops-Reason": quote("发布试卷")},
         )
@@ -752,6 +763,7 @@ async def test_wp15_ops_api_permissions_reason_reauth_audit(env):
         token = (await client.post("/api/ops/auth/reauth", json={"password": PASSWORD})).json()["token"]
         publish = await client.post(
             f"/api/ops/knowledge/scenes/{scene['id']}/papers/{paper_id}/actions",
+            params={"knowledge_base_id": base_id},
             json={"action": "publish"},
             headers={"X-Ops-Reason": quote("发布试卷"), "X-Ops-Reauth": token},
         )
@@ -762,12 +774,14 @@ async def test_wp15_ops_api_permissions_reason_reauth_audit(env):
         for act, header_reason in (("submit_review", "提交试题审核"), ("approve", "通过试题")):
             resp = await client.post(
                 f"/api/ops/knowledge/scenes/{scene['id']}/questions/{q2_id}/actions",
+                params={"knowledge_base_id": base_id},
                 json={"action": act},
                 headers={"X-Ops-Reason": quote(header_reason)},
             )
             assert resp.status_code == 200, resp.text
         q_pub_no_reauth = await client.post(
             f"/api/ops/knowledge/scenes/{scene['id']}/questions/{q2_id}/actions",
+            params={"knowledge_base_id": base_id},
             json={"action": "publish"},
             headers={"X-Ops-Reason": quote("发布试题")},
         )
@@ -775,6 +789,7 @@ async def test_wp15_ops_api_permissions_reason_reauth_audit(env):
         token2 = (await client.post("/api/ops/auth/reauth", json={"password": PASSWORD})).json()["token"]
         q_pub = await client.post(
             f"/api/ops/knowledge/scenes/{scene['id']}/questions/{q2_id}/actions",
+            params={"knowledge_base_id": base_id},
             json={"action": "publish"},
             headers={"X-Ops-Reason": quote("发布试题"), "X-Ops-Reauth": token2},
         )
@@ -783,6 +798,7 @@ async def test_wp15_ops_api_permissions_reason_reauth_audit(env):
         token3 = (await client.post("/api/ops/auth/reauth", json={"password": PASSWORD})).json()["token"]
         archived = await client.post(
             f"/api/ops/knowledge/scenes/{scene['id']}/papers/{paper_id}/actions",
+            params={"knowledge_base_id": base_id},
             json={"action": "archive"},
             headers={"X-Ops-Reason": quote("归档试卷"), "X-Ops-Reauth": token3},
         )
