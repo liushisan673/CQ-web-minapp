@@ -125,14 +125,15 @@ export default function KnowledgeScenesPage() {
     <Modal title={sceneDetail?.scene.name || '知识场景配置'} open={detailOpen} onCancel={() => setDetailOpen(false)} width={680} footer={<Button type="primary" loading={bindingSaving} onClick={() => void saveBindings()}>保存关联与授权</Button>}>
       {detailLoading ? <Spin /> : sceneDetail ? <Space direction="vertical" style={{width:'100%'}} size="large">
         <div><Space style={{width:"100%",justifyContent:"space-between"}}><Text strong>关联知识库</Text><Button size="small" onClick={() => setBaseModal(true)}>新建知识库</Button></Space><Select mode="multiple" style={{width:'100%',marginTop:8}} placeholder="选择场景可使用的知识库" value={selectedKbIds} onChange={setSelectedKbIds} options={allBases.map(item => ({label:item.name,value:item.knowledge_base_id}))} /></div>
-        <div><Text strong>授权智能体</Text><Select mode="multiple" style={{width:'100%',marginTop:8}} placeholder="选择允许访问该场景的智能体" value={selectedAgentIds} onChange={setSelectedAgentIds} options={rows.filter(item => !allBases.some(base => base.owner_employee_id === item.agent.employee_id)).map(item => ({label:item.agent.display_name || item.agent.name,value:item.agent.employee_id}))} /></div>
+        <div><Text strong>授权智能体</Text><Select mode="multiple" style={{width:'100%',marginTop:8}} placeholder="选择允许访问该场景的智能体" value={selectedAgentIds} onChange={setSelectedAgentIds} options={rows.map(item => ({label:item.agent.display_name || item.agent.name,value:item.agent.employee_id}))} /></div>
+        <div><Text strong>知识访问模式</Text><Select style={{width:'100%',marginTop:8}} value={accessMode} onChange={setAccessMode} options={[{label:'仅使用场景知识库',value:'scene'},{label:'仅使用智能体原有知识',value:'legacy'},{label:'场景知识 + 智能体原有知识',value:'hybrid'}]} /></div>
         <Space><Button onClick={() => void activateScene()} disabled={sceneDetail.scene.status === "active"}>启用场景</Button><Tag>{sceneDetail.scene.status === "active" ? "已启用" : "草稿"}</Tag></Space><Text type="secondary">当前知识库沿用智能体现有隔离存储；新建知识库需指定所属智能体。独立共享存储尚未开放，避免出现配置成功但检索仍串用旧数据的情况。</Text>
       </Space> : null}
     </Modal>
     <Modal title="新建知识库" open={baseModal} onCancel={() => setBaseModal(false)} onOk={() => void createBase()} confirmLoading={baseSaving} okText="创建并关联">
       <Space direction="vertical" style={{width:'100%'}}>
         <Input maxLength={80} placeholder="知识库名称" value={baseName} onChange={e => setBaseName(e.target.value)} />
-        <Select style={{width:'100%'}} placeholder="选择知识库所属智能体" value={baseOwner || undefined} onChange={setBaseOwner} options={rows.map(item => ({label:item.agent.display_name || item.agent.name,value:item.agent.employee_id}))} />
+        <Select style={{width:'100%'}} placeholder="选择知识库所属智能体" value={baseOwner || undefined} onChange={setBaseOwner} options={rows.filter(item => !allBases.some(base => base.owner_employee_id === item.agent.employee_id)).map(item => ({label:item.agent.display_name || item.agent.name,value:item.agent.employee_id}))} />
         <Text type="secondary">此类型复用该智能体现有知识存储与权限边界。</Text>
       </Space>
     </Modal>
