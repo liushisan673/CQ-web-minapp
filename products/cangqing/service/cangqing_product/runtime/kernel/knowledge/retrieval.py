@@ -263,7 +263,7 @@ class RetrievalSettingsStore:
         model = str(embedding_model).strip()
         if provider == "local_onnx":
             model = str(DEFAULT_EMBEDDING["model"])
-         if vector_value == "qdrant" and not str(vector_url).strip():
+        if vector_value == "qdrant" and not str(vector_url).strip():
             raise ValueError("Qdrant 向量库需要填写服务地址")
         if rerank_enabled and not str(rerank_api_url).strip():
             raise ValueError("重排需要填写接口地址")
@@ -295,7 +295,7 @@ class RetrievalSettingsStore:
             "embedding": {
                 "provider": provider,
                 "model": model,
-                 "model_dir": str(embedding_model_dir or "").strip(),
+                "model_dir": str(embedding_model_dir or "").strip(),
                 "max_tokens": max(16, min(resolved_max_tokens, 8192)),
                 "dimension": max(0, min(resolved_dimension, 16384)),
                 "pooling": resolved_pooling,
