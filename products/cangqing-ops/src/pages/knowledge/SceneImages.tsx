@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type Key, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type Key, type ReactNode } from 'react'
 import {
   Alert,
   App,
@@ -115,6 +115,8 @@ export default function SceneImages({
   const activeBase = bases.find((base) => base.id === activeBaseId)
   const canManageBase = canManage && Boolean(activeBaseId) && activeBase?.status === 'active'
   const [items, setItems] = useState<KnowledgeImageAsset[]>([])
+  const imageLoadRequestId = useRef(0)
+  const facetLoadRequestId = useRef(0)
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(false)
   const [facets, setFacets] = useState<ImageFacets | null>(null)
@@ -152,6 +154,7 @@ export default function SceneImages({
   const [extracting, setExtracting] = useState(false)
 
   const loadImages = useCallback(async () => {
+    const requestId = ++imageLoadRequestId.current
     setLoading(true)
     try {
       const params: Record<string, string | number | undefined> = {
@@ -177,6 +180,7 @@ export default function SceneImages({
   }, [sceneId, filters, offset, activeBaseId, message])
 
   const loadFacets = useCallback(async () => {
+    const requestId = ++facetLoadRequestId.current
     try {
       const [facetData, docData] = await Promise.all([
         knowledgeApi.getImageFacets(sceneId, activeBaseId),
@@ -184,6 +188,7 @@ export default function SceneImages({
           limit: 200, knowledge_base_id: activeBaseId || undefined,
         }),
       ])
+      if (requestId !== facetLoadRequestId.current) return
       setFacets(facetData)
       setDocs(docData.items ?? [])
     } catch {
@@ -195,6 +200,18 @@ export default function SceneImages({
     if (baseId) setSelectedBaseId(baseId)
     else if (selectedBaseId === null && bases.length) setSelectedBaseId(bases[0].id)
   }, [baseId, bases, selectedBaseId])
+  useEffect(() => {
+    // 知识库切换后立即清空旧素材，并让前一个知识库的在途响应失效。
+    imageLoadRequestId.current += 1
+    facetLoadRequestId.current += 1
+    setItems([])
+    setTotal(0)
+    setFacets(null)
+    setDocs([])
+    setSelectedIds([])
+    setDetail(null)
+    setDetailOpen(false)
+  }, [activeBaseId])
   useEffect(() => { void loadImages() }, [loadImages])
   useEffect(() => { void loadFacets() }, [loadFacets])
   useEffect(() => { setOffset(0); setSelectedIds([]) }, [filters])
