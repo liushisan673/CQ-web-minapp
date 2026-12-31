@@ -811,7 +811,7 @@ async def test_wp16_ops_api_permissions_reason_reauth_audit(env):
             f"/api/ops/knowledge/scenes/{scene['id']}/graph/entities",
             json={
                 "name": "力", "entity_type": "knowledge_point",
-                "aliases": ["力的作用"], "properties": {"subject": "物理"},
+                "aliases": ["力的作用"], "properties": {"subject": "物理"}, "knowledge_base_id": base_id,
                 "evidence": [{"quote": "力是物体对物体的作用", "page_start": 1}],
             },
         )
@@ -819,21 +819,23 @@ async def test_wp16_ops_api_permissions_reason_reauth_audit(env):
         entity_a = created_a.json()["data"]
         created_b = await client.post(
             f"/api/ops/knowledge/scenes/{scene['id']}/graph/entities",
-            json={"name": "加速度", "entity_type": "knowledge_point"},
+            json={"name": "加速度", "entity_type": "knowledge_point", "knowledge_base_id": base_id},
         )
         assert created_b.status_code == 200
         entity_b = created_b.json()["data"]
         listed = await client.get(
             f"/api/ops/knowledge/scenes/{scene['id']}/graph/entities",
-            params={"q": "力", "entity_type": "knowledge_point"},
+            params={"q": "力", "entity_type": "knowledge_point", "knowledge_base_id": base_id},
         )
         assert listed.status_code == 200 and listed.json()["page"]["total"] == 1
         detail = await client.get(
             f"/api/ops/knowledge/scenes/{scene['id']}/graph/entities/{entity_a['id']}",
+            params={"knowledge_base_id": base_id},
         )
         assert detail.status_code == 200 and len(detail.json()["data"]["evidence"]) == 1
         patched = await client.patch(
             f"/api/ops/knowledge/scenes/{scene['id']}/graph/entities/{entity_a['id']}",
+            params={"knowledge_base_id": base_id},
             json={"properties": {"subject": "物理", "grade": "高中"}},
         )
         assert patched.status_code == 200 and patched.json()["data"]["manual_locked"] is True
@@ -845,6 +847,7 @@ async def test_wp16_ops_api_permissions_reason_reauth_audit(env):
                 "source_entity_id": entity_b["id"],
                 "target_entity_id": entity_a["id"],
                 "relation_type": "related_to",
+                "knowledge_base_id": base_id,
                 "confidence": 0.8,
                 "evidence": [{"quote": "加速度与力相关", "page_start": 2}],
             },
@@ -853,15 +856,17 @@ async def test_wp16_ops_api_permissions_reason_reauth_audit(env):
         relation = rel_resp.json()["data"]
         rel_list = await client.get(
             f"/api/ops/knowledge/scenes/{scene['id']}/graph/relations",
-            params={"entity_id": entity_b["id"]},
+            params={"entity_id": entity_b["id"], "knowledge_base_id": base_id},
         )
         assert rel_list.status_code == 200 and rel_list.json()["page"]["total"] == 1
         rel_get = await client.get(
             f"/api/ops/knowledge/scenes/{scene['id']}/graph/relations/{relation['id']}",
+            params={"knowledge_base_id": base_id},
         )
         assert rel_get.status_code == 200 and rel_get.json()["data"]["source_entity"]["id"] == entity_b["id"]
         rel_patch = await client.patch(
             f"/api/ops/knowledge/scenes/{scene['id']}/graph/relations/{relation['id']}",
+            params={"knowledge_base_id": base_id},
             json={"confidence": 0.7},
         )
         assert rel_patch.status_code == 200 and rel_patch.json()["data"]["manual_locked"] is True
@@ -877,6 +882,7 @@ async def test_wp16_ops_api_permissions_reason_reauth_audit(env):
         # 实体审核发布：原因 + 一次性 reauth + 归档
         action_no_reason = await client.post(
             f"/api/ops/knowledge/scenes/{scene['id']}/graph/entities/{entity_a['id']}/actions",
+            params={"knowledge_base_id": base_id},
             json={"action": "submit_review"},
         )
         assert action_no_reason.status_code == 400
@@ -905,12 +911,14 @@ async def test_wp16_ops_api_permissions_reason_reauth_audit(env):
         for action, label in (("submit_review", "提交关系审核"), ("approve", "关系审核通过")):
             resp = await client.post(
                 f"/api/ops/knowledge/scenes/{scene['id']}/graph/relations/{relation['id']}/actions",
+                params={"knowledge_base_id": base_id},
                 json={"action": action},
                 headers={"X-Ops-Reason": quote(label)},
             )
             assert resp.status_code == 200, resp.text
         rel_pub_no = await client.post(
             f"/api/ops/knowledge/scenes/{scene['id']}/graph/relations/{relation['id']}/actions",
+            params={"knowledge_base_id": base_id},
             json={"action": "publish"},
             headers={"X-Ops-Reason": quote("发布关系")},
         )
@@ -925,12 +933,12 @@ async def test_wp16_ops_api_permissions_reason_reauth_audit(env):
         # 合并/拆分：需要原因 + reauth
         created_c = await client.post(
             f"/api/ops/knowledge/scenes/{scene['id']}/graph/entities",
-            json={"name": "力（别名实体）", "entity_type": "concept", "aliases": ["力别名"]},
+            json={"name": "力（别名实体）", "entity_type": "concept", "aliases": ["力别名"], "knowledge_base_id": base_id},
         )
         entity_c = created_c.json()["data"]
         merge_no_reauth = await client.post(
             f"/api/ops/knowledge/scenes/{scene['id']}/graph/merge",
-            json={"target_entity_id": entity_a["id"], "source_entity_ids": [entity_c["id"]]},
+            json={"target_entity_id": entity_a["id"], "source_entity_ids": [entity_c["id"]], "knowledge_base_id": base_id},
             headers={"X-Ops-Reason": quote("合并实体")},
         )
         assert merge_no_reauth.status_code == 403
@@ -944,7 +952,7 @@ async def test_wp16_ops_api_permissions_reason_reauth_audit(env):
         assert merge_resp.json()["data"]["merge_summary"]["source_entity_ids"] == [entity_c["id"]]
         split_resp = await client.post(
             f"/api/ops/knowledge/scenes/{scene['id']}/graph/split",
-            json={"entity_id": entity_a["id"], "name": "力的分解", "entity_type": "concept"},
+            json={"entity_id": entity_a["id"], "name": "力的分解", "entity_type": "concept", "knowledge_base_id": base_id},
             headers={"X-Ops-Reason": quote("拆分实体"), "X-Ops-Reauth": await _reauth(client)},
         )
         assert split_resp.status_code == 200, split_resp.text
@@ -953,7 +961,7 @@ async def test_wp16_ops_api_permissions_reason_reauth_audit(env):
         # 邻域/图谱查询
         hood = await client.get(
             f"/api/ops/knowledge/scenes/{scene['id']}/graph/neighborhood/{entity_a['id']}",
-            params={"depth": 1, "only_published": "1"},
+            params={"depth": 1, "only_published": "1", "knowledge_base_id": base_id},
         )
         assert hood.status_code == 200
         assert hood.json()["data"]["entity_id"] == entity_a["id"]
@@ -966,12 +974,13 @@ async def test_wp16_ops_api_permissions_reason_reauth_audit(env):
         # 抽取任务（未注册适配器仅入队，不伪造；任务列表可查）
         extract = await client.post(
             f"/api/ops/knowledge/scenes/{scene['id']}/graph/extract",
-            json={"idempotency_key": "api-run-1", "instructions": "API 测试"},
+            json={"idempotency_key": "api-run-1", "instructions": "API 测试", "knowledge_base_id": base_id},
         )
         assert extract.status_code == 200, extract.text
         assert extract.json()["data"]["job_id"]
         extracts = await client.get(
             f"/api/ops/knowledge/scenes/{scene['id']}/graph/extracts",
+            params={"knowledge_base_id": base_id},
         )
         assert extracts.status_code == 200
         assert any(item["job_id"] == extract.json()["data"]["job_id"] for item in extracts.json()["data"])
@@ -1027,6 +1036,7 @@ async def test_wp16_ops_api_permissions_reason_reauth_audit(env):
         )).status_code == 200
         assert (await readonly.get(
             f"/api/ops/knowledge/scenes/{scene['id']}/graph/query",
+            params={"knowledge_base_id": base_id},
         )).status_code == 200
         denied_create = await readonly.post(
             f"/api/ops/knowledge/scenes/{scene['id']}/graph/entities",
