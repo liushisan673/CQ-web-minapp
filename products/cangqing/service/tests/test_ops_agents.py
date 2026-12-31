@@ -387,6 +387,22 @@ def test_ops_agents_real_upload_import_pack(ops_db):
             )
             expected_mode = "scene" if binding_profile.get("pack_import_complete") else "hybrid"
             assert json.loads(employee_config[0][0])["knowledge_access_mode"] == expected_mode
+            pack_document_ids = binding_profile.get("pack_import_document_ids", [])
+            assert pack_document_ids
+            for pack_document_id in pack_document_ids:
+                ops_db.execute(
+                    "UPDATE knowledge_scene_document SET status='ready' WHERE tenant_id='default' AND id=?",
+                    (pack_document_id,),
+                )
+            from cangqing_product import knowledge_ingestion
+            knowledge_ingestion._finalize_agent_pack_import(
+                ops_db, "default", native_scene[0][0], native_base[0][0],
+            )
+            completed_config = ops_db.query(
+                "SELECT config FROM employee WHERE tenant_id='default' AND id=?",
+                (employee_id,),
+            )
+            assert json.loads(completed_config[0][0])["knowledge_access_mode"] == "scene"
 
             legacy_overview = await client.get(f"/api/ops/agents/{employee_id}/knowledge-overview")
             assert legacy_overview.status_code == 200
