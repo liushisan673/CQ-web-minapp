@@ -211,6 +211,12 @@ export default function KnowledgeSceneDetailPage({ sceneId, baseId, section }: P
     return () => controller.abort()
   }, [loadScene])
 
+  useEffect(() => {
+    if (scene?.scene_type === 'general' && (section === 'textbooks' || section === 'exams')) {
+      navigate(`/knowledge/${encodeURIComponent(sceneId)}/assets`)
+    }
+  }, [scene?.scene_type, section, sceneId])
+
   const refresh = () => void loadScene()
 
   if (!canRead) {
@@ -316,7 +322,13 @@ export default function KnowledgeSceneDetailPage({ sceneId, baseId, section }: P
         const sectionGroups: Array<{ key: string; label: string; sections: SectionKey[] }> = [
           { key: 'workbench', label: '工作台', sections: ['overview'] },
           { key: 'knowledge', label: '知识库', sections: ['bases'] },
-          { key: 'assets', label: '知识资产', sections: ['assets', 'standards', 'textbooks', 'images', 'exams', 'graph'] },
+          {
+            key: 'assets',
+            label: '知识资产',
+            sections: scene.scene_type === 'education'
+              ? ['assets', 'standards', 'textbooks', 'images', 'exams', 'graph']
+              : ['assets', 'standards', 'images', 'graph'],
+          },
           { key: 'applications', label: '知识应用', sections: ['retrieval-test', 'agents'] },
           { key: 'governance', label: '运行治理', sections: ['jobs', 'settings', 'quality'] },
         ]
@@ -359,9 +371,9 @@ export default function KnowledgeSceneDetailPage({ sceneId, baseId, section }: P
       )}
       {sectionKey === 'assets' && <SceneAssets sceneId={sceneId} bases={bases} />}
       {sectionKey === 'standards' && <SceneStandards sceneId={sceneId} />}
-      {sectionKey === 'textbooks' && <SceneTextbooks sceneId={sceneId} />}
+      {sectionKey === 'textbooks' && scene.scene_type === 'education' && <SceneTextbooks sceneId={sceneId} />}
       {sectionKey === 'images' && <SceneImages sceneId={sceneId} bases={bases} baseId={baseId} />}
-      {sectionKey === 'exams' && <SceneExams sceneId={sceneId} bases={bases} />}
+      {sectionKey === 'exams' && scene.scene_type === 'education' && <SceneExams sceneId={sceneId} bases={bases} />}
       {sectionKey === 'graph' && <SceneGraph sceneId={sceneId} bases={bases} />}
       {sectionKey === 'jobs' && <SceneJobs sceneId={sceneId} bases={bases} />}
       {sectionKey === 'retrieval-test' && <SceneRetrievalTest scene={scene} bases={bases} />}
