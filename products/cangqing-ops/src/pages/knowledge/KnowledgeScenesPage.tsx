@@ -49,7 +49,7 @@ export default function KnowledgeScenesPage() {
   const createBase = useCallback(async () => {
     if (!baseName.trim() || !baseOwner) { message.warning('请填写知识库名称并选择所属智能体'); return }
     setBaseSaving(true)
-    try { const result = await o5KnowledgeApi.createKnowledgeBase({ name: baseName.trim(), storage_scope: 'employee_legacy', owner_employee_id: baseOwner }); setAllBases(items => [...items, result]); setSelectedKbIds(items => [...items, result.knowledge_base_id]); setBaseModal(false); setBaseName(''); message.success('知识库已创建并加入当前场景') }
+    try { const result = await o5KnowledgeApi.createKnowledgeBase({ name: baseName.trim(), storage_scope: 'employee_legacy', owner_employee_id: baseOwner }); const refreshedBases = await o5KnowledgeApi.knowledgeBases(); setAllBases(refreshedBases.items ?? []); setSelectedKbIds(items => [...items, result.knowledge_base_id]); setBaseModal(false); setBaseName(''); message.success('知识库已创建并加入当前场景') }
     catch (err) { message.error(err instanceof Error ? err.message : '知识库创建失败') }
     finally { setBaseSaving(false) }
   }, [baseName, baseOwner])
