@@ -1072,8 +1072,8 @@ def create_ops_agents_router(
         try:
             body=await request.json()
             status=str(body.get("status") or "")
-            if status not in ("draft","active","archived"):
-                return _o5_error(422,"场景状态无效")
+            if status != "active":
+                return _o5_error(409,"固定的“智能体场景”保持启用状态，不支持停用或归档")
             with _ops_db() as db:
                 scene=db.query("SELECT scene_id FROM o5_knowledge_scene WHERE tenant_id=? AND scene_id=?",(tenant,scene_id))
                 if not scene: return _o5_error(404,"知识场景不存在")
