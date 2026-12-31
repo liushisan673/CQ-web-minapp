@@ -656,13 +656,13 @@ export const knowledgeApi = {
     data<KnowledgeAsset>(request(`/api/ops/knowledge/scenes/${enc(sceneId)}/assets`, {
       method: 'POST', json: payload,
     })),
-  getAsset: (sceneId: string, assetId: string) =>
+  getAsset: (sceneId: string, assetId: string, knowledgeBaseId = '') =>
     data<KnowledgeAssetDetail>(request(
-      `/api/ops/knowledge/scenes/${enc(sceneId)}/assets/${enc(assetId)}`,
+      `/api/ops/knowledge/scenes/${enc(sceneId)}/assets/${enc(assetId)}?knowledge_base_id=${enc(knowledgeBaseId)}`,
     )),
-  updateAsset: (sceneId: string, assetId: string, payload: Record<string, unknown>) =>
+  updateAsset: (sceneId: string, assetId: string, payload: Record<string, unknown>, knowledgeBaseId = '') =>
     data<KnowledgeAsset>(request(
-      `/api/ops/knowledge/scenes/${enc(sceneId)}/assets/${enc(assetId)}`,
+      `/api/ops/knowledge/scenes/${enc(sceneId)}/assets/${enc(assetId)}?knowledge_base_id=${enc(knowledgeBaseId)}`,
       { method: 'PATCH', json: payload },
     )),
   reviewAsset: (sceneId: string, assetId: string, payload: { action: string; reason?: string; review_type?: string; comment?: string }, reason?: string) =>
