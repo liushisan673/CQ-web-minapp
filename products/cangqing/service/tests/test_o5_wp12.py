@@ -143,6 +143,18 @@ def test_wp12_directory_crud_custom_tree_constraints(env):
     # 更新/移动 + 防环
     renamed = assets.update_directory(db, TENANT, scene["id"], subject["id"], "ops-1", {"name": "初中数学"}, knowledge_base_id=base["id"])
     assert renamed["name"] == "初中数学" and not renamed["is_system"]
+    other_base = scenes.create_base(db, TENANT, "ops-1", scene["id"], {
+        "base_key": "kb-directory-other", "name": "其他知识库",
+    })
+    other_root = assets.create_directory(db, TENANT, scene["id"], "ops-1", {
+        "name": "其他库目录",
+    }, knowledge_base_id=other_base["id"])
+    with pytest.raises(O5Error) as cross_base_move:
+        assets.update_directory(
+            db, TENANT, scene["id"], subject["id"], "ops-1",
+            {"parent_id": other_root["id"]}, knowledge_base_id=base["id"],
+        )
+    assert cross_base_move.value.code == "KNOWLEDGE_DIRECTORY_NOT_FOUND"
     with pytest.raises(O5Error) as cycle:
         assets.update_directory(db, TENANT, scene["id"], subject["id"], "ops-1", {"parent_id": leaf["id"]}, knowledge_base_id=base["id"])
     assert cycle.value.code == "KNOWLEDGE_DIRECTORY_CYCLE"
